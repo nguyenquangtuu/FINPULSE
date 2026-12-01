@@ -1,61 +1,13 @@
 import React from 'react';
 import { NavLink } from 'react-router-dom';
-import {
-  LayoutDashboard,
-  ArrowLeftRight,
-  PieChart,
-  FolderTree,
-  Repeat,
-  BarChart3,
-  Bell,
-  Settings,
-  Wallet,
-  ShieldCheck,
-  TrendingUp,
-} from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import { useNotifications } from '../../contexts/NotificationContext';
+import { getNavGroups } from './navConfig';
 
 export const Sidebar = ({ onClose }) => {
   const { user } = useAuth();
   const { unreadCount } = useNotifications();
-
-  const navGroups = [
-    {
-      title: 'Overview',
-      items: [
-        { label: 'Dashboard', path: '/', icon: LayoutDashboard },
-      ],
-    },
-    {
-      title: 'Finance',
-      items: [
-        { label: 'Ví & Nguồn tiền', path: '/wallets', icon: Wallet },
-        { label: 'Giao dịch', path: '/transactions', icon: ArrowLeftRight },
-        { label: 'Ngân sách', path: '/budgets', icon: PieChart },
-        { label: 'Danh mục', path: '/categories', icon: FolderTree },
-        { label: 'Giao dịch lặp', path: '/recurring', icon: Repeat },
-      ],
-    },
-    {
-      title: 'Analytics',
-      items: [
-        { label: 'Báo cáo & Phân tích', path: '/analytics', icon: BarChart3 },
-      ],
-    },
-    {
-      title: 'Utilities',
-      items: [
-        { label: 'Thông báo', path: '/notifications', icon: Bell, badge: unreadCount },
-      ],
-    },
-    {
-      title: 'Settings',
-      items: [
-        { label: 'Cài đặt & Bảo mật', path: '/settings', icon: Settings },
-      ],
-    },
-  ];
+  const navGroups = getNavGroups(unreadCount);
 
   return (
     <aside className="w-60 h-screen bg-bg-surface border-r border-border-subtle flex flex-col shrink-0 select-none">

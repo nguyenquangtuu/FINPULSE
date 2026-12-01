@@ -13,19 +13,19 @@ export const Modal = ({ isOpen, onClose, title, children, maxWidth = 'max-w-md' 
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4">
       {/* Backdrop */}
       <div
         className="fixed inset-0 bg-black/50 backdrop-blur-xs transition-opacity"
         onClick={onClose}
       />
 
-      {/* Modal Dialog (10px rounded, 1px subtle border) */}
+      {/* Modal Dialog (Bottom sheet on mobile, 10px rounded dialog on desktop) */}
       <div
-        className={`relative w-full ${maxWidth} bg-bg-surface border border-border-subtle rounded-lg shadow-xl overflow-hidden z-10 animate-in fade-in zoom-in-95 duration-150`}
+        className={`relative w-full ${maxWidth} bg-bg-surface border border-border-subtle rounded-t-2xl sm:rounded-lg shadow-xl overflow-hidden z-10 animate-in fade-in slide-in-from-bottom-4 sm:zoom-in-95 duration-150`}
       >
         {/* Header */}
-        <div className="flex items-center justify-between px-5 py-4 border-b border-border-subtle">
+        <div className="flex items-center justify-between px-4 sm:px-5 py-3.5 sm:py-4 border-b border-border-subtle">
           <h3 className="text-base font-semibold text-text-primary">{title}</h3>
           <button
             onClick={onClose}
@@ -36,7 +36,7 @@ export const Modal = ({ isOpen, onClose, title, children, maxWidth = 'max-w-md' 
         </div>
 
         {/* Content */}
-        <div className="p-5 max-h-[80vh] overflow-y-auto">{children}</div>
+        <div className="p-4 sm:p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] sm:pb-5 max-h-[85dvh] sm:max-h-[80vh] overflow-y-auto">{children}</div>
       </div>
     </div>
   );

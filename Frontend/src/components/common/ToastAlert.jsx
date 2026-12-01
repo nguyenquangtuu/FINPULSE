@@ -19,7 +19,7 @@ export const ToastAlert = () => {
   const isWarning = toastAlert.type === 'BUDGET_WARNING';
 
   return (
-    <div className="fixed bottom-5 right-5 z-50 max-w-sm w-full bg-bg-surface border border-border-subtle rounded-lg shadow-lg p-4 animate-in slide-in-from-bottom-5 duration-200">
+    <div className="fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom))] left-3 right-3 md:left-auto md:bottom-5 md:right-5 z-50 md:max-w-sm md:w-full bg-bg-surface border border-border-subtle rounded-lg shadow-lg p-3.5 sm:p-4 animate-in slide-in-from-bottom-5 duration-200">
       <div className="flex items-start gap-3">
         <div
           className={`p-2 rounded-sm shrink-0 ${

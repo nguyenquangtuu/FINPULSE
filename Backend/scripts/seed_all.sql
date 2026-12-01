@@ -1,6 +1,8 @@
 -- ==============================================================================
 -- MASTER SEED SCRIPT CHO TOÀN BỘ HỆ THỐNG FINPULSE (5 CƠ SỞ DỮ LIỆU LOGIC)
 -- ==============================================================================
+SET NAMES utf8mb4;
+SET CHARACTER SET utf8mb4;
 
 -- 1. auth_db
 USE auth_db;

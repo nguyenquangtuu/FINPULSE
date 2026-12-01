@@ -1,43 +1,52 @@
 import React, { useState } from 'react';
 import {
-  Menu,
   Sun,
   Moon,
   Laptop,
   Bell,
   LogOut,
   User,
-  Shield,
   ChevronDown,
 } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import { useTheme } from '../../contexts/ThemeContext';
 import { useNotifications } from '../../contexts/NotificationContext';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
+import { getRouteTitle } from './navConfig';
 
-export const TopNav = ({ onOpenMobileMenu }) => {
+export const TopNav = () => {
   const { user, logout } = useAuth();
   const { theme, setTheme } = useTheme();
   const { unreadCount } = useNotifications();
   const [profileDropdownOpen, setProfileDropdownOpen] = useState(false);
+  const location = useLocation();
+  const pageTitle = getRouteTitle(location.pathname);
 
   return (
-    <header className="h-14 bg-bg-surface border-b border-border-subtle flex items-center justify-between px-4 sm:px-6 z-20">
-      {/* Mobile Toggle & Breadcrumb */}
-      <div className="flex items-center gap-3">
-        <button
-          onClick={onOpenMobileMenu}
-          className="md:hidden text-text-secondary hover:text-text-primary p-1.5 rounded hover:bg-bg-elevated"
-        >
-          <Menu className="w-5 h-5" />
-        </button>
-        <span className="text-xs font-medium text-text-secondary hidden sm:inline">
+    <header className="h-14 bg-bg-surface border-b border-border-subtle flex items-center justify-between px-3.5 sm:px-6 z-20 shrink-0">
+      {/* Mobile Brand + Active Page Title / Desktop Breadcrumb */}
+      <div className="flex items-center gap-2.5 min-w-0">
+        <Link to="/" className="md:hidden flex items-center gap-2 min-w-0">
+          <div className="w-7 h-7 rounded-md bg-accent-primary flex items-center justify-center text-white font-bold text-xs shadow-xs shrink-0">
+            FP
+          </div>
+          <div className="min-w-0">
+            <div className="text-xs font-bold tracking-tight text-text-primary leading-tight truncate">
+              {pageTitle}
+            </div>
+            <div className="text-[10px] text-text-secondary leading-tight">
+              FINPULSE &bull; {user?.currency || 'VND'}
+            </div>
+          </div>
+        </Link>
+
+        <span className="text-xs font-medium text-text-secondary hidden md:inline">
           FINPULSE Workspace &bull; {user?.currency || 'VND'}
         </span>
       </div>
 
       {/* Right Controls */}
-      <div className="flex items-center gap-2">
+      <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
         {/* Theme Switcher Toggle */}
         <div className="flex items-center bg-bg-main border border-border-subtle rounded p-0.5">
           <button
@@ -85,7 +94,7 @@ export const TopNav = ({ onOpenMobileMenu }) => {
         <div className="relative">
           <button
             onClick={() => setProfileDropdownOpen(!profileDropdownOpen)}
-            className="flex items-center gap-1.5 p-1 rounded hover:bg-bg-elevated transition-colors cursor-pointer"
+            className="flex items-center gap-1 sm:gap-1.5 p-1 rounded hover:bg-bg-elevated transition-colors cursor-pointer"
           >
             <div className="w-6 h-6 rounded-full bg-accent-primary text-white flex items-center justify-center text-[10px] font-bold">
               {user?.full_name?.charAt(0) || 'U'}

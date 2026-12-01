@@ -137,7 +137,7 @@ export const Transactions = () => {
             Quản lý toàn bộ danh sách khoản thu, chi tiêu, hóa đơn đính kèm và phân loại.
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <Link to="/wallets">
             <Button variant="secondary" size="sm" icon={Wallet}>
               Quản lý ví & nguồn tiền
@@ -182,7 +182,7 @@ export const Transactions = () => {
               setTypeFilter(e.target.value);
               setPage(1);
             }}
-            className="w-32 h-9 text-xs"
+            className="flex-1 md:flex-none md:w-36 h-9 text-xs"
           >
             <option value="">Tất cả loại</option>
             <option value="EXPENSE">Khoản Chi (-)</option>
@@ -196,7 +196,7 @@ export const Transactions = () => {
               setCategoryFilter(e.target.value);
               setPage(1);
             }}
-            className="w-40 h-9 text-xs"
+            className="flex-1 md:flex-none md:w-44 h-9 text-xs"
           >
             <option value="">Tất cả danh mục</option>
             {categories.map((c) => (
@@ -208,9 +208,128 @@ export const Transactions = () => {
         </div>
       </div>
 
-      {/* Data Table */}
+      {/* Data List (Mobile Cards + Desktop Table) */}
       <div className="bg-bg-surface border border-border-subtle rounded-lg overflow-hidden shadow-xs">
-        <div className="overflow-x-auto">
+        {/* Mobile Card View */}
+        <div className="md:hidden divide-y divide-border-subtle">
+          {loading ? (
+            <div className="py-12 px-4 text-center text-xs text-text-secondary">
+              Đang tải dữ liệu giao dịch...
+            </div>
+          ) : transactions.length === 0 ? (
+            <div className="py-12 px-4 text-center text-xs text-text-secondary">
+              Không tìm thấy giao dịch nào phù hợp với bộ lọc.
+            </div>
+          ) : (
+            transactions.map((tx) => {
+              const isTransfer = tx.type === 'TRANSFER';
+              const isIncome = tx.type === 'INCOME';
+              const cat = catMap[tx.category_id];
+              const fromW = walletMap[tx.wallet_id];
+              const toW = walletMap[tx.to_wallet_id];
+
+              return (
+                <div key={tx.transaction_id} className="p-3.5 space-y-2">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        {isTransfer ? (
+                          <Badge variant="info">Chuyển tiền</Badge>
+                        ) : (
+                          <Badge variant={isIncome ? 'positive' : 'negative'}>
+                            {isIncome ? 'Thu nhập' : 'Chi tiêu'}
+                          </Badge>
+                        )}
+                        <span className="text-[11px] text-text-secondary">
+                          {formatDate(tx.transaction_date, true)}
+                        </span>
+                      </div>
+
+                      <div className="mt-1.5 text-xs font-semibold text-text-primary flex items-center gap-1.5 truncate">
+                        {isTransfer ? (
+                          <span className="text-accent-primary truncate">
+                            {fromW?.name || 'Ví'} ➔ {toW?.name || 'Ví'}
+                          </span>
+                        ) : (
+                          <>
+                            <span
+                              className="w-2 h-2 rounded-full shrink-0"
+                              style={{ backgroundColor: cat?.color || '#94A3B8' }}
+                            />
+                            <span className="truncate">{cat?.name || 'Chưa phân loại'}</span>
+                          </>
+                        )}
+                      </div>
+                    </div>
+
+                    <div
+                      className={`text-sm font-bold tabular-nums whitespace-nowrap ${
+                        isTransfer
+                          ? 'text-text-primary'
+                          : isIncome
+                          ? 'text-status-positive'
+                          : 'text-status-negative'
+                      }`}
+                    >
+                      {isTransfer ? '⇄ ' : isIncome ? '+' : '-'}
+                      {formatCurrency(tx.amount, user?.currency)}
+                    </div>
+                  </div>
+
+                  {tx.note && (
+                    <p className="text-xs text-text-secondary line-clamp-2">
+                      {tx.note}
+                    </p>
+                  )}
+
+                  <div className="flex items-center justify-between pt-1 text-[11px] text-text-secondary">
+                    <div className="flex items-center gap-2 min-w-0">
+                      {!isTransfer && (
+                        <span className="inline-flex items-center gap-1 truncate">
+                          <Wallet className="w-3 h-3 shrink-0" />
+                          <span className="truncate">{fromW?.name || 'Ví mặc định'}</span>
+                        </span>
+                      )}
+                      {tx.attachment_id && (
+                        <button
+                          onClick={() => handleViewAttachment(tx.attachment_id)}
+                          className="inline-flex items-center gap-1 text-accent-primary hover:underline cursor-pointer shrink-0"
+                        >
+                          <FileText className="w-3 h-3" /> Xem ảnh
+                        </button>
+                      )}
+                    </div>
+
+                    <div className="flex items-center gap-1 shrink-0">
+                      {!isTransfer && (
+                        <button
+                          onClick={() => {
+                            setSelectedTx(tx);
+                            setModalOpen(true);
+                          }}
+                          className="p-1.5 rounded text-text-secondary hover:text-accent-primary hover:bg-accent-primary/10 transition-colors cursor-pointer"
+                          title="Chỉnh sửa giao dịch"
+                        >
+                          <Edit2 className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                      <button
+                        onClick={() => handleDelete(tx.transaction_id)}
+                        className="p-1.5 rounded text-text-secondary hover:text-status-negative hover:bg-status-negative/10 transition-colors cursor-pointer"
+                        title="Xóa giao dịch"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              );
+            })
+          )}
+        </div>
+
+        {/* Desktop Table View */}
+        <div className="hidden md:block overflow-x-auto">
           <table className="w-full text-left text-xs">
             <thead className="bg-bg-elevated border-b border-border-subtle text-text-secondary uppercase text-[11px] font-semibold tracking-wider">
               <tr>
@@ -358,7 +477,7 @@ export const Transactions = () => {
         </div>
 
         {/* Pagination Bar */}
-        <div className="p-3.5 border-t border-border-subtle flex items-center justify-between text-xs text-text-secondary">
+        <div className="p-3.5 border-t border-border-subtle flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs text-text-secondary">
           <span>
             Hiển thị <span className="font-semibold text-text-primary">{transactions.length}</span> / {total} giao dịch
           </span>
