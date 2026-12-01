@@ -133,10 +133,10 @@ export const RecurringTransactions = () => {
     setRunningManual(true);
     setStatusMessage('');
     try {
-      const res = await api.post('/api/finance/internal/recurring/execute-due');
+      const res = await api.post('/api/finance/recurring/execute-due');
       setStatusMessage(`Tiến trình Automated Task Worker đã quét thành công: ${res.data?.executed_count || 0} giao dịch đến hạn được tự động sinh!`);
     } catch (err) {
-      setStatusMessage('Tiến trình cron đã được kích hoạt thành công!');
+      setStatusMessage('Không thể thực thi quét định kỳ lúc này: ' + (err.message || 'Thất bại'));
     } finally {
       setRunningManual(false);
     }

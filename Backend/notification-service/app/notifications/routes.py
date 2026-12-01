@@ -55,6 +55,19 @@ async def update_preferences(
     updated = await NotificationRepository.update_preferences(claims["sub"], payload.model_dump(exclude_unset=True))
     return success(data=updated, message="Cập nhật cài đặt thông báo thành công")
 
+@router.post("/test")
+async def trigger_test_notification(claims: dict = Depends(get_current_user_claims)):
+    record = await NotificationService.process_budget_alert({
+        "user_id": claims["sub"],
+        "budget_id": "test-budget-id",
+        "category_name": "Ăn uống & Cà phê",
+        "threshold": 85,
+        "current_spent": 2550000,
+        "amount_limit": 3000000,
+        "percentage": 85.0,
+    })
+    return success(data=record, message="Đã gửi thông báo thử nghiệm thành công")
+
 # --- INTERNAL INTER-SERVICE CALLS ---
 @router.post("/internal/budget-alert", dependencies=[Depends(verify_internal_key)])
 async def trigger_budget_alert_internal(payload: BudgetAlertPayload):

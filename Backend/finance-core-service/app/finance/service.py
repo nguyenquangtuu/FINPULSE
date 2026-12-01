@@ -101,8 +101,8 @@ class FinanceService:
             )
 
     @staticmethod
-    async def execute_due_recurring() -> dict:
-        due_rules = await FinanceRepository.list_due_recurring_rules()
+    async def execute_due_recurring(user_id: Optional[str] = None) -> dict:
+        due_rules = await FinanceRepository.list_due_recurring_rules(user_id=user_id)
         executed_count = 0
 
         today = datetime.date.today()

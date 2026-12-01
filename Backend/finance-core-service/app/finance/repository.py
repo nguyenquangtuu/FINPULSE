@@ -547,12 +547,18 @@ class FinanceRepository:
 
     # --- RECURRING RULES ---
     @staticmethod
-    async def list_due_recurring_rules() -> List[Dict[str, Any]]:
+    async def list_due_recurring_rules(user_id: Optional[str] = None) -> List[Dict[str, Any]]:
         async with db_pool.acquire() as conn:
             async with conn.cursor(aiomysql.DictCursor) as cur:
-                await cur.execute(
-                    "SELECT * FROM recurring_rules WHERE is_active = TRUE AND next_run_date <= CURDATE()"
-                )
+                if user_id:
+                    await cur.execute(
+                        "SELECT * FROM recurring_rules WHERE is_active = TRUE AND next_run_date <= CURDATE() AND user_id = %s",
+                        (user_id,),
+                    )
+                else:
+                    await cur.execute(
+                        "SELECT * FROM recurring_rules WHERE is_active = TRUE AND next_run_date <= CURDATE()"
+                    )
                 return await cur.fetchall()
 
     @staticmethod

@@ -142,15 +142,7 @@ export const NotificationProvider = ({ children }) => {
   const triggerTestNotification = async () => {
     if (!user) return;
     try {
-      await api.post('/api/notifications/internal/budget-alert', {
-        user_id: user.user_id,
-        budget_id: 'test-budget-id',
-        category_name: 'Ăn uống & Cà phê',
-        threshold: 85,
-        current_spent: 2550000,
-        amount_limit: 3000000,
-        percentage: 85.0,
-      });
+      await api.post('/api/notifications/test');
       await loadNotifications();
     } catch (e) {
       // Fallback local test

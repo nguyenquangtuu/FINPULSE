@@ -199,6 +199,11 @@ async def delete_recurring_rule(
         raise AppError("RULE_NOT_FOUND", "Không tìm thấy giao dịch định kỳ", status_code=404)
     return success(message="Hủy giao dịch định kỳ thành công")
 
+@router.post("/recurring/execute-due")
+async def execute_due_recurring_for_user(claims: dict = Depends(get_current_user_claims)):
+    res = await FinanceService.execute_due_recurring(user_id=claims["sub"])
+    return success(data=res, message="Thực thi quét giao dịch định kỳ thành công")
+
 # --- INTERNAL INTER-SERVICE CALLS ---
 @router.post("/internal/recurring/execute-due", dependencies=[Depends(verify_internal_key)])
 async def execute_due_recurring_internal():
