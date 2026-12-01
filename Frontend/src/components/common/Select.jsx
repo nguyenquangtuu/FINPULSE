@@ -3,6 +3,7 @@ import React, {
   useState,
   useRef,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useCallback,
   Children,
@@ -73,7 +74,7 @@ export const Select = forwardRef(
   ) => {
     const [open, setOpen] = useState(false);
     const [highlightedIndex, setHighlightedIndex] = useState(-1);
-    const [menuStyle, setMenuStyle] = useState({ top: 0, left: 0, width: 200, maxHeight: 240 });
+    const [menuStyle, setMenuStyle] = useState(null);
     const [internalValue, setInternalValue] = useState(defaultValue ?? '');
 
     const triggerRef = useRef(null);
@@ -154,8 +155,8 @@ export const Select = forwardRef(
     const isShowingPlaceholder =
       !selectedOption || selectedOption.value === '' || selectedOption.isPlaceholder;
 
-    const updatePosition = useCallback(() => {
-      if (!triggerRef.current) return;
+    const computePosition = useCallback(() => {
+      if (!triggerRef.current) return null;
       const rect = triggerRef.current.getBoundingClientRect();
       const viewportH = window.innerHeight;
       const viewportW = window.innerWidth;
@@ -168,22 +169,45 @@ export const Select = forwardRef(
 
       const width = Math.max(rect.width, 160);
       const left = Math.max(8, Math.min(rect.left, viewportW - width - 8));
-      const top = openAbove
-        ? Math.max(8, rect.top - Math.min(estimatedHeight, maxHeight) - 4)
-        : rect.bottom + 4;
 
-      setMenuStyle({
-        top,
+      return {
+        placement: openAbove ? 'up' : 'down',
+        top: openAbove ? undefined : rect.bottom + 4,
+        bottom: openAbove ? viewportH - rect.top + 4 : undefined,
         left,
         width: rect.width,
         minWidth: Math.min(width, viewportW - 16),
         maxHeight,
-      });
+      };
     }, [orderedOptions.length]);
+
+    const updatePosition = useCallback(() => {
+      const next = computePosition();
+      if (next) setMenuStyle(next);
+    }, [computePosition]);
+
+    const toggleOpen = useCallback(() => {
+      if (disabled) return;
+      setOpen((prev) => {
+        if (!prev) {
+          const next = computePosition();
+          if (next) setMenuStyle(next);
+          return true;
+        }
+        return false;
+      });
+    }, [disabled, computePosition]);
+
+    useLayoutEffect(() => {
+      if (!open) {
+        setMenuStyle(null);
+        return;
+      }
+      updatePosition();
+    }, [open, updatePosition]);
 
     useEffect(() => {
       if (!open) return;
-      updatePosition();
 
       const idx = orderedOptions.findIndex(
         (opt) => opt.value === currentValue && !opt.disabled && !opt.isAction
@@ -247,7 +271,7 @@ export const Select = forwardRef(
       if (!open) {
         if (e.key === 'ArrowDown' || e.key === 'ArrowUp' || e.key === 'Enter' || e.key === ' ') {
           e.preventDefault();
-          setOpen(true);
+          toggleOpen();
         }
         return;
       }
@@ -314,7 +338,7 @@ export const Select = forwardRef(
             disabled={disabled}
             aria-haspopup="listbox"
             aria-expanded={open}
-            onClick={() => !disabled && setOpen((prev) => !prev)}
+            onClick={toggleOpen}
             onKeyDown={handleTriggerKeyDown}
             className={`w-full px-3 bg-bg-surface text-left border rounded transition-colors flex items-center justify-between gap-2 focus:outline-none ${
               hasCustomHeight ? '' : 'h-9'
@@ -347,21 +371,23 @@ export const Select = forwardRef(
         {error && <span className="text-xs text-status-negative">{error}</span>}
 
         {open &&
+          menuStyle &&
           createPortal(
             <div
               ref={menuRef}
               role="listbox"
               style={{
                 position: 'fixed',
-                top: `${menuStyle.top}px`,
+                top: menuStyle.top !== undefined ? `${menuStyle.top}px` : undefined,
+                bottom: menuStyle.bottom !== undefined ? `${menuStyle.bottom}px` : undefined,
                 left: `${menuStyle.left}px`,
                 width: `${menuStyle.width}px`,
                 minWidth: `${menuStyle.minWidth}px`,
                 maxHeight: `${menuStyle.maxHeight}px`,
               }}
-              className={`z-[9999] bg-bg-surface border border-border-subtle rounded-lg shadow-xl py-1 overflow-y-auto animate-in fade-in duration-100 ${
-                isSmallText ? 'text-xs' : 'text-sm'
-              }`}
+              className={`z-[9999] bg-bg-surface border border-border-subtle rounded-lg shadow-xl py-1 overflow-y-auto ${
+                menuStyle.placement === 'up' ? 'select-menu-up' : 'select-menu-down'
+              } ${isSmallText ? 'text-xs' : 'text-sm'}`}
             >
               {regularOptions.map((opt, idx) => {
                 const isSelected = opt.value === currentValue && opt.value !== '';
