@@ -316,15 +316,20 @@ export const RecurringTransactions = () => {
           <Select
             label="Danh mục liên quan"
             value={categoryId}
+            emptyText="Chưa có danh mục nào"
             onChange={(e) => setCategoryId(e.target.value)}
             required
           >
-            <option value="">-- Chọn danh mục --</option>
+            <option value="">
+              {categories.filter((c) => c.type === type).length === 0
+                ? '-- Chưa có danh mục nào --'
+                : '-- Chọn danh mục --'}
+            </option>
             {categories
               .filter((c) => c.type === type)
               .map((c) => (
                 <option key={c.category_id} value={c.category_id}>
-                  {c.name}
+                  {c.parent_id ? `↳ ${c.name}` : c.name}
                 </option>
               ))}
           </Select>

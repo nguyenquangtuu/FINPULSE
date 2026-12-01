@@ -167,7 +167,7 @@ export const Transactions = () => {
               placeholder="Tìm kiếm theo từ khóa ghi chú..."
               value={keyword}
               onChange={(e) => setKeyword(e.target.value)}
-              className="w-full h-9 pl-8 pr-3 text-xs bg-bg-main border border-border-subtle rounded focus:outline-none focus:border-accent-primary"
+              className="w-full h-9 pl-8 pr-3 text-xs bg-bg-surface text-text-primary border border-border-subtle rounded transition-colors focus:outline-none focus:border-accent-primary focus:ring-2 focus:ring-accent-primary/20"
             />
           </div>
           <Button type="submit" variant="secondary" size="sm">
@@ -182,7 +182,8 @@ export const Transactions = () => {
               setTypeFilter(e.target.value);
               setPage(1);
             }}
-            className="flex-1 md:flex-none md:w-36 h-9 text-xs"
+            containerClassName="flex-1 md:flex-none md:w-40"
+            className="w-full h-9 text-xs"
           >
             <option value="">Tất cả loại</option>
             <option value="EXPENSE">Khoản Chi (-)</option>
@@ -196,12 +197,13 @@ export const Transactions = () => {
               setCategoryFilter(e.target.value);
               setPage(1);
             }}
-            className="flex-1 md:flex-none md:w-44 h-9 text-xs"
+            containerClassName="flex-1 md:flex-none md:w-48"
+            className="w-full h-9 text-xs"
           >
             <option value="">Tất cả danh mục</option>
             {categories.map((c) => (
               <option key={c.category_id} value={c.category_id}>
-                {c.name}
+                {c.parent_id ? `↳ ${c.name}` : c.name}
               </option>
             ))}
           </Select>

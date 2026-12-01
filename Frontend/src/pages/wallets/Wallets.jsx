@@ -1,16 +1,10 @@
 import React, { useState, useEffect } from 'react';
 import {
   Wallet,
-  Building2,
-  Smartphone,
-  PiggyBank,
-  CreditCard,
   Plus,
   ArrowRightLeft,
   Edit2,
   Trash2,
-  CheckCircle2,
-  TrendingUp,
   AlertCircle,
   Coins,
 } from 'lucide-react';
@@ -22,32 +16,11 @@ import { Input } from '../../components/common/Input';
 import { CurrencyInput } from '../../components/common/CurrencyInput';
 import { Select } from '../../components/common/Select';
 import { Modal } from '../../components/common/Modal';
-
-const WALLET_TYPE_OPTIONS = [
-  { value: 'CASH', label: 'Tiền mặt' },
-  { value: 'BANK', label: 'Tài khoản Ngân hàng' },
-  { value: 'E_WALLET', label: 'Ví điện tử (MoMo, ZaloPay...)' },
-  { value: 'SAVINGS', label: 'Sổ tiết kiệm' },
-  { value: 'OTHER', label: 'Khác' },
-];
-
-const WALLET_ICONS = {
-  Wallet: Wallet,
-  Building2: Building2,
-  Smartphone: Smartphone,
-  PiggyBank: PiggyBank,
-  CreditCard: CreditCard,
-};
-
-const COLOR_PRESETS = [
-  '#10B981', // Green
-  '#3B82F6', // Blue
-  '#EC4899', // Pink
-  '#F59E0B', // Amber
-  '#8B5CF6', // Purple
-  '#6366F1', // Indigo
-  '#14B8A6', // Teal
-];
+import {
+  WalletFormModal,
+  WALLET_TYPE_OPTIONS,
+  WALLET_ICONS,
+} from '../../components/wallets/WalletFormModal';
 
 export const Wallets = () => {
   const { user } = useAuth();
@@ -57,18 +30,9 @@ export const Wallets = () => {
 
   // Modal states
   const [walletModalOpen, setWalletModalOpen] = useState(false);
+  const [walletTarget, setWalletTarget] = useState('destination');
   const [transferModalOpen, setTransferModalOpen] = useState(false);
   const [editingWallet, setEditingWallet] = useState(null);
-
-  // Wallet form state
-  const [name, setName] = useState('');
-  const [walletType, setWalletType] = useState('CASH');
-  const [initialBalance, setInitialBalance] = useState('');
-  const [color, setColor] = useState('#10B981');
-  const [icon, setIcon] = useState('Wallet');
-  const [isDefault, setIsDefault] = useState(false);
-  const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState('');
 
   // Transfer form state
   const [fromWalletId, setFromWalletId] = useState('');
@@ -96,27 +60,25 @@ export const Wallets = () => {
     loadWallets();
   }, []);
 
-  const openCreateWalletModal = () => {
+  const openCreateWalletModal = (target = 'destination') => {
     setEditingWallet(null);
-    setName('');
-    setWalletType('CASH');
-    setInitialBalance('');
-    setColor('#10B981');
-    setIcon('Wallet');
-    setIsDefault(wallets.length === 0);
-    setError('');
+    setWalletTarget(target);
     setWalletModalOpen(true);
+  };
+
+  const handleWalletSaved = async (savedWallet) => {
+    await loadWallets();
+    if (transferModalOpen && savedWallet?.wallet_id) {
+      if (walletTarget === 'source') {
+        setFromWalletId(savedWallet.wallet_id);
+      } else {
+        setToWalletId(savedWallet.wallet_id);
+      }
+    }
   };
 
   const openEditWalletModal = (w) => {
     setEditingWallet(w);
-    setName(w.name);
-    setWalletType(w.wallet_type);
-    setInitialBalance(String(Math.round(w.initial_balance || 0)));
-    setColor(w.color || '#10B981');
-    setIcon(w.icon || 'Wallet');
-    setIsDefault(Boolean(w.is_default));
-    setError('');
     setWalletModalOpen(true);
   };
 
@@ -128,45 +90,6 @@ export const Wallets = () => {
     setTransferNote('');
     setTransferError('');
     setTransferModalOpen(true);
-  };
-
-  const handleSaveWallet = async (e) => {
-    e.preventDefault();
-    if (!name.trim()) {
-      setError('Vui lòng nhập tên ví / tài khoản');
-      return;
-    }
-
-    setSubmitting(true);
-    setError('');
-
-    try {
-      if (editingWallet) {
-        await api.put(`/api/finance/wallets/${editingWallet.wallet_id}`, {
-          name: name.trim(),
-          wallet_type: walletType,
-          color,
-          icon,
-          is_default: isDefault,
-        });
-      } else {
-        await api.post('/api/finance/wallets', {
-          name: name.trim(),
-          wallet_type: walletType,
-          initial_balance: Number(initialBalance) || 0,
-          currency: 'VND',
-          color,
-          icon,
-          is_default: isDefault,
-        });
-      }
-      setWalletModalOpen(false);
-      await loadWallets();
-    } catch (err) {
-      setError(err.message || 'Không thể lưu ví tài khoản');
-    } finally {
-      setSubmitting(false);
-    }
   };
 
   const handleArchiveWallet = async (w) => {
@@ -245,7 +168,7 @@ export const Wallets = () => {
             variant="primary"
             size="sm"
             icon={Plus}
-            onClick={openCreateWalletModal}
+            onClick={() => openCreateWalletModal()}
           >
             Thêm ví mới
           </Button>
@@ -299,7 +222,7 @@ export const Wallets = () => {
             size="sm"
             className="mt-4"
             icon={Plus}
-            onClick={openCreateWalletModal}
+            onClick={() => openCreateWalletModal()}
           >
             Tạo ví đầu tiên
           </Button>
@@ -389,137 +312,14 @@ export const Wallets = () => {
         </div>
       )}
 
-      {/* Create / Edit Wallet Modal */}
-      <Modal
-        isOpen={walletModalOpen}
-        onClose={() => setWalletModalOpen(false)}
-        title={editingWallet ? 'Chỉnh sửa ví tài chính' : 'Thêm ví tài chính mới'}
-      >
-        <form onSubmit={handleSaveWallet} className="space-y-4">
-          {error && (
-            <div className="p-3 rounded bg-status-negative/10 border border-status-negative/30 text-xs text-status-negative flex items-center gap-1.5">
-              <AlertCircle className="w-4 h-4 shrink-0" />
-              <span>{error}</span>
-            </div>
-          )}
-
-          <div>
-            <label className="text-xs font-medium text-text-secondary mb-1.5 block">
-              Tên ví / Tài khoản <span className="text-status-negative">*</span>
-            </label>
-            <Input
-              type="text"
-              placeholder="Ví dụ: Tiền mặt, Vietcombank, Ví MoMo..."
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              required
-            />
-          </div>
-
-          <div>
-            <label className="text-xs font-medium text-text-secondary mb-1.5 block">
-              Loại ví / Nguồn tiền
-            </label>
-            <Select
-              value={walletType}
-              onChange={(e) => setWalletType(e.target.value)}
-              options={WALLET_TYPE_OPTIONS}
-            />
-          </div>
-
-          {!editingWallet && (
-            <div>
-              <label className="text-xs font-medium text-text-secondary mb-1.5 block">
-                Số dư ban đầu (VNĐ)
-              </label>
-              <CurrencyInput
-                placeholder="0"
-                value={initialBalance}
-                onChange={(val) => setInitialBalance(val)}
-              />
-              <p className="text-[11px] text-text-secondary mt-1">
-                Số tiền thực tế hiện có trong ví tại thời điểm tạo.
-              </p>
-            </div>
-          )}
-
-          <div>
-            <label className="text-xs font-medium text-text-secondary mb-1.5 block">
-              Biểu tượng đại diện
-            </label>
-            <div className="flex items-center gap-2">
-              {Object.keys(WALLET_ICONS).map((iconKey) => {
-                const Icn = WALLET_ICONS[iconKey];
-                return (
-                  <button
-                    key={iconKey}
-                    type="button"
-                    onClick={() => setIcon(iconKey)}
-                    className={`p-2 rounded border transition-colors ${
-                      icon === iconKey
-                        ? 'border-accent-primary bg-accent-primary/10 text-accent-primary'
-                        : 'border-border-subtle text-text-secondary hover:border-text-primary'
-                    }`}
-                  >
-                    <Icn className="w-4 h-4" />
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          <div>
-            <label className="text-xs font-medium text-text-secondary mb-1.5 block">
-              Mã màu hiển thị
-            </label>
-            <div className="flex items-center gap-2">
-              {COLOR_PRESETS.map((hex) => (
-                <button
-                  key={hex}
-                  type="button"
-                  onClick={() => setColor(hex)}
-                  className={`w-6 h-6 rounded-full border-2 transition-transform ${
-                    color === hex ? 'scale-110 border-text-primary shadow-xs' : 'border-transparent'
-                  }`}
-                  style={{ backgroundColor: hex }}
-                />
-              ))}
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2 pt-1">
-            <input
-              type="checkbox"
-              id="is_default"
-              checked={isDefault}
-              onChange={(e) => setIsDefault(e.target.checked)}
-              className="rounded border-border-subtle text-accent-primary focus:ring-accent-primary"
-            />
-            <label htmlFor="is_default" className="text-xs text-text-primary cursor-pointer">
-              Đặt làm ví mặc định khi ghi nhận chi tiêu & thu nhập
-            </label>
-          </div>
-
-          <div className="flex items-center justify-end gap-2 pt-3 border-t border-border-subtle">
-            <Button
-              type="button"
-              variant="secondary"
-              onClick={() => setWalletModalOpen(false)}
-            >
-              Hủy
-            </Button>
-            <Button type="submit" variant="primary" loading={submitting}>
-              {editingWallet ? 'Cập nhật ví' : 'Tạo ví mới'}
-            </Button>
-          </div>
-        </form>
-      </Modal>
-
       {/* Transfer Modal */}
       <Modal
         isOpen={transferModalOpen}
-        onClose={() => setTransferModalOpen(false)}
+        onClose={() => {
+          if (!walletModalOpen) setTransferModalOpen(false);
+        }}
         title="Chuyển tiền nội bộ giữa các ví"
+        maxWidth="max-w-lg"
       >
         <form onSubmit={handleExecuteTransfer} className="space-y-4">
           {transferError && (
@@ -529,33 +329,95 @@ export const Wallets = () => {
             </div>
           )}
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div className={`grid grid-cols-1 ${wallets.length >= 2 ? 'sm:grid-cols-2' : ''} gap-3`}>
             <div>
               <label className="text-xs font-medium text-text-secondary mb-1.5 block">
                 Từ ví nguồn (Trừ tiền) <span className="text-status-negative">*</span>
               </label>
-              <Select
-                value={fromWalletId}
-                onChange={(e) => setFromWalletId(e.target.value)}
-                options={wallets.map((w) => ({
-                  value: w.wallet_id,
-                  label: `${w.name} (${formatCurrency(w.balance, user?.currency || 'VND')})`,
-                }))}
-              />
+              <div className="flex items-center gap-2">
+                <Select
+                  containerClassName="flex-1 min-w-0"
+                  className="w-full"
+                  value={fromWalletId}
+                  emptyText="Chưa có ví tài chính nào"
+                  onChange={(e) => {
+                    if (e.target.value === '__ADD_WALLET__') {
+                      openCreateWalletModal('source');
+                      return;
+                    }
+                    setFromWalletId(e.target.value);
+                  }}
+                  placeholder={
+                    !fromWalletId
+                      ? wallets.length === 0
+                        ? '-- Chưa có ví nào --'
+                        : '-- Chọn ví nguồn --'
+                      : undefined
+                  }
+                  options={[
+                    ...wallets.map((w) => ({
+                      value: w.wallet_id,
+                      label: `${w.name} (${formatCurrency(w.balance, user?.currency || 'VND')})`,
+                    })),
+                    { value: '__ADD_WALLET__', label: '+ Thêm Ví mới...' },
+                  ]}
+                />
+                {wallets.length === 0 && (
+                  <button
+                    type="button"
+                    onClick={() => openCreateWalletModal('source')}
+                    className="h-9 px-2.5 shrink-0 inline-flex items-center gap-1 text-xs font-medium rounded border border-dashed border-accent-primary/60 bg-accent-primary/10 text-accent-primary hover:bg-accent-primary/15 transition-colors cursor-pointer"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    Thêm Ví
+                  </button>
+                )}
+              </div>
             </div>
 
             <div>
               <label className="text-xs font-medium text-text-secondary mb-1.5 block">
                 Đến ví đích (Cộng tiền) <span className="text-status-negative">*</span>
               </label>
-              <Select
-                value={toWalletId}
-                onChange={(e) => setToWalletId(e.target.value)}
-                options={wallets.map((w) => ({
-                  value: w.wallet_id,
-                  label: `${w.name} (${formatCurrency(w.balance, user?.currency || 'VND')})`,
-                }))}
-              />
+              <div className="flex items-center gap-2">
+                <Select
+                  containerClassName="flex-1 min-w-0"
+                  className="w-full"
+                  value={toWalletId}
+                  emptyText="Chưa có ví đích phù hợp"
+                  onChange={(e) => {
+                    if (e.target.value === '__ADD_WALLET__') {
+                      openCreateWalletModal('destination');
+                      return;
+                    }
+                    setToWalletId(e.target.value);
+                  }}
+                  placeholder={
+                    !toWalletId
+                      ? wallets.length < 2
+                        ? '-- Chưa có ví đích --'
+                        : '-- Chọn ví đích --'
+                      : undefined
+                  }
+                  options={[
+                    ...wallets.map((w) => ({
+                      value: w.wallet_id,
+                      label: `${w.name} (${formatCurrency(w.balance, user?.currency || 'VND')})`,
+                    })),
+                    { value: '__ADD_WALLET__', label: '+ Thêm Ví mới...' },
+                  ]}
+                />
+                {wallets.length < 2 && (
+                  <button
+                    type="button"
+                    onClick={() => openCreateWalletModal('destination')}
+                    className="h-9 px-2.5 shrink-0 inline-flex items-center gap-1 text-xs font-medium rounded border border-dashed border-accent-primary/60 bg-accent-primary/10 text-accent-primary hover:bg-accent-primary/15 transition-colors cursor-pointer"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    Thêm Ví
+                  </button>
+                )}
+              </div>
             </div>
           </div>
 
@@ -618,6 +480,15 @@ export const Wallets = () => {
           </div>
         </form>
       </Modal>
+
+      {/* Create / Edit Wallet Modal (stacked above Transfer Modal when opened from it) */}
+      <WalletFormModal
+        isOpen={walletModalOpen}
+        onClose={() => setWalletModalOpen(false)}
+        onSuccess={handleWalletSaved}
+        editingWallet={editingWallet}
+        defaultIsDefault={wallets.length === 0}
+      />
     </div>
   );
 };
