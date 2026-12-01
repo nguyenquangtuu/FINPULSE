@@ -251,15 +251,23 @@ export const TransactionModal = ({ isOpen, onClose, onSuccess, initialData = nul
 
   const filteredCategories = categories.filter((c) => c.type === type);
 
-  const walletOptions = [
+  const getWalletOptions = (target) => [
     ...wallets.map((w) => ({
       value: w.wallet_id,
       label: `${w.name} (${formatCurrency(w.balance, 'VND')})`,
+      disabled: type === 'TRANSFER' && target === 'destination' && w.wallet_id === walletId,
     })),
     { value: ADD_WALLET_OPTION, label: '+ Thêm Ví mới...' },
   ];
 
-  const renderWalletField = ({ label, value, onValueChange, target, showQuickAdd }) => {
+  const renderWalletField = ({
+    label,
+    value,
+    onValueChange,
+    target,
+    showQuickAdd,
+    isRequired = false,
+  }) => {
     const emptyPlaceholder =
       wallets.length === 0
         ? '-- Chưa có ví nào --'
@@ -270,13 +278,14 @@ export const TransactionModal = ({ isOpen, onClose, onSuccess, initialData = nul
     return (
       <div>
         <label className="text-xs font-medium text-text-secondary mb-1.5 block">
-          {label}
+          {label} {isRequired && <span className="text-status-negative">*</span>}
         </label>
         <div className="flex items-center gap-2">
           <Select
             containerClassName="flex-1 min-w-0"
             className="w-full"
             value={value}
+            required={isRequired}
             emptyText="Chưa có ví tài chính nào"
             onChange={(e) => {
               if (e.target.value === ADD_WALLET_OPTION) {
@@ -286,7 +295,7 @@ export const TransactionModal = ({ isOpen, onClose, onSuccess, initialData = nul
               onValueChange(e.target.value);
             }}
             placeholder={!value ? emptyPlaceholder : undefined}
-            options={walletOptions}
+            options={getWalletOptions(target)}
           />
           {showQuickAdd && (
             <button
@@ -393,28 +402,36 @@ export const TransactionModal = ({ isOpen, onClose, onSuccess, initialData = nul
 
           {/* Source Wallet Selector */}
           {renderWalletField({
-            label: type === 'TRANSFER' ? 'Từ ví nguồn (Trừ tiền)' : type === 'INCOME' ? 'Nhận vào ví' : 'Trừ từ ví',
+            label: type === 'TRANSFER' ? 'Từ ví nguồn' : type === 'INCOME' ? 'Ví nhận tiền' : 'Ví chi tiêu',
             value: walletId,
-            onValueChange: setWalletId,
+            onValueChange: (nextId) => {
+              setWalletId(nextId);
+              if (type === 'TRANSFER' && nextId === toWalletId) {
+                const other = wallets.find((w) => w.wallet_id !== nextId);
+                setToWalletId(other ? other.wallet_id : '');
+              }
+            },
             target: 'source',
             showQuickAdd: wallets.length === 0,
+            isRequired: type === 'TRANSFER',
           })}
 
           {/* If Transfer: Destination Wallet */}
           {type === 'TRANSFER' &&
             renderWalletField({
-              label: 'Đến ví đích (Cộng tiền)',
+              label: 'Đến ví đích',
               value: toWalletId,
               onValueChange: setToWalletId,
               target: 'destination',
               showQuickAdd: wallets.length < 2,
+              isRequired: true,
             })}
 
           {/* Category Select (Only for INCOME or EXPENSE) */}
           {type !== 'TRANSFER' && (
             <div>
               <label className="text-xs font-medium text-text-secondary mb-1.5 block">
-                Danh mục thu chi
+                Danh mục thu chi <span className="text-status-negative">*</span>
               </label>
               <div className="flex items-center gap-2">
                 <Select
@@ -471,7 +488,7 @@ export const TransactionModal = ({ isOpen, onClose, onSuccess, initialData = nul
 
           {/* Note Input */}
           <Input
-            label="Ghi chú chi tiết (Tùy chọn)"
+            label="Ghi chú chi tiết"
             placeholder={
               type === 'TRANSFER'
                 ? 'Ví dụ: Nạp ví MoMo, Rút tiền ATM...'

@@ -313,7 +313,7 @@ export const Select = forwardRef(
             onClick={() => !disabled && triggerRef.current?.focus()}
             className="text-xs font-medium text-text-secondary select-none"
           >
-            {label}
+            {label} {required && <span className="text-status-negative">*</span>}
           </label>
         )}
 

@@ -332,7 +332,7 @@ export const Wallets = () => {
           <div className={`grid grid-cols-1 ${wallets.length >= 2 ? 'sm:grid-cols-2' : ''} gap-3`}>
             <div>
               <label className="text-xs font-medium text-text-secondary mb-1.5 block">
-                Từ ví nguồn (Trừ tiền) <span className="text-status-negative">*</span>
+                Từ ví nguồn <span className="text-status-negative">*</span>
               </label>
               <div className="flex items-center gap-2">
                 <Select
@@ -345,7 +345,12 @@ export const Wallets = () => {
                       openCreateWalletModal('source');
                       return;
                     }
-                    setFromWalletId(e.target.value);
+                    const nextId = e.target.value;
+                    setFromWalletId(nextId);
+                    if (nextId === toWalletId) {
+                      const other = wallets.find((w) => w.wallet_id !== nextId);
+                      setToWalletId(other ? other.wallet_id : '');
+                    }
                   }}
                   placeholder={
                     !fromWalletId
@@ -377,7 +382,7 @@ export const Wallets = () => {
 
             <div>
               <label className="text-xs font-medium text-text-secondary mb-1.5 block">
-                Đến ví đích (Cộng tiền) <span className="text-status-negative">*</span>
+                Đến ví đích <span className="text-status-negative">*</span>
               </label>
               <div className="flex items-center gap-2">
                 <Select
@@ -403,6 +408,7 @@ export const Wallets = () => {
                     ...wallets.map((w) => ({
                       value: w.wallet_id,
                       label: `${w.name} (${formatCurrency(w.balance, user?.currency || 'VND')})`,
+                      disabled: w.wallet_id === fromWalletId,
                     })),
                     { value: '__ADD_WALLET__', label: '+ Thêm Ví mới...' },
                   ]}

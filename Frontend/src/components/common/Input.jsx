@@ -6,7 +6,7 @@ export const Input = forwardRef(
       <div className={`flex flex-col gap-1.5 ${containerClassName}`}>
         {label && (
           <label className="text-xs font-medium text-text-secondary">
-            {label}
+            {label} {props.required && <span className="text-status-negative">*</span>}
           </label>
         )}
         <input
