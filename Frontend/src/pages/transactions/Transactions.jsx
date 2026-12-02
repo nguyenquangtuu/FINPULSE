@@ -34,6 +34,7 @@ export const Transactions = () => {
 
   const [typeFilter, setTypeFilter] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('');
+  const [sourceFilter, setSourceFilter] = useState('');
   const [keyword, setKeyword] = useState('');
   const [loading, setLoading] = useState(true);
 
@@ -62,6 +63,7 @@ export const Transactions = () => {
       };
       if (typeFilter) params.type = typeFilter;
       if (categoryFilter) params.category_id = categoryFilter;
+      if (sourceFilter) params.source = sourceFilter;
       if (keyword.trim()) params.keyword = keyword.trim();
 
       const res = await api.get('/api/finance/transactions', { params });
@@ -80,7 +82,7 @@ export const Transactions = () => {
 
   useEffect(() => {
     loadTransactions();
-  }, [page, typeFilter, categoryFilter]);
+  }, [page, typeFilter, categoryFilter, sourceFilter]);
 
   const handleSearch = (e) => {
     e.preventDefault();
@@ -158,9 +160,9 @@ export const Transactions = () => {
       </div>
 
       {/* Filter & Search Bar */}
-      <div className="bg-bg-surface border border-border-subtle rounded-lg p-3.5 flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3 text-xs">
-        <form onSubmit={handleSearch} className="flex-1 flex items-center gap-2">
-          <div className="relative flex-1">
+      <div className="bg-bg-surface border border-border-subtle rounded-lg p-3.5 flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3 text-xs">
+        <form onSubmit={handleSearch} className="w-full lg:flex-1 flex items-center gap-2 min-w-0">
+          <div className="relative flex-1 min-w-0">
             <Search className="w-4 h-4 text-text-secondary absolute left-2.5 top-2.5" />
             <input
               type="text"
@@ -170,19 +172,19 @@ export const Transactions = () => {
               className="w-full h-9 pl-8 pr-3 text-xs bg-bg-surface text-text-primary border border-border-subtle rounded transition-colors focus:outline-none focus:border-accent-primary focus:ring-2 focus:ring-accent-primary/20"
             />
           </div>
-          <Button type="submit" variant="secondary" size="sm">
+          <Button type="submit" variant="secondary" size="sm" className="shrink-0">
             Tìm kiếm
           </Button>
         </form>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 min-w-0">
           <Select
             value={typeFilter}
             onChange={(e) => {
               setTypeFilter(e.target.value);
               setPage(1);
             }}
-            containerClassName="flex-1 md:flex-none md:w-40"
+            containerClassName="min-w-[120px] flex-1 sm:flex-none sm:w-36"
             className="w-full h-9 text-xs"
           >
             <option value="">Tất cả loại</option>
@@ -197,7 +199,7 @@ export const Transactions = () => {
               setCategoryFilter(e.target.value);
               setPage(1);
             }}
-            containerClassName="flex-1 md:flex-none md:w-48"
+            containerClassName="min-w-[140px] flex-1 sm:flex-none sm:w-44"
             className="w-full h-9 text-xs"
           >
             <option value="">Tất cả danh mục</option>
@@ -206,6 +208,22 @@ export const Transactions = () => {
                 {c.parent_id ? `↳ ${c.name}` : c.name}
               </option>
             ))}
+          </Select>
+
+          <Select
+            value={sourceFilter}
+            onChange={(e) => {
+              setSourceFilter(e.target.value);
+              setPage(1);
+            }}
+            containerClassName="min-w-[140px] flex-1 sm:flex-none sm:w-40"
+            className="w-full h-9 text-xs"
+          >
+            <option value="">Tất cả nguồn</option>
+            <option value="MANUAL">Thủ công</option>
+            <option value="SEPAY_BANKHUB">SePay Bank Hub</option>
+            <option value="RECURRING">Định kỳ</option>
+            <option value="OCR">Quét OCR</option>
           </Select>
         </div>
       </div>
@@ -241,6 +259,12 @@ export const Transactions = () => {
                           <Badge variant={isIncome ? 'positive' : 'negative'}>
                             {isIncome ? 'Thu nhập' : 'Chi tiêu'}
                           </Badge>
+                        )}
+                        {tx.source === 'SEPAY_BANKHUB' && (
+                          <Badge variant="info">SePay</Badge>
+                        )}
+                        {tx.source === 'RECURRING' && (
+                          <Badge variant="neutral">Định kỳ</Badge>
                         )}
                         <span className="text-[11px] text-text-secondary">
                           {formatDate(tx.transaction_date, true)}
@@ -378,13 +402,21 @@ export const Transactions = () => {
 
                       {/* Type */}
                       <td className="py-3 px-4 whitespace-nowrap">
-                        {isTransfer ? (
-                          <Badge variant="info">Chuyển tiền</Badge>
-                        ) : (
-                          <Badge variant={isIncome ? 'positive' : 'negative'}>
-                            {isIncome ? 'Thu nhập' : 'Chi tiêu'}
-                          </Badge>
-                        )}
+                        <div className="flex items-center gap-1.5">
+                          {isTransfer ? (
+                            <Badge variant="info">Chuyển tiền</Badge>
+                          ) : (
+                            <Badge variant={isIncome ? 'positive' : 'negative'}>
+                              {isIncome ? 'Thu nhập' : 'Chi tiêu'}
+                            </Badge>
+                          )}
+                          {tx.source === 'SEPAY_BANKHUB' && (
+                            <Badge variant="info">SePay</Badge>
+                          )}
+                          {tx.source === 'RECURRING' && (
+                            <Badge variant="neutral">Định kỳ</Badge>
+                          )}
+                        </div>
                       </td>
 
                       {/* Wallet */}

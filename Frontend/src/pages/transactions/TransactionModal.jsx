@@ -6,7 +6,7 @@ import { CurrencyInput } from '../../components/common/CurrencyInput';
 import { Select } from '../../components/common/Select';
 import { WalletFormModal } from '../../components/wallets/WalletFormModal';
 import { Upload, CheckCircle2, ArrowRightLeft, Plus } from 'lucide-react';
-import api from '../../services/api';
+import api, { createIdempotencyKey } from '../../services/api';
 import { formatCurrency } from '../../utils/formatters';
 
 const ADD_WALLET_OPTION = '__ADD_WALLET__';
@@ -26,6 +26,7 @@ export const TransactionModal = ({ isOpen, onClose, onSuccess, initialData = nul
   const [attachmentId, setAttachmentId] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [idempotencyKey, setIdempotencyKey] = useState(() => createIdempotencyKey());
 
   // Quick-add wallet modal state
   const [walletModalOpen, setWalletModalOpen] = useState(false);
@@ -70,10 +71,11 @@ export const TransactionModal = ({ isOpen, onClose, onSuccess, initialData = nul
     };
 
     if (isOpen) {
+      setIdempotencyKey(createIdempotencyKey());
       loadData();
       if (initialData) {
         setType(initialData.type || 'EXPENSE');
-        setAmount(initialData.amount ? String(initialData.amount) : '');
+        setAmount(initialData.amount ? String(Math.round(Number(initialData.amount))) : '');
         setCategoryId(initialData.category_id || '');
         setWalletId(initialData.wallet_id || '');
         setToWalletId(initialData.to_wallet_id || '');
@@ -189,6 +191,7 @@ export const TransactionModal = ({ isOpen, onClose, onSuccess, initialData = nul
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (loading) return;
     setError('');
 
     if (!amount || Number(amount) <= 0) {
@@ -215,13 +218,17 @@ export const TransactionModal = ({ isOpen, onClose, onSuccess, initialData = nul
     setLoading(true);
     try {
       if (type === 'TRANSFER') {
-        await api.post('/api/finance/transfers', {
-          from_wallet_id: walletId,
-          to_wallet_id: toWalletId,
-          amount: Number(amount),
-          note: note.trim() || undefined,
-          transaction_date: `${transactionDate}T12:00:00`,
-        });
+        await api.post(
+          '/api/finance/transfers',
+          {
+            from_wallet_id: walletId,
+            to_wallet_id: toWalletId,
+            amount: Number(amount),
+            note: note.trim() || undefined,
+            transaction_date: `${transactionDate}T12:00:00`,
+          },
+          { headers: { 'Idempotency-Key': idempotencyKey } }
+        );
       } else {
         const payload = {
           type,
@@ -236,7 +243,9 @@ export const TransactionModal = ({ isOpen, onClose, onSuccess, initialData = nul
         if (initialData?.transaction_id) {
           await api.put(`/api/finance/transactions/${initialData.transaction_id}`, payload);
         } else {
-          await api.post('/api/finance/transactions', payload);
+          await api.post('/api/finance/transactions', payload, {
+            headers: { 'Idempotency-Key': idempotencyKey },
+          });
         }
       }
 
@@ -395,7 +404,7 @@ export const TransactionModal = ({ isOpen, onClose, onSuccess, initialData = nul
             label="Số tiền giao dịch (VNĐ)"
             placeholder="Ví dụ: 50.000"
             value={amount}
-            onChange={(val) => setAmount(val)}
+            onChange={(e) => setAmount(e.target.value)}
             quickPresets
             required
           />

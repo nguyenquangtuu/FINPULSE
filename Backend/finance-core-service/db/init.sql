@@ -16,16 +16,24 @@ CREATE TABLE IF NOT EXISTS wallets (
     color VARCHAR(20) NULL,
     is_default BOOLEAN NOT NULL DEFAULT FALSE,
     status ENUM('ACTIVE', 'ARCHIVED') NOT NULL DEFAULT 'ACTIVE',
+    sync_provider ENUM('MANUAL', 'SEPAY_BANKHUB') NOT NULL DEFAULT 'MANUAL',
+    external_account_id VARCHAR(100) NULL,
+    bank_brand VARCHAR(100) NULL,
+    account_number_masked VARCHAR(50) NULL,
+    sync_status ENUM('NONE', 'CONNECTED', 'INACTIVE', 'UNLINKED') NOT NULL DEFAULT 'NONE',
+    last_synced_at DATETIME NULL,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     INDEX idx_wallet_user (user_id),
-    INDEX idx_wallet_status (user_id, status)
+    INDEX idx_wallet_status (user_id, status),
+    UNIQUE KEY uq_wallet_external_account (sync_provider, external_account_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS recurring_rules (
     recurring_id CHAR(36) PRIMARY KEY,
     user_id CHAR(36) NOT NULL,
     category_id CHAR(36) NOT NULL,
+    wallet_id CHAR(36) NULL,
     amount DECIMAL(15, 2) NOT NULL,
     type ENUM('INCOME', 'EXPENSE') NOT NULL,
     note VARCHAR(255) NULL,
@@ -51,6 +59,10 @@ CREATE TABLE IF NOT EXISTS transactions (
     note TEXT NULL,
     is_recurring BOOLEAN NOT NULL DEFAULT FALSE,
     recurring_id CHAR(36) NULL,
+    source ENUM('MANUAL', 'RECURRING', 'OCR', 'SEPAY_BANKHUB') NOT NULL DEFAULT 'MANUAL',
+    external_tx_id VARCHAR(120) NULL,
+    external_raw_data JSON NULL,
+    idempotency_key VARCHAR(100) NULL,
     status ENUM('COMPLETED', 'CANCELLED') NOT NULL DEFAULT 'COMPLETED',
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
@@ -59,7 +71,9 @@ CREATE TABLE IF NOT EXISTS transactions (
     INDEX idx_trans_date (user_id, transaction_date),
     INDEX idx_trans_category (user_id, category_id),
     INDEX idx_trans_wallet (user_id, wallet_id),
-    INDEX idx_trans_type (user_id, type)
+    INDEX idx_trans_type (user_id, type),
+    UNIQUE KEY uq_trans_external (user_id, source, external_tx_id),
+    UNIQUE KEY uq_trans_idempotency (user_id, idempotency_key)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS budgets (

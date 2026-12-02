@@ -2,6 +2,7 @@ from fastapi import APIRouter, Depends, Query, WebSocket, WebSocketDisconnect
 from app.notifications.schemas import (
     BudgetAlertPayload,
     ReminderPayload,
+    BankEventPayload,
     NotificationPreferenceUpdate,
 )
 from app.notifications.service import NotificationService
@@ -81,6 +82,11 @@ async def trigger_daily_reminder_internal(payload: ReminderPayload):
         return success(data=record, message="Gửi nhắc nhở thành công")
     count = await NotificationService.broadcast_daily_reminder(payload.title, payload.content)
     return success(data={"sent_count": count}, message=f"Đã gửi nhắc nhở tới {count} người dùng")
+
+@router.post("/internal/bank-event", dependencies=[Depends(verify_internal_key)])
+async def trigger_bank_event_internal(payload: BankEventPayload):
+    record = await NotificationService.process_bank_event(payload.model_dump())
+    return success(data=record, message="Đẩy thông báo Bank Hub thành công")
 
 # --- WEBSOCKET REAL-TIME ENDPOINT ---
 @router.websocket("/ws")

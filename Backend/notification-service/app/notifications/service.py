@@ -86,6 +86,30 @@ Hệ thống Cảnh báo Tài chính FINPULSE
         return record
 
     @staticmethod
+    async def process_bank_event(payload: dict) -> dict:
+        user_id = payload["user_id"]
+        event = payload.get("event", "BANK_SYNC_TRANSACTION")
+        title = payload["title"]
+        content = payload["content"]
+        data = payload.get("data")
+
+        record = await NotificationRepository.create(
+            user_id=user_id,
+            notif_type="SYSTEM",
+            title=title,
+            content=content,
+            data=data,
+        )
+        await ws_manager.send_to_user(
+            user_id,
+            {
+                "event": event,
+                "notification": record,
+            },
+        )
+        return record
+
+    @staticmethod
     async def broadcast_daily_reminder(title: str, content: str) -> int:
         sent_count = 0
         try:

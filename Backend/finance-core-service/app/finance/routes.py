@@ -1,15 +1,19 @@
 from typing import Optional
 from datetime import datetime
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, Header
 from app.finance.schemas import (
     TransactionCreate,
     TransactionUpdate,
     BudgetCreate,
     BudgetUpdate,
     RecurringRuleCreate,
+    RecurringRuleUpdate,
     WalletCreate,
     WalletUpdate,
     TransferCreate,
+    InternalBankWalletLinkRequest,
+    InternalBankWalletStatusUpdate,
+    InternalBankTransactionSyncRequest,
 )
 from app.finance.service import FinanceService
 from app.finance.repository import FinanceRepository
@@ -22,11 +26,15 @@ router = APIRouter()
 @router.post("/transactions")
 async def create_transaction(
     payload: TransactionCreate,
+    idempotency_key: Optional[str] = Header(None, alias="Idempotency-Key"),
     claims: dict = Depends(get_current_user_claims),
 ):
+    data = payload.model_dump()
+    if idempotency_key:
+        data["idempotency_key"] = idempotency_key.strip()[:100]
     created = await FinanceService.create_transaction(
         user_id=claims["sub"],
-        payload=payload.model_dump(),
+        payload=data,
     )
     return success(data=created, message="Ghi nhận giao dịch thành công")
 
@@ -34,6 +42,8 @@ async def create_transaction(
 async def list_transactions(
     category_id: Optional[str] = Query(None),
     type: Optional[str] = Query(None, pattern="^(INCOME|EXPENSE|TRANSFER)$"),
+    wallet_id: Optional[str] = Query(None),
+    source: Optional[str] = Query(None, pattern="^(MANUAL|RECURRING|OCR|SEPAY_BANKHUB)$"),
     from_date: Optional[datetime] = Query(None),
     to_date: Optional[datetime] = Query(None),
     keyword: Optional[str] = Query(None),
@@ -45,6 +55,8 @@ async def list_transactions(
         user_id=claims["sub"],
         category_id=category_id,
         trans_type=type,
+        wallet_id=wallet_id,
+        source=source,
         from_date=from_date,
         to_date=to_date,
         keyword=keyword,
@@ -81,18 +93,20 @@ async def delete_transaction(
     transaction_id: str,
     claims: dict = Depends(get_current_user_claims),
 ):
-    deleted = await FinanceRepository.delete_transaction_atomic(transaction_id, claims["sub"])
-    if not deleted:
-        raise AppError("TRANSACTION_NOT_FOUND", "Không tìm thấy giao dịch hoặc không có quyền xóa", status_code=404)
+    await FinanceService.delete_transaction(transaction_id, claims["sub"])
     return success(message="Xóa giao dịch thành công")
 
 # --- TRANSFERS ---
 @router.post("/transfers")
 async def create_transfer(
     payload: TransferCreate,
+    idempotency_key: Optional[str] = Header(None, alias="Idempotency-Key"),
     claims: dict = Depends(get_current_user_claims),
 ):
-    result = await FinanceService.create_transfer(claims["sub"], payload.model_dump())
+    data = payload.model_dump()
+    if idempotency_key:
+        data["idempotency_key"] = idempotency_key.strip()[:100]
+    result = await FinanceService.create_transfer(claims["sub"], data)
     return success(data=result, message="Chuyển tiền giữa các ví thành công")
 
 # --- WALLETS ---
@@ -189,6 +203,19 @@ async def list_recurring_rules(claims: dict = Depends(get_current_user_claims)):
     rules = await FinanceRepository.list_recurring_rules(claims["sub"])
     return success(data=rules)
 
+@router.put("/recurring/{recurring_id}")
+async def update_recurring_rule(
+    recurring_id: str,
+    payload: RecurringRuleUpdate,
+    claims: dict = Depends(get_current_user_claims),
+):
+    updated = await FinanceRepository.update_recurring_rule(
+        recurring_id, claims["sub"], payload.model_dump(exclude_unset=True)
+    )
+    if not updated:
+        raise AppError("RULE_NOT_FOUND", "Không tìm thấy giao dịch định kỳ", status_code=404)
+    return success(data=updated, message="Cập nhật giao dịch định kỳ thành công")
+
 @router.delete("/recurring/{recurring_id}")
 async def delete_recurring_rule(
     recurring_id: str,
@@ -224,3 +251,25 @@ async def get_user_transactions_internal(
         limit=5000,
     )
     return success(data=items)
+
+@router.post("/internal/wallets/link-bank", dependencies=[Depends(verify_internal_key)])
+async def link_bank_wallet_internal(payload: InternalBankWalletLinkRequest):
+    wallet = await FinanceRepository.link_bank_wallet_atomic(payload.model_dump())
+    return success(data=wallet, message="Liên kết ví ngân hàng thành công")
+
+@router.put("/internal/wallets/sync-status", dependencies=[Depends(verify_internal_key)])
+async def update_bank_wallet_status_internal(payload: InternalBankWalletStatusUpdate):
+    wallet = await FinanceRepository.update_bank_wallet_status(
+        user_id=payload.user_id,
+        external_account_id=payload.external_account_id,
+        sync_status=payload.sync_status,
+        last_synced_at=payload.last_synced_at,
+    )
+    if not wallet:
+        raise AppError("WALLET_NOT_FOUND", "Không tìm thấy ví ngân hàng", status_code=404)
+    return success(data=wallet, message="Cập nhật trạng thái đồng bộ thành công")
+
+@router.post("/internal/transactions/bank-sync", dependencies=[Depends(verify_internal_key)])
+async def sync_bank_transaction_internal(payload: InternalBankTransactionSyncRequest):
+    result = await FinanceService.sync_bank_transaction(payload.model_dump())
+    return success(data=result, message="Đồng bộ giao dịch ngân hàng thành công")

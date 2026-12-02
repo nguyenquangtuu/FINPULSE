@@ -1,7 +1,7 @@
 import React, { useEffect } from 'react';
 import { X } from 'lucide-react';
 
-export const Modal = ({ isOpen, onClose, title, children, maxWidth = 'max-w-md' }) => {
+export const Modal = ({ isOpen, onClose, title, children, maxWidth = 'max-w-md', bodyClassName = '' }) => {
   useEffect(() => {
     const handleKeyDown = (e) => {
       if (e.key === 'Escape' && isOpen) onClose();
@@ -36,7 +36,7 @@ export const Modal = ({ isOpen, onClose, title, children, maxWidth = 'max-w-md' 
         </div>
 
         {/* Content */}
-        <div className="p-4 sm:p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] sm:pb-5 max-h-[85dvh] sm:max-h-[80vh] overflow-y-auto">{children}</div>
+        <div className={`p-4 sm:p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] sm:pb-5 max-h-[88dvh] sm:max-h-[86vh] overflow-y-auto ${bodyClassName}`}>{children}</div>
       </div>
     </div>
   );

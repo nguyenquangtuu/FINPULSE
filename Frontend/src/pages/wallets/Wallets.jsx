@@ -7,8 +7,12 @@ import {
   Trash2,
   AlertCircle,
   Coins,
+  Link2,
+  RefreshCw,
+  Unlink,
+  Zap,
 } from 'lucide-react';
-import api from '../../services/api';
+import api, { createIdempotencyKey } from '../../services/api';
 import { formatCurrency, formatDate } from '../../utils/formatters';
 import { useAuth } from '../../contexts/AuthContext';
 import { Button } from '../../components/common/Button';
@@ -21,18 +25,28 @@ import {
   WALLET_TYPE_OPTIONS,
   WALLET_ICONS,
 } from '../../components/wallets/WalletFormModal';
+import { BankHubConnectModal } from '../../components/wallets/BankHubConnectModal';
+import { SandboxMockTxModal } from '../../components/wallets/SandboxMockTxModal';
+import { BankLogo, inferBankBrand } from '../../components/wallets/BankLogo';
 
 export const Wallets = () => {
   const { user } = useAuth();
   const [wallets, setWallets] = useState([]);
+  const [connections, setConnections] = useState([]);
+  const [bankhubStatus, setBankhubStatus] = useState({ env: 'sandbox' });
   const [totalBalance, setTotalBalance] = useState(0);
   const [loading, setLoading] = useState(true);
+  const [syncingId, setSyncingId] = useState(null);
+  const [togglingId, setTogglingId] = useState(null);
 
   // Modal states
   const [walletModalOpen, setWalletModalOpen] = useState(false);
   const [walletTarget, setWalletTarget] = useState('destination');
   const [transferModalOpen, setTransferModalOpen] = useState(false);
   const [editingWallet, setEditingWallet] = useState(null);
+  const [bankHubModalOpen, setBankHubModalOpen] = useState(false);
+  const [bankHubModalMode, setBankHubModalMode] = useState(null);
+  const [mockTxConnection, setMockTxConnection] = useState(null);
 
   // Transfer form state
   const [fromWalletId, setFromWalletId] = useState('');
@@ -41,14 +55,27 @@ export const Wallets = () => {
   const [transferNote, setTransferNote] = useState('');
   const [transferSubmitting, setTransferSubmitting] = useState(false);
   const [transferError, setTransferError] = useState('');
+  const [transferIdempotencyKey, setTransferIdempotencyKey] = useState(() => createIdempotencyKey());
 
   const loadWallets = async () => {
     setLoading(true);
     try {
-      const res = await api.get('/api/finance/wallets');
-      const data = res.data || {};
-      setWallets(data.wallets || []);
-      setTotalBalance(data.total_balance || 0);
+      const [wRes, cRes, sRes] = await Promise.allSettled([
+        api.get('/api/finance/wallets'),
+        api.get('/api/bankhub/connections'),
+        api.get('/api/bankhub/status'),
+      ]);
+      if (wRes.status === 'fulfilled') {
+        const data = wRes.value.data || {};
+        setWallets(data.wallets || []);
+        setTotalBalance(data.total_balance || 0);
+      }
+      if (cRes.status === 'fulfilled') {
+        setConnections(cRes.value.data || []);
+      }
+      if (sRes.status === 'fulfilled' && sRes.value.data) {
+        setBankhubStatus(sRes.value.data);
+      }
     } catch (err) {
       console.error('Error loading wallets:', err);
     } finally {
@@ -57,8 +84,62 @@ export const Wallets = () => {
   };
 
   useEffect(() => {
-    loadWallets();
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('sepay') === 'callback') {
+      api.post('/api/bankhub/connections/refresh')
+        .catch(() => {})
+        .finally(() => {
+          window.history.replaceState({}, '', window.location.pathname);
+          loadWallets();
+        });
+    } else {
+      loadWallets();
+    }
   }, []);
+
+  const openBankHubConnect = (mode = null) => {
+    setBankHubModalMode(mode);
+    setBankHubModalOpen(true);
+  };
+
+  const handleSyncConnection = async (conn) => {
+    if (!conn?.connection_id || syncingId === conn.connection_id) return;
+    setSyncingId(conn.connection_id);
+    try {
+      await api.post(`/api/bankhub/connections/${conn.connection_id}/sync`);
+      await loadWallets();
+    } catch (err) {
+      alert(err.message || 'Không thể đồng bộ giao dịch');
+    } finally {
+      setSyncingId(null);
+    }
+  };
+
+  const handleToggleConnection = async (conn) => {
+    if (!conn?.connection_id || togglingId === conn.connection_id) return;
+    const isConnected = conn.status === 'CONNECTED';
+    if (isConnected && !window.confirm(`Ngắt đồng bộ SePay Bank Hub cho ${conn.bank_brand} (${conn.account_number_masked})?`)) {
+      return;
+    }
+    setTogglingId(conn.connection_id);
+    try {
+      const action = isConnected ? 'unlink' : 'reactivate';
+      const res = await api.post(`/api/bankhub/connections/${conn.connection_id}/${action}`);
+      if (res.data?.hosted_link_url) {
+        openBankHubConnect({
+          purpose: isConnected ? 'UNLINK_BANK_ACCOUNT' : 'REACTIVATE_BANK_ACCOUNT',
+          connectionId: conn.connection_id,
+          title: isConnected ? 'Ngắt kết nối SePay Bank Hub' : 'Kích hoạt lại SePay Bank Hub',
+        });
+      } else {
+        await loadWallets();
+      }
+    } catch (err) {
+      alert(err.message || 'Thao tác thất bại');
+    } finally {
+      setTogglingId(null);
+    }
+  };
 
   const openCreateWalletModal = (target = 'destination') => {
     setEditingWallet(null);
@@ -83,16 +164,38 @@ export const Wallets = () => {
   };
 
   const openTransferModal = (defaultFromId = '') => {
-    setFromWalletId(defaultFromId || (wallets[0]?.wallet_id || ''));
-    const nextWallet = wallets.find((w) => w.wallet_id !== defaultFromId);
+    const initialFromId = defaultFromId || (wallets[0]?.wallet_id || '');
+    setFromWalletId(initialFromId);
+    const nextWallet = wallets.find((w) => w.wallet_id !== initialFromId);
     setToWalletId(nextWallet ? nextWallet.wallet_id : '');
     setTransferAmount('');
     setTransferNote('');
     setTransferError('');
+    setTransferIdempotencyKey(createIdempotencyKey());
     setTransferModalOpen(true);
   };
 
   const handleArchiveWallet = async (w) => {
+    const conn = connectionByWalletId[w.wallet_id];
+    const isLinkedBankHub = w.sync_provider === 'SEPAY_BANKHUB' && conn && conn.status === 'CONNECTED';
+
+    if (isLinkedBankHub) {
+      if (
+        !window.confirm(
+          `Ví "${w.name}" đang liên kết với SePay Bank Hub. Hệ thống sẽ mở giao diện SePay để hủy liên kết tài khoản trước khi xóa/lưu trữ ví. Tiếp tục?`
+        )
+      ) {
+        return;
+      }
+      openBankHubConnect({
+        purpose: 'UNLINK_BANK_ACCOUNT',
+        connectionId: conn.connection_id,
+        archiveWalletIdAfter: w.wallet_id,
+        title: `Hủy liên kết & xóa ví ${w.name}`,
+      });
+      return;
+    }
+
     if (!window.confirm(`Bạn có chắc chắn muốn lưu trữ ví "${w.name}"? Ví sẽ bị ẩn khỏi danh sách chọn.`)) {
       return;
     }
@@ -106,6 +209,7 @@ export const Wallets = () => {
 
   const handleExecuteTransfer = async (e) => {
     e.preventDefault();
+    if (transferSubmitting) return;
     if (!fromWalletId || !toWalletId) {
       setTransferError('Vui lòng chọn ví nguồn và ví đích');
       return;
@@ -123,12 +227,16 @@ export const Wallets = () => {
     setTransferError('');
 
     try {
-      await api.post('/api/finance/transfers', {
-        from_wallet_id: fromWalletId,
-        to_wallet_id: toWalletId,
-        amount: Number(transferAmount),
-        note: transferNote.trim() || undefined,
-      });
+      await api.post(
+        '/api/finance/transfers',
+        {
+          from_wallet_id: fromWalletId,
+          to_wallet_id: toWalletId,
+          amount: Number(transferAmount),
+          note: transferNote.trim() || undefined,
+        },
+        { headers: { 'Idempotency-Key': transferIdempotencyKey } }
+      );
       setTransferModalOpen(false);
       await loadWallets();
     } catch (err) {
@@ -140,6 +248,14 @@ export const Wallets = () => {
 
   const fromWalletObj = wallets.find((w) => w.wallet_id === fromWalletId);
   const toWalletObj = wallets.find((w) => w.wallet_id === toWalletId);
+  const connectionByWalletId = connections.reduce((acc, c) => {
+    if (c.wallet_id) acc[c.wallet_id] = c;
+    return acc;
+  }, {});
+  const manualBankWallets = wallets.filter(
+    (w) => w.wallet_type === 'BANK' && w.sync_provider !== 'SEPAY_BANKHUB'
+  );
+  const isSandboxMode = bankhubStatus?.env === 'sandbox';
 
   return (
     <div className="space-y-6">
@@ -153,7 +269,7 @@ export const Wallets = () => {
             Theo dõi số dư khả dụng trên từng ví tiền mặt, thẻ ngân hàng, ví điện tử và luân chuyển dòng tiền.
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {wallets.length >= 2 && (
             <Button
               variant="secondary"
@@ -164,6 +280,14 @@ export const Wallets = () => {
               Chuyển tiền nội bộ
             </Button>
           )}
+          <Button
+            variant="secondary"
+            size="sm"
+            icon={Link2}
+            onClick={() => openBankHubConnect()}
+          >
+            Kết nối SePay Bank Hub
+          </Button>
           <Button
             variant="primary"
             size="sm"
@@ -232,6 +356,10 @@ export const Wallets = () => {
           {wallets.map((w) => {
             const IconComponent = WALLET_ICONS[w.icon] || Wallet;
             const typeLabel = WALLET_TYPE_OPTIONS.find((t) => t.value === w.wallet_type)?.label || 'Khác';
+            const isBankHub = w.sync_provider === 'SEPAY_BANKHUB';
+            const resolvedBankBrand = w.bank_brand || (w.wallet_type === 'BANK' ? inferBankBrand(w.name) : '');
+            const conn = connectionByWalletId[w.wallet_id];
+            const isConnected = (conn?.status || w.sync_status) === 'CONNECTED';
 
             return (
               <div
@@ -247,15 +375,19 @@ export const Wallets = () => {
                 <div>
                   <div className="flex items-start justify-between gap-2">
                     <div className="flex items-center gap-2.5 min-w-0">
-                      <div
-                        className="w-9 h-9 rounded-md flex items-center justify-center shrink-0"
-                        style={{
-                          backgroundColor: `${w.color || '#10B981'}15`,
-                          color: w.color || '#10B981',
-                        }}
-                      >
-                        <IconComponent className="w-5 h-5" />
-                      </div>
+                      {(isBankHub || resolvedBankBrand) ? (
+                        <BankLogo brand={resolvedBankBrand} size="md" />
+                      ) : (
+                        <div
+                          className="w-9 h-9 rounded-md flex items-center justify-center shrink-0"
+                          style={{
+                            backgroundColor: `${w.color || '#10B981'}15`,
+                            color: w.color || '#10B981',
+                          }}
+                        >
+                          <IconComponent className="w-5 h-5" />
+                        </div>
+                      )}
                       <div className="min-w-0 truncate">
                         <div className="flex items-center gap-1.5">
                           <h3 className="text-sm font-bold text-text-primary truncate">{w.name}</h3>
@@ -265,7 +397,26 @@ export const Wallets = () => {
                             </span>
                           )}
                         </div>
-                        <span className="text-[11px] text-text-secondary">{typeLabel}</span>
+                        <div className="flex items-center gap-1.5 flex-wrap mt-0.5">
+                          <span className="text-[11px] text-text-secondary">{typeLabel}</span>
+                          {isBankHub ? (
+                            <span
+                              className={`text-[10px] font-medium px-1.5 py-0.2 rounded ${
+                                isConnected
+                                  ? 'bg-status-positive/10 text-status-positive'
+                                  : 'bg-status-warning/10 text-status-warning'
+                              }`}
+                            >
+                              SePay Bank Hub • {isConnected ? 'Đã kết nối' : 'Ngắt kết nối'}
+                            </span>
+                          ) : (
+                            w.wallet_type === 'BANK' && (
+                              <span className="text-[10px] font-medium px-1.5 py-0.2 rounded bg-bg-elevated text-text-secondary">
+                                Thủ công
+                              </span>
+                            )
+                          )}
+                        </div>
                       </div>
                     </div>
 
@@ -300,10 +451,47 @@ export const Wallets = () => {
                       {formatCurrency(w.balance, user?.currency || 'VND')}
                     </div>
                   </div>
+
+                  {isBankHub && conn && (
+                    <div className="mt-3 pt-2.5 border-t border-border-subtle/60 flex flex-wrap items-center gap-1.5">
+                      <button
+                        type="button"
+                        disabled={!isConnected || syncingId === conn.connection_id}
+                        onClick={() => handleSyncConnection(conn)}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium rounded-sm border border-border-subtle bg-bg-elevated hover:border-accent-primary text-text-primary disabled:opacity-50 transition-colors cursor-pointer"
+                      >
+                        <RefreshCw className={`w-3 h-3 ${syncingId === conn.connection_id ? 'animate-spin' : ''}`} />
+                        Đồng bộ
+                      </button>
+                      <button
+                        type="button"
+                        disabled={togglingId === conn.connection_id}
+                        onClick={() => handleToggleConnection(conn)}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium rounded-sm border border-border-subtle bg-bg-surface hover:bg-bg-elevated text-text-secondary disabled:opacity-50 transition-colors cursor-pointer"
+                      >
+                        <Unlink className="w-3 h-3" />
+                        {isConnected ? 'Ngắt kết nối' : 'Kết nối lại'}
+                      </button>
+                      {isSandboxMode && isConnected && (
+                        <button
+                          type="button"
+                          onClick={() => setMockTxConnection(conn)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium rounded-sm border border-accent-primary/30 bg-accent-primary/10 text-accent-primary hover:bg-accent-primary/15 transition-colors cursor-pointer"
+                        >
+                          <Zap className="w-3 h-3" />
+                          Giả lập GD
+                        </button>
+                      )}
+                    </div>
+                  )}
                 </div>
 
                 <div className="mt-3 flex items-center justify-between text-[11px] text-text-secondary pt-2 border-t border-border-subtle/50">
-                  <span>Số dư ban đầu: {formatCurrency(w.initial_balance, user?.currency || 'VND')}</span>
+                  <span>
+                    {isBankHub && w.last_synced_at
+                      ? `Đồng bộ: ${formatDate(w.last_synced_at, true)}`
+                      : `Số dư ban đầu: ${formatCurrency(w.initial_balance, user?.currency || 'VND')}`}
+                  </span>
                   <span>{formatDate(w.created_at)}</span>
                 </div>
               </div>
@@ -428,13 +616,12 @@ export const Wallets = () => {
           </div>
 
           <div>
-            <label className="text-xs font-medium text-text-secondary mb-1.5 block">
-              Số tiền chuyển (VNĐ) <span className="text-status-negative">*</span>
-            </label>
             <CurrencyInput
+              label="Số tiền chuyển (VNĐ)"
               placeholder="0"
               value={transferAmount}
-              onChange={(val) => setTransferAmount(val)}
+              onChange={(e) => setTransferAmount(e.target.value)}
+              quickPresets
               required
             />
           </div>
@@ -494,6 +681,24 @@ export const Wallets = () => {
         onSuccess={handleWalletSaved}
         editingWallet={editingWallet}
         defaultIsDefault={wallets.length === 0}
+        onConnectBankHub={() => openBankHubConnect()}
+      />
+
+      {/* SePay Bank Hub Connect Modal */}
+      <BankHubConnectModal
+        isOpen={bankHubModalOpen}
+        onClose={() => setBankHubModalOpen(false)}
+        onSuccess={loadWallets}
+        manualBankWallets={manualBankWallets}
+        initialMode={bankHubModalMode}
+      />
+
+      {/* Sandbox Mock Transaction Modal */}
+      <SandboxMockTxModal
+        isOpen={Boolean(mockTxConnection)}
+        onClose={() => setMockTxConnection(null)}
+        connection={mockTxConnection}
+        onSuccess={loadWallets}
       />
     </div>
   );

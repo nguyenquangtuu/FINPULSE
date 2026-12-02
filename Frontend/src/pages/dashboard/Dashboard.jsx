@@ -97,7 +97,7 @@ export const Dashboard = () => {
             Theo dõi dòng tiền thu chi, hạn mức ngân sách và biến động tài chính thời gian thực.
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <Link to="/wallets">
             <Button variant="secondary" size="sm" icon={Wallet}>
               Ví & Nguồn tiền

@@ -74,7 +74,15 @@ export const NotificationProvider = ({ children }) => {
     ws.onmessage = (event) => {
       try {
         const data = JSON.parse(event.data);
-        if (data.event === 'BUDGET_ALERT' || data.event === 'DAILY_REMINDER') {
+        if (
+          data.event === 'BUDGET_ALERT' ||
+          data.event === 'DAILY_REMINDER' ||
+          data.event === 'BANK_SYNC_TRANSACTION' ||
+          data.event === 'BANK_ACCOUNT_LINKED' ||
+          data.event === 'BANK_ACCOUNT_UNLINKED' ||
+          data.event === 'BANK_ACCOUNT_INACTIVATED' ||
+          data.event === 'BANK_ACCOUNT_REACTIVATED'
+        ) {
           const notif = data.notification;
           setNotifications((prev) => [notif, ...prev]);
           setUnreadCount((c) => c + 1);

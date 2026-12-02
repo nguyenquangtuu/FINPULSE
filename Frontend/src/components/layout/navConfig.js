@@ -24,7 +24,7 @@ export const getNavGroups = (unreadCount = 0) => [
       { label: 'Giao dịch', shortLabel: 'Giao dịch', path: '/transactions', icon: ArrowLeftRight },
       { label: 'Ngân sách', shortLabel: 'Ngân sách', path: '/budgets', icon: PieChart },
       { label: 'Danh mục', shortLabel: 'Danh mục', path: '/categories', icon: FolderTree },
-      { label: 'Giao dịch lặp', shortLabel: 'Định kỳ', path: '/recurring', icon: Repeat },
+      { label: 'Giao dịch định kỳ', shortLabel: 'Định kỳ', path: '/recurring', icon: Repeat },
     ],
   },
   {
@@ -68,8 +68,8 @@ export const getMobileMoreItems = (unreadCount = 0) => [
     icon: FolderTree,
   },
   {
-    label: 'Giao dịch lặp',
-    desc: 'Lịch tự động hàng tháng',
+    label: 'Giao dịch định kỳ',
+    desc: 'Lịch thu chi tự động theo chu kỳ',
     path: '/recurring',
     icon: Repeat,
   },

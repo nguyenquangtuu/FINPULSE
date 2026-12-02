@@ -1,6 +1,9 @@
+import time
 import logging
-from typing import Optional
-from fastapi import FastAPI, Request, HTTPException, status, WebSocket, WebSocketDisconnect, Response
+from collections import deque
+from contextlib import asynccontextmanager
+from typing import Dict, Deque, List
+from fastapi import FastAPI, Request, WebSocket, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 import jwt
@@ -8,20 +11,61 @@ import httpx
 import websockets
 
 from app.config import settings
-from app.forwarder import forward_request
+from app.forwarder import forward_request, init_proxy_client, close_proxy_client
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] [%(name)s] %(message)s")
 logger = logging.getLogger("api-gateway")
+
+
+class _SlidingWindowRateLimiter:
+    """Lightweight in-memory sliding-window rate limiter per client key and route bucket."""
+
+    def __init__(self) -> None:
+        self._hits: Dict[str, Deque[float]] = {}
+
+    def allow(self, key: str, limit: int, window_seconds: int = 60) -> tuple[bool, int]:
+        now = time.monotonic()
+        cutoff = now - window_seconds
+        dq = self._hits.get(key)
+        if dq is None:
+            dq = deque()
+            self._hits[key] = dq
+        while dq and dq[0] <= cutoff:
+            dq.popleft()
+        if len(dq) >= limit:
+            retry_after = max(1, int(window_seconds - (now - dq[0])) + 1)
+            return False, retry_after
+        dq.append(now)
+        return True, 0
+
+
+rate_limiter = _SlidingWindowRateLimiter()
+
+
+def _parse_cors_origins() -> List[str]:
+    raw = (settings.CORS_ORIGINS or "*").strip()
+    if raw == "*":
+        return ["*"]
+    return [o.strip() for o in raw.split(",") if o.strip()]
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    init_proxy_client()
+    yield
+    await close_proxy_client()
+
 
 app = FastAPI(
     title="FINPULSE API Gateway",
     version="1.0.0",
     description="Cổng API tập trung điều phối toàn bộ cụm Vi dịch vụ FINPULSE",
+    lifespan=lifespan,
 )
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=_parse_cors_origins(),
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -33,6 +77,7 @@ PUBLIC_PREFIXES = (
     "/api/auth/verify-otp",
     "/api/auth/refresh-token",
     "/api/auth/demo-login",
+    "/api/bankhub/webhooks/",
     "/health",
     "/docs",
     "/openapi.json",
@@ -45,14 +90,22 @@ SERVICE_ROUTES = {
     "/api/analytics": settings.ANALYTICS_SERVICE_URL,
     "/api/attachments": settings.ATTACHMENT_SERVICE_URL,
     "/api/notifications": settings.NOTIFICATION_SERVICE_URL,
+    "/api/bankhub": settings.BANKHUB_SERVICE_URL,
 }
 
 def get_cors_headers(request: Request) -> dict:
-    origin = request.headers.get("origin", "*")
+    allowed = _parse_cors_origins()
+    origin = request.headers.get("origin", "")
+    if "*" in allowed:
+        allow_origin = origin if origin else "*"
+    elif origin in allowed:
+        allow_origin = origin
+    else:
+        allow_origin = allowed[0] if allowed else "*"
     return {
-        "Access-Control-Allow-Origin": origin if origin else "*",
+        "Access-Control-Allow-Origin": allow_origin,
         "Access-Control-Allow-Methods": "GET, POST, PUT, DELETE, PATCH, OPTIONS",
-        "Access-Control-Allow-Headers": "Authorization, Content-Type, Accept, Origin, User-Agent, X-Requested-With, X-Internal-Service-Key",
+        "Access-Control-Allow-Headers": "Authorization, Content-Type, Accept, Origin, User-Agent, X-Requested-With, X-Internal-Service-Key, Idempotency-Key",
         "Access-Control-Allow-Credentials": "true",
         "Access-Control-Max-Age": "86400",
     }
@@ -123,7 +176,26 @@ async def gateway_auth_and_proxy_middleware(request: Request, call_next):
                 headers=get_cors_headers(request),
             )
 
-    # Forward to target microservice
+    # Forward to target microservice (with sliding-window rate limit)
+    client_ip = request.client.host if request.client else "unknown"
+    actor_key = injected_headers.get("X-User-Id") or client_ip
+    if path.startswith("/api/auth"):
+        bucket, limit = f"auth:{client_ip}", settings.RATE_LIMIT_AUTH_PER_MIN
+    elif path.startswith("/api/bankhub/webhooks"):
+        bucket, limit = f"webhook:{client_ip}", settings.RATE_LIMIT_WEBHOOK_PER_MIN
+    else:
+        bucket, limit = f"api:{actor_key}", settings.RATE_LIMIT_API_PER_MIN
+
+    allowed_req, retry_after = rate_limiter.allow(bucket, limit)
+    if not allowed_req:
+        headers = get_cors_headers(request)
+        headers["Retry-After"] = str(retry_after)
+        return JSONResponse(
+            status_code=429,
+            content={"success": False, "error": {"code": "RATE_LIMIT_EXCEEDED", "message": "Quá nhiều yêu cầu, vui lòng thử lại sau"}},
+            headers=headers,
+        )
+
     target_url = f"{target_base}{path}"
     try:
         resp = await forward_request(target_url, request, injected_headers)

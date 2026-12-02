@@ -16,6 +16,13 @@ class ReminderPayload(BaseModel):
     title: str
     content: str
 
+class BankEventPayload(BaseModel):
+    user_id: str
+    event: str
+    title: str
+    content: str
+    data: Optional[Any] = None
+
 class NotificationResponse(BaseModel):
     notification_id: str
     user_id: str

@@ -306,7 +306,7 @@ export const Select = forwardRef(
     const isSmallText = /\btext-xs\b/.test(className);
 
     return (
-      <div className={`flex flex-col gap-1.5 ${containerClassName}`}>
+      <div className={`flex flex-col gap-1.5 min-w-0 ${containerClassName}`}>
         {label && (
           <label
             htmlFor={id}
@@ -317,7 +317,7 @@ export const Select = forwardRef(
           </label>
         )}
 
-        <div className="relative">
+        <div className="relative min-w-0">
           {/* Hidden input for native HTML5 required form validation */}
           {required && (
             <input

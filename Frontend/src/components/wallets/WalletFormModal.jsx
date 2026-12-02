@@ -6,6 +6,7 @@ import {
   PiggyBank,
   CreditCard,
   AlertCircle,
+  Link2,
 } from 'lucide-react';
 import api from '../../services/api';
 import { Modal } from '../common/Modal';
@@ -13,6 +14,7 @@ import { Button } from '../common/Button';
 import { Input } from '../common/Input';
 import { CurrencyInput } from '../common/CurrencyInput';
 import { Select } from '../common/Select';
+import { BANK_CATALOG, BankLogo, inferBankBrand } from './BankLogo';
 
 export const WALLET_TYPE_OPTIONS = [
   { value: 'CASH', label: 'Tiền mặt' },
@@ -49,9 +51,12 @@ export const WalletFormModal = ({
   onSuccess,
   editingWallet = null,
   defaultIsDefault = false,
+  onConnectBankHub = null,
 }) => {
   const [name, setName] = useState('');
   const [walletType, setWalletType] = useState('CASH');
+  const [bankMethod, setBankMethod] = useState('MANUAL');
+  const [bankBrand, setBankBrand] = useState('');
   const [initialBalance, setInitialBalance] = useState('');
   const [color, setColor] = useState('#10B981');
   const [icon, setIcon] = useState('Wallet');
@@ -62,15 +67,22 @@ export const WalletFormModal = ({
   useEffect(() => {
     if (!isOpen) return;
     if (editingWallet) {
+      const wType = editingWallet.wallet_type || 'CASH';
       setName(editingWallet.name || '');
-      setWalletType(editingWallet.wallet_type || 'CASH');
+      setWalletType(wType);
+      setBankMethod(editingWallet.sync_provider || 'MANUAL');
+      setBankBrand(
+        editingWallet.bank_brand || (wType === 'BANK' ? inferBankBrand(editingWallet.name) : '')
+      );
       setInitialBalance(String(Math.round(editingWallet.initial_balance || 0)));
       setColor(editingWallet.color || '#10B981');
-      setIcon(editingWallet.icon || 'Wallet');
+      setIcon(editingWallet.icon || (wType === 'BANK' ? 'Building2' : 'Wallet'));
       setIsDefault(Boolean(editingWallet.is_default));
     } else {
       setName('');
       setWalletType('CASH');
+      setBankMethod('MANUAL');
+      setBankBrand('');
       setInitialBalance('');
       setColor('#10B981');
       setIcon('Wallet');
@@ -92,6 +104,8 @@ export const WalletFormModal = ({
     setError('');
 
     try {
+      const resolvedBrand =
+        walletType === 'BANK' ? bankBrand || inferBankBrand(name) || null : null;
       let savedWallet = null;
       if (editingWallet) {
         const res = await api.put(`/api/finance/wallets/${editingWallet.wallet_id}`, {
@@ -100,6 +114,7 @@ export const WalletFormModal = ({
           color,
           icon,
           is_default: isDefault,
+          bank_brand: resolvedBrand,
         });
         savedWallet = res.data;
       } else {
@@ -111,6 +126,7 @@ export const WalletFormModal = ({
           color,
           icon,
           is_default: isDefault,
+          bank_brand: resolvedBrand,
         });
         savedWallet = res.data;
       }
@@ -139,27 +155,121 @@ export const WalletFormModal = ({
 
         <div>
           <label className="text-xs font-medium text-text-secondary mb-1.5 block">
-            Tên ví / Tài khoản <span className="text-status-negative">*</span>
-          </label>
-          <Input
-            type="text"
-            placeholder="Ví dụ: Tiền mặt, Vietcombank, Ví MoMo..."
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            required
-          />
-        </div>
-
-        <div>
-          <label className="text-xs font-medium text-text-secondary mb-1.5 block">
             Loại ví / Nguồn tiền
           </label>
           <Select
             value={walletType}
-            onChange={(e) => setWalletType(e.target.value)}
+            onChange={(e) => {
+              const next = e.target.value;
+              setWalletType(next);
+              if (next !== 'BANK') {
+                setBankMethod('MANUAL');
+                setBankBrand('');
+                if (icon === 'Building2') setIcon('Wallet');
+              } else {
+                if (icon === 'Wallet') setIcon('Building2');
+                if (!bankBrand && name) {
+                  setBankBrand(inferBankBrand(name));
+                }
+              }
+            }}
             options={WALLET_TYPE_OPTIONS}
           />
         </div>
+
+        {!editingWallet && walletType === 'BANK' && onConnectBankHub && (
+          <div className="space-y-2 p-3 rounded-lg bg-bg-elevated border border-border-subtle">
+            <label className="text-xs font-medium text-text-primary block">
+              Phương pháp thêm tài khoản ngân hàng
+            </label>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => setBankMethod('MANUAL')}
+                className={`p-2.5 rounded-md border text-left transition-colors cursor-pointer ${
+                  bankMethod === 'MANUAL'
+                    ? 'border-accent-primary bg-accent-primary/10'
+                    : 'border-border-subtle bg-bg-surface hover:border-text-secondary'
+                }`}
+              >
+                <div className="text-xs font-semibold text-text-primary">Thủ công (Truyền thống)</div>
+                <div className="text-[11px] text-text-secondary mt-0.5">
+                  Tự nhập số dư và tự ghi nhận giao dịch thu/chi.
+                </div>
+              </button>
+              <button
+                type="button"
+                onClick={() => setBankMethod('SEPAY_BANKHUB')}
+                className={`p-2.5 rounded-md border text-left transition-colors cursor-pointer ${
+                  bankMethod === 'SEPAY_BANKHUB'
+                    ? 'border-accent-primary bg-accent-primary/10'
+                    : 'border-border-subtle bg-bg-surface hover:border-text-secondary'
+                }`}
+              >
+                <div className="text-xs font-semibold text-accent-primary flex items-center gap-1">
+                  <Link2 className="w-3.5 h-3.5" /> SePay Bank Hub
+                </div>
+                <div className="text-[11px] text-text-secondary mt-0.5">
+                  Kết nối ngân hàng và nhận giao dịch tự động.
+                </div>
+              </button>
+            </div>
+          </div>
+        )}
+
+        {!editingWallet && walletType === 'BANK' && bankMethod === 'SEPAY_BANKHUB' && onConnectBankHub ? (
+          <div className="space-y-4">
+            <div className="p-3.5 rounded-lg bg-accent-primary/5 border border-accent-primary/20 text-xs text-text-secondary leading-relaxed">
+              Hệ thống sẽ mở cửa sổ <strong className="text-text-primary">SePay Bank Hub Hosted Link</strong> để bạn liên kết tài khoản ngân hàng. Sau khi hoàn tất, ví ngân hàng sẽ được tạo tự động và cập nhật giao dịch theo thời gian thực.
+            </div>
+            <div className="flex items-center justify-end gap-2 pt-3 border-t border-border-subtle">
+              <Button type="button" variant="secondary" onClick={onClose}>
+                Hủy
+              </Button>
+              <Button
+                type="button"
+                variant="primary"
+                icon={Link2}
+                onClick={() => {
+                  onClose?.();
+                  onConnectBankHub();
+                }}
+              >
+                Tiếp tục với SePay Bank Hub
+              </Button>
+            </div>
+          </div>
+        ) : (
+          <>
+        {!editingWallet && (
+          <div>
+            <label className="text-xs font-medium text-text-secondary mb-1.5 block">
+              Tên ví / Tài khoản <span className="text-status-negative">*</span>
+            </label>
+            <Input
+              type="text"
+              placeholder="Ví dụ: Tiền mặt, Vietcombank, Ví MoMo..."
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              required
+            />
+          </div>
+        )}
+
+        {editingWallet && (
+          <div>
+            <label className="text-xs font-medium text-text-secondary mb-1.5 block">
+              Tên ví / Tài khoản <span className="text-status-negative">*</span>
+            </label>
+            <Input
+              type="text"
+              placeholder="Ví dụ: Tiền mặt, Vietcombank, Ví MoMo..."
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              required
+            />
+          </div>
+        )}
 
         {!editingWallet && (
           <div>
@@ -169,7 +279,7 @@ export const WalletFormModal = ({
             <CurrencyInput
               placeholder="0"
               value={initialBalance}
-              onChange={(val) => setInitialBalance(val)}
+              onChange={(e) => setInitialBalance(e.target.value)}
             />
             <p className="text-[11px] text-text-secondary mt-1">
               Số tiền thực tế hiện có trong ví tại thời điểm tạo.
@@ -177,9 +287,64 @@ export const WalletFormModal = ({
           </div>
         )}
 
+        {walletType === 'BANK' && (
+          <div>
+            <label className="text-xs font-medium text-text-secondary mb-1.5 block">
+              Chọn ngân hàng (Logo hiển thị)
+            </label>
+            <div className="grid grid-cols-4 sm:grid-cols-5 gap-2">
+              {BANK_CATALOG.map((bank) => {
+                const selected = bankBrand === bank.code;
+                return (
+                  <button
+                    key={bank.code}
+                    type="button"
+                    onClick={() => {
+                      const prevBank = BANK_CATALOG.find((b) => b.code === bankBrand);
+                      setBankBrand(bank.code);
+                      setColor(bank.color);
+                      setIcon('Building2');
+                      if (!name.trim() || (prevBank && name.trim() === prevBank.label)) {
+                        setName(bank.label);
+                      }
+                    }}
+                    className={`flex flex-col items-center gap-1 p-2 rounded-md border text-center transition-colors cursor-pointer ${
+                      selected
+                        ? 'border-accent-primary bg-accent-primary/10 text-accent-primary'
+                        : 'border-border-subtle bg-bg-surface hover:border-text-secondary text-text-secondary'
+                    }`}
+                  >
+                    <BankLogo brand={bank.code} size="sm" />
+                    <span className="text-[10px] font-medium leading-tight truncate w-full">
+                      {bank.label}
+                    </span>
+                  </button>
+                );
+              })}
+              <button
+                type="button"
+                onClick={() => {
+                  setBankBrand('');
+                  setIcon('Building2');
+                }}
+                className={`flex flex-col items-center justify-center gap-1 p-2 rounded-md border text-center transition-colors cursor-pointer ${
+                  !bankBrand
+                    ? 'border-accent-primary bg-accent-primary/10 text-accent-primary'
+                    : 'border-border-subtle bg-bg-surface hover:border-text-secondary text-text-secondary'
+                }`}
+              >
+                <div className="w-7 h-7 rounded-md bg-bg-elevated flex items-center justify-center">
+                  <Building2 className="w-4 h-4" />
+                </div>
+                <span className="text-[10px] font-medium leading-tight truncate w-full">Khác</span>
+              </button>
+            </div>
+          </div>
+        )}
+
         <div>
           <label className="text-xs font-medium text-text-secondary mb-1.5 block">
-            Biểu tượng đại diện
+            {walletType === 'BANK' ? 'Biểu tượng dự phòng' : 'Biểu tượng đại diện'}
           </label>
           <div className="flex items-center gap-2">
             {Object.keys(WALLET_ICONS).map((iconKey) => {
@@ -242,6 +407,8 @@ export const WalletFormModal = ({
             {editingWallet ? 'Cập nhật ví' : 'Tạo ví mới'}
           </Button>
         </div>
+          </>
+        )}
       </form>
     </Modal>
   );

@@ -16,6 +16,7 @@ services:
       - ./category-service/db/init.sql:/docker-entrypoint-initdb.d/03-category.sql:ro
       - ./attachment-service/db/init.sql:/docker-entrypoint-initdb.d/04-attachment.sql:ro
       - ./notification-service/db/init.sql:/docker-entrypoint-initdb.d/05-notification.sql:ro
+      - ./bankhub-service/db/init.sql:/docker-entrypoint-initdb.d/06-bankhub.sql:ro
     networks:
       - finpulse-net
 
@@ -74,6 +75,7 @@ services:
       ANALYTICS_SERVICE_URL: http://analytics-service:8004
       ATTACHMENT_SERVICE_URL: http://attachment-service:8005
       NOTIFICATION_SERVICE_URL: http://notification-service:8007
+      BANKHUB_SERVICE_URL: http://bankhub-service:8008
     depends_on:
       - auth-service
       - finance-core-service
@@ -230,10 +232,45 @@ services:
     environment:
       FINANCE_SERVICE_URL: http://finance-core-service:8002
       NOTIFICATION_SERVICE_URL: http://notification-service:8007
+      BANKHUB_SERVICE_URL: http://bankhub-service:8008
       INTERNAL_SERVICE_KEY: finpulse_internal_service_secret_token_2026
     depends_on:
       - finance-core-service
       - notification-service
+      - bankhub-service
+    networks:
+      - finpulse-net
+
+  bankhub-service:
+    build:
+      context: ./bankhub-service
+    container_name: finpulse-bankhub-service
+    restart: unless-stopped
+    ports:
+      - "8008:8008"
+    environment:
+      PORT: 8008
+      MYSQL_HOST: mysql
+      MYSQL_PORT: 8552
+      MYSQL_USER: root
+      MYSQL_PASSWORD: rootpassword
+      MYSQL_DATABASE: bankhub_db
+      JWT_SECRET: finpulse_jwt_super_secret_key_2026
+      INTERNAL_SERVICE_KEY: finpulse_internal_service_secret_token_2026
+      FINANCE_SERVICE_URL: http://finance-core-service:8002
+      NOTIFICATION_SERVICE_URL: http://notification-service:8007
+      CATEGORY_SERVICE_URL: http://category-service:8003
+      SEPAY_ENV: ${SEPAY_ENV:-sandbox}
+      SEPAY_BASE_URL: ${SEPAY_BASE_URL:-https://bankhub-api-sandbox.sepay.vn/v1}
+      SEPAY_CLIENT_ID: ${SEPAY_CLIENT_ID:-}
+      SEPAY_CLIENT_SECRET: ${SEPAY_CLIENT_SECRET:-}
+      SEPAY_WEBHOOK_SECRET: ${SEPAY_WEBHOOK_SECRET:-finpulse_sepay_webhook_secret_2026}
+      SEPAY_IPN_API_KEY: ${SEPAY_IPN_API_KEY:-finpulse_sepay_ipn_apikey_2026}
+      SEPAY_REDIRECT_URI: ${SEPAY_REDIRECT_URI:-http://localhost:3000/wallets?sepay=callback}
+      PUBLIC_GATEWAY_URL: ${PUBLIC_GATEWAY_URL:-http://localhost:8000}
+    depends_on:
+      - mysql
+      - finance-core-service
     networks:
       - finpulse-net
 
