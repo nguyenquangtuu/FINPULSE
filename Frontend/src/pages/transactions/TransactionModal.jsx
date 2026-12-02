@@ -5,6 +5,7 @@ import { Input } from '../../components/common/Input';
 import { CurrencyInput } from '../../components/common/CurrencyInput';
 import { Select } from '../../components/common/Select';
 import { WalletFormModal } from '../../components/wallets/WalletFormModal';
+import { TransferWalletFields } from '../../components/wallets/TransferWalletFields';
 import { Upload, CheckCircle2, ArrowRightLeft, Plus } from 'lucide-react';
 import api from '../../services/api';
 import { formatCurrency } from '../../utils/formatters';
@@ -390,41 +391,44 @@ export const TransactionModal = ({ isOpen, onClose, onSuccess, initialData = nul
             </div>
           )}
 
+          {/* Chuyển tiền: cặp ví nguồn → đích nằm trên MỘT hàng và đặt TRÊN phần số tiền */}
+          {type === 'TRANSFER' && (
+            <TransferWalletFields
+              wallets={wallets}
+              fromWalletId={walletId}
+              toWalletId={toWalletId}
+              onFromChange={(nextId) => {
+                setWalletId(nextId);
+                if (nextId === toWalletId) {
+                  const other = wallets.find((w) => w.wallet_id !== nextId);
+                  setToWalletId(other ? other.wallet_id : '');
+                }
+              }}
+              onToChange={setToWalletId}
+              onQuickAdd={openQuickWalletModal}
+              amount={amount}
+              required
+            />
+          )}
+
           {/* Amount Input with VNĐ Formatting */}
           <CurrencyInput
             label="Số tiền giao dịch (VNĐ)"
             placeholder="Ví dụ: 50.000"
             value={amount}
-            onChange={(val) => setAmount(val)}
+            onChange={(e) => setAmount(e.target.value)}
             quickPresets
             required
           />
 
-          {/* Source Wallet Selector */}
-          {renderWalletField({
-            label: type === 'TRANSFER' ? 'Từ ví nguồn' : type === 'INCOME' ? 'Ví nhận tiền' : 'Ví chi tiêu',
-            value: walletId,
-            onValueChange: (nextId) => {
-              setWalletId(nextId);
-              if (type === 'TRANSFER' && nextId === toWalletId) {
-                const other = wallets.find((w) => w.wallet_id !== nextId);
-                setToWalletId(other ? other.wallet_id : '');
-              }
-            },
-            target: 'source',
-            showQuickAdd: wallets.length === 0,
-            isRequired: type === 'TRANSFER',
-          })}
-
-          {/* If Transfer: Destination Wallet */}
-          {type === 'TRANSFER' &&
+          {/* Source Wallet Selector (chỉ dùng cho Chi tiêu / Thu nhập) */}
+          {type !== 'TRANSFER' &&
             renderWalletField({
-              label: 'Đến ví đích',
-              value: toWalletId,
-              onValueChange: setToWalletId,
-              target: 'destination',
-              showQuickAdd: wallets.length < 2,
-              isRequired: true,
+              label: type === 'INCOME' ? 'Ví nhận tiền' : 'Ví chi tiêu',
+              value: walletId,
+              onValueChange: setWalletId,
+              target: 'source',
+              showQuickAdd: wallets.length === 0,
             })}
 
           {/* Category Select (Only for INCOME or EXPENSE) */}
