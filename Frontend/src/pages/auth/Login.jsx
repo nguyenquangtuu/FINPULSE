@@ -4,10 +4,13 @@ import { useAuth } from '../../contexts/AuthContext';
 import { Button } from '../../components/common/Button';
 import { Input } from '../../components/common/Input';
 import { Mail, ShieldCheck, ArrowRight, Sparkles, CheckCircle2 } from 'lucide-react';
+import { getDocumentTitle } from '../../components/layout/navConfig';
+import { useDocumentTitle } from '../../hooks/useDocumentTitle';
 
 export const Login = () => {
   const navigate = useNavigate();
   const { requestLogin, requestRegister, verifyOtp, demoLogin, isAuthenticated } = useAuth();
+  useDocumentTitle(getDocumentTitle('/login'));
 
   const [mode, setMode] = useState('login'); // 'login' | 'register'
   const [step, setStep] = useState(1); // 1: Email, 2: OTP
@@ -122,7 +125,7 @@ export const Login = () => {
               FINPULSE
             </h1>
             <p className="text-[11px] text-text-secondary">
-              Nền tảng Quản lý Thu Chi & Lập Ngân Sách
+              Nền tảng Quản lý Thu Chi & Lập ngân sách
             </p>
           </div>
         </div>

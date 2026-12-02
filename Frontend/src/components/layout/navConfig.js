@@ -94,3 +94,34 @@ export const getRouteTitle = (pathname) => {
   const match = allItems.find((item) => item.path === pathname);
   return match ? match.shortLabel : 'FINPULSE';
 };
+
+/**
+ * Tiêu đề của từng trang, dùng cho <title> của tab trình duyệt.
+ * Đặt tên bám sát tên trang hiển thị cho người dùng (H1 / nhãn sidebar) nhưng ngắn gọn
+ * vì tab trình duyệt chỉ hiển thị được ~20-25 ký tự trước khi bị cắt.
+ */
+export const ROUTE_DOCUMENT_TITLES = {
+  '/': 'Tổng quan tài chính',
+  '/wallets': 'Ví & Nguồn tiền',
+  '/transactions': 'Sổ ghi chép giao dịch',
+  '/budgets': 'Ngân sách',
+  '/categories': 'Danh mục thu chi',
+  '/recurring': 'Giao dịch định kỳ',
+  '/analytics': 'Phân tích & Báo cáo',
+  '/notifications': 'Thông báo',
+  '/settings': 'Cài đặt & Bảo mật',
+  '/login': 'Đăng nhập',
+};
+
+/** Tiêu đề dự phòng (trang không xác định) — trùng với <title> trong index.html */
+export const APP_BASE_TITLE = 'FINPULSE – Nền tảng Quản lý Thu Chi & Lập Ngân sách';
+
+/**
+ * Tiêu đề tab trình duyệt theo route hiện tại: "<Tên trang> · FINPULSE".
+ * @param {string} pathname vd "/transactions"
+ * @returns {string}
+ */
+export const getDocumentTitle = (pathname = '/') => {
+  const pageTitle = ROUTE_DOCUMENT_TITLES[pathname];
+  return pageTitle ? `${pageTitle} · FINPULSE` : APP_BASE_TITLE;
+};

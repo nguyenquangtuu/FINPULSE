@@ -1,11 +1,16 @@
 import React from 'react';
-import { Outlet } from 'react-router-dom';
+import { Outlet, useLocation } from 'react-router-dom';
 import { Sidebar } from './Sidebar';
 import { TopNav } from './TopNav';
 import { MobileBottomNav } from './MobileBottomNav';
 import { ToastAlert } from '../common/ToastAlert';
+import { getDocumentTitle } from './navConfig';
+import { useDocumentTitle } from '../../hooks/useDocumentTitle';
 
 export const AppShell = () => {
+  const location = useLocation();
+  useDocumentTitle(getDocumentTitle(location.pathname));
+
   return (
     <div className="flex h-screen supports-[height:100dvh]:h-dvh w-screen overflow-hidden bg-bg-main text-text-primary">
       {/* Desktop Sidebar (Fixed 240px) */}

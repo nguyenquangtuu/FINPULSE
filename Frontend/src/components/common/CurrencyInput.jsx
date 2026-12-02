@@ -46,15 +46,21 @@ export const CurrencyInput = forwardRef(
     const internalInputRef = useRef(null);
     const inputRef = ref || internalInputRef;
 
-    // Convert parent value to raw digits string
-    const rawDigits =
-      value !== undefined && value !== null && value !== ''
-        ? String(value).replace(/\D/g, '')
-        : '';
+    // Convert parent value to raw digits string.
+    // Chỉ nhận string/number để nếu lỡ truyền vào một object (vd event) thì ô nhập không sinh chuỗi rác
+    // và không bị "khoá" ở trạng thái rỗng.
+    const hasValue = typeof value === 'string' || typeof value === 'number';
+    const rawDigits = hasValue ? String(value).replace(/\D/g, '') : '';
 
     // Formatted display value: e.g. "50.000"
     const displayValue = rawDigits ? Number(rawDigits).toLocaleString('vi-VN') : '';
 
+    /**
+     * Phát ra object "event-like" giống event của React, với `target.value` là chuỗi CHỈ GỒM CHỮ SỐ.
+     * ⚠️ Call-site phải đọc `e.target.value`, ví dụ `onChange={(e) => setAmount(e.target.value)}`;
+     * nếu viết `onChange={(val) => setAmount(val)}` thì state sẽ giữ cả event object,
+     * khiến ô nhập luôn rỗng và người dùng không gõ được số tiền.
+     */
     const handleInputChange = (e) => {
       const input = e.target;
       const currentVal = input.value;

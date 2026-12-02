@@ -120,7 +120,7 @@ export const Settings = () => {
       {/* Header */}
       <div>
         <h1 className="text-xl font-bold tracking-tight text-text-primary">
-          Cài đặt & Quản trị Hệ thống
+          Cài đặt & Bảo mật
         </h1>
         <p className="text-xs text-text-secondary mt-0.5">
           Tùy chỉnh hồ sơ người dùng, đơn vị tiền tệ, giao diện và giám sát bảo mật phiên đăng nhập.
