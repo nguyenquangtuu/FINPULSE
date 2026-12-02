@@ -606,6 +606,7 @@ class FinanceRepository:
         currency = payload.get("currency", "VND")
         icon = payload.get("icon", "Wallet")
         color = payload.get("color", "#10B981")
+        account_number = payload.get("account_number") or None
         is_default = payload.get("is_default", False)
 
         async with db_pool.acquire() as conn:
@@ -618,10 +619,22 @@ class FinanceRepository:
                         """
                         INSERT INTO wallets (
                             wallet_id, user_id, name, wallet_type, balance, 
-                            initial_balance, currency, icon, color, is_default, status
-                        ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, 'ACTIVE')
+                            initial_balance, currency, icon, color, account_number, is_default, status
+                        ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, 'ACTIVE')
                         """,
-                        (wallet_id, user_id, name, wallet_type, initial_balance, initial_balance, currency, icon, color, is_default),
+                        (
+                            wallet_id,
+                            user_id,
+                            name,
+                            wallet_type,
+                            initial_balance,
+                            initial_balance,
+                            currency,
+                            icon,
+                            color,
+                            account_number,
+                            is_default,
+                        ),
                     )
                 await conn.commit()
             except Exception as e:
@@ -645,6 +658,10 @@ class FinanceRepository:
         if "color" in payload and payload["color"] is not None:
             updates.append("color = %s")
             params.append(payload["color"])
+        if "account_number" in payload:
+            # Cho phép gửi null để xoá số tài khoản đã lưu
+            updates.append("account_number = %s")
+            params.append(payload["account_number"] or None)
         if "is_default" in payload and payload["is_default"] is not None:
             updates.append("is_default = %s")
             params.append(payload["is_default"])
@@ -670,9 +687,19 @@ class FinanceRepository:
         async with db_pool.acquire() as conn:
             await conn.begin()
             try:
-                async with conn.cursor() as cur:
+                async with conn.cursor(aiomysql.DictCursor) as cur:
+                    # Khoá dòng ví để tránh 2 request lưu trữ/ghi đồng thời trên cùng ví
                     await cur.execute(
-                        "UPDATE wallets SET status = 'ARCHIVED' WHERE wallet_id = %s AND user_id = %s",
+                        "SELECT wallet_id FROM wallets WHERE wallet_id = %s AND user_id = %s FOR UPDATE",
+                        (wallet_id, user_id),
+                    )
+                    existing = await cur.fetchone()
+                    if not existing:
+                        await conn.rollback()
+                        return False
+                    # Bỏ cờ mặc định để không còn ví mặc định nằm trong trạng thái lưu trữ
+                    await cur.execute(
+                        "UPDATE wallets SET status = 'ARCHIVED', is_default = FALSE WHERE wallet_id = %s AND user_id = %s",
                         (wallet_id, user_id),
                     )
                 await conn.commit()

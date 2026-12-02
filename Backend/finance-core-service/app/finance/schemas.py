@@ -1,7 +1,26 @@
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 from typing import Optional, List
 from datetime import datetime, date
 from decimal import Decimal
+import re
+
+
+def _normalize_account_number(value: Optional[str]) -> Optional[str]:
+    """Chuẩn hoá số tài khoản: bỏ khoảng trắng/dấu gạch, chỉ giữ chữ số.
+
+    - Chuỗi rỗng -> None (không lưu số tài khoản).
+    - Độ dài hợp lệ 4..25 chữ số (STK ngân hàng VN thường 6-19, số điện thoại ví 10).
+    """
+    if value is None:
+        return None
+    digits = re.sub(r"\D", "", str(value))
+    if not digits:
+        return None
+    if len(digits) < 4:
+        raise ValueError("Số tài khoản phải có ít nhất 4 chữ số")
+    if len(digits) > 25:
+        raise ValueError("Số tài khoản tối đa 25 chữ số")
+    return digits
 
 class TransactionCreate(BaseModel):
     category_id: Optional[str] = None
@@ -46,14 +65,32 @@ class WalletCreate(BaseModel):
     currency: str = "VND"
     icon: Optional[str] = "Wallet"
     color: Optional[str] = "#10B981"
+    account_number: Optional[str] = Field(
+        None,
+        description="Số tài khoản ngân hàng / số điện thoại ví điện tử (chỉ chữ số, 4-25 ký tự)",
+    )
     is_default: bool = False
+
+    @field_validator("account_number")
+    @classmethod
+    def _validate_account_number(cls, value: Optional[str]) -> Optional[str]:
+        return _normalize_account_number(value)
 
 class WalletUpdate(BaseModel):
     name: Optional[str] = None
     wallet_type: Optional[str] = Field(None, pattern="^(CASH|BANK|E_WALLET|SAVINGS|OTHER)$")
     icon: Optional[str] = None
     color: Optional[str] = None
+    account_number: Optional[str] = Field(
+        None,
+        description="Số tài khoản ngân hàng / số điện thoại ví điện tử (gửi null để xoá)",
+    )
     is_default: Optional[bool] = None
+
+    @field_validator("account_number")
+    @classmethod
+    def _validate_account_number(cls, value: Optional[str]) -> Optional[str]:
+        return _normalize_account_number(value)
 
 class WalletResponse(BaseModel):
     wallet_id: str
@@ -65,6 +102,7 @@ class WalletResponse(BaseModel):
     currency: str
     icon: Optional[str] = None
     color: Optional[str] = None
+    account_number: Optional[str] = None
     is_default: bool
     status: str
     created_at: Optional[datetime] = None

@@ -13,6 +13,7 @@ from app.finance.schemas import (
 )
 from app.finance.service import FinanceService
 from app.finance.repository import FinanceRepository
+from app.finance.catalog import get_catalog, list_banks, list_e_wallets
 from app.core.security import get_current_user_claims, verify_internal_key
 from app.core.errors import success, AppError
 
@@ -139,6 +140,20 @@ async def archive_wallet(
     if not archived:
         raise AppError("WALLET_NOT_FOUND", "Không tìm thấy ví", status_code=404)
     return success(message="Lưu trữ ví thành công")
+
+# --- PROVIDER CATALOG (Danh mục ngân hàng / ví điện tử dùng chung) ---
+@router.get("/catalog/providers")
+async def get_provider_catalog(claims: dict = Depends(get_current_user_claims)):
+    """Toàn bộ danh mục ngân hàng + ví điện tử (kèm logo) để client dựng bộ chọn ví."""
+    return success(data=get_catalog())
+
+@router.get("/catalog/banks")
+async def get_bank_catalog(claims: dict = Depends(get_current_user_claims)):
+    return success(data=list_banks())
+
+@router.get("/catalog/e-wallets")
+async def get_e_wallet_catalog(claims: dict = Depends(get_current_user_claims)):
+    return success(data=list_e_wallets())
 
 # --- BUDGETS ---
 @router.post("/budgets")
