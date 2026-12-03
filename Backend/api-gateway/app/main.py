@@ -1,0 +1,200 @@
+import logging
+from typing import Optional
+from fastapi import FastAPI, Request, HTTPException, status, WebSocket, WebSocketDisconnect, Response
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+from prometheus_fastapi_instrumentator import Instrumentator
+import jwt
+import httpx
+import websockets
+
+from app.config import settings
+from app.forwarder import forward_request
+
+logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] [%(name)s] %(message)s")
+logger = logging.getLogger("api-gateway")
+
+app = FastAPI(
+    title="FINPULSE API Gateway",
+    version="1.0.0",
+    description="Cổng API tập trung điều phối toàn bộ cụm Vi dịch vụ FINPULSE",
+)
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+PUBLIC_PREFIXES = (
+    "/api/auth/register-request",
+    "/api/auth/login-request",
+    "/api/auth/verify-otp",
+    "/api/auth/refresh-token",
+    "/api/auth/demo-login",
+    "/health",
+    "/metrics",
+    "/docs",
+    "/openapi.json",
+)
+
+SERVICE_ROUTES = {
+    "/api/auth": settings.AUTH_SERVICE_URL,
+    "/api/finance": settings.FINANCE_SERVICE_URL,
+    "/api/categories": settings.CATEGORY_SERVICE_URL,
+    "/api/analytics": settings.ANALYTICS_SERVICE_URL,
+    "/api/attachments": settings.ATTACHMENT_SERVICE_URL,
+    "/api/notifications": settings.NOTIFICATION_SERVICE_URL,
+}
+
+Instrumentator().instrument(app).expose(app, endpoint="/metrics", include_in_schema=False)
+
+def get_cors_headers(request: Request) -> dict:
+    origin = request.headers.get("origin", "*")
+    return {
+        "Access-Control-Allow-Origin": origin if origin else "*",
+        "Access-Control-Allow-Methods": "GET, POST, PUT, DELETE, PATCH, OPTIONS",
+        "Access-Control-Allow-Headers": "Authorization, Content-Type, Accept, Origin, User-Agent, X-Requested-With, X-Internal-Service-Key",
+        "Access-Control-Allow-Credentials": "true",
+        "Access-Control-Max-Age": "86400",
+    }
+
+@app.middleware("http")
+async def gateway_auth_and_proxy_middleware(request: Request, call_next):
+    # 1. Handle CORS preflight OPTIONS requests immediately
+    if request.method == "OPTIONS":
+        return Response(status_code=204, headers=get_cors_headers(request))
+
+    path = request.url.path
+
+    # Let native gateway health check or docs pass directly
+    if path == "/health":
+        return JSONResponse({"status": "ok", "service": "api-gateway"}, headers=get_cors_headers(request))
+
+    # 2. Block direct external access to internal inter-service endpoints (BR-09, NFR-06)
+    if "/internal/" in path:
+        return JSONResponse(
+            status_code=403,
+            content={"success": False, "error": {"code": "FORBIDDEN", "message": "Không có quyền truy cập endpoint nội bộ từ bên ngoài"}},
+            headers=get_cors_headers(request),
+        )
+
+    # Check which service this request targets
+    target_base = None
+    for prefix, base_url in SERVICE_ROUTES.items():
+        if path.startswith(prefix):
+            target_base = base_url
+            break
+
+    if not target_base:
+        resp = await call_next(request)
+        for k, v in get_cors_headers(request).items():
+            resp.headers[k] = v
+        return resp
+
+    # Authentication validation
+    is_public = any(path.startswith(pub) for pub in PUBLIC_PREFIXES)
+    injected_headers = {
+        "X-Internal-Service-Key": settings.INTERNAL_SERVICE_KEY,
+    }
+
+    if not is_public:
+        auth_header = request.headers.get("Authorization")
+        if not auth_header or not auth_header.startswith("Bearer "):
+            return JSONResponse(
+                status_code=401,
+                content={"success": False, "error": {"code": "UNAUTHORIZED", "message": "Yêu cầu Bearer Token xác thực"}},
+                headers=get_cors_headers(request),
+            )
+        token = auth_header.split(" ")[1]
+        try:
+            claims = jwt.decode(token, settings.JWT_SECRET, algorithms=[settings.JWT_ALGORITHM])
+            injected_headers["X-User-Id"] = claims["sub"]
+            injected_headers["X-User-Role"] = claims.get("role", "USER")
+            injected_headers["X-User-Email"] = claims.get("email", "")
+        except jwt.ExpiredSignatureError:
+            return JSONResponse(
+                status_code=401,
+                content={"success": False, "error": {"code": "TOKEN_EXPIRED", "message": "Access Token đã hết hạn"}},
+                headers=get_cors_headers(request),
+            )
+        except Exception:
+            return JSONResponse(
+                status_code=401,
+                content={"success": False, "error": {"code": "INVALID_TOKEN", "message": "Token không hợp lệ"}},
+                headers=get_cors_headers(request),
+            )
+
+    # Forward to target microservice
+    target_url = f"{target_base}{path}"
+    try:
+        resp = await forward_request(target_url, request, injected_headers)
+        for k, v in get_cors_headers(request).items():
+            resp.headers[k] = v
+        return resp
+    except httpx.ConnectError:
+        return JSONResponse(
+            status_code=503,
+            content={"success": False, "error": {"code": "SERVICE_UNAVAILABLE", "message": f"Dịch vụ đích tại {target_base} tạm thời không phản hồi"}},
+            headers=get_cors_headers(request),
+        )
+    except Exception as e:
+        logger.error(f"Error forwarding to {target_url}: {e}")
+        return JSONResponse(
+            status_code=500,
+            content={"success": False, "error": {"code": "GATEWAY_ERROR", "message": str(e)}},
+            headers=get_cors_headers(request),
+        )
+
+# Proxy WebSocket connections directly to notification-service
+@app.websocket("/ws")
+@app.websocket("/api/notifications/ws")
+async def websocket_proxy(client_ws: WebSocket):
+    token = client_ws.query_params.get("token")
+    if not token:
+        await client_ws.close(code=1008)
+        return
+
+    # Verify token
+    try:
+        jwt.decode(token, settings.JWT_SECRET, algorithms=[settings.JWT_ALGORITHM])
+    except Exception:
+        await client_ws.close(code=1008)
+        return
+
+    await client_ws.accept()
+
+    # Connect to notification service backend websocket
+    backend_url = settings.NOTIFICATION_SERVICE_URL.replace("http://", "ws://").replace("https://", "wss://")
+    target_ws_url = f"{backend_url}/ws?token={token}"
+
+    try:
+        async with websockets.connect(target_ws_url) as server_ws:
+            import asyncio
+
+            async def client_to_server():
+                try:
+                    while True:
+                        msg = await client_ws.receive_text()
+                        await server_ws.send(msg)
+                except Exception:
+                    pass
+
+            async def server_to_client():
+                try:
+                    while True:
+                        msg = await server_ws.recv()
+                        await client_ws.send_text(msg)
+                except Exception:
+                    pass
+
+            await asyncio.gather(client_to_server(), server_to_client())
+    except Exception as e:
+        logger.warning(f"WebSocket proxy disconnected: {e}")
+    finally:
+        try:
+            await client_ws.close()
+        except Exception:
+            pass
