@@ -72,9 +72,9 @@ class FinanceRepository:
         return items, total
 
     @staticmethod
-    async def create_transaction_atomic(
-        user_id: str, payload: dict
-    ) -> Tuple[Dict[str, Any], List[Dict[str, Any]]]:
+    async def _create_transaction_in_connection(
+        conn, user_id: str, payload: dict
+    ) -> Tuple[str, List[Dict[str, Any]]]:
         transaction_id = str(uuid.uuid4())
         amount = Decimal(str(payload["amount"]))
         trans_type = payload["type"]
@@ -84,77 +84,84 @@ class FinanceRepository:
         to_wallet_id = payload.get("to_wallet_id")
         alerts_to_trigger = []
 
+        async with conn.cursor(aiomysql.DictCursor) as cur:
+            if not wallet_id:
+                await cur.execute(
+                    "SELECT wallet_id FROM wallets WHERE user_id = %s AND status = 'ACTIVE' ORDER BY is_default DESC LIMIT 1",
+                    (user_id,),
+                )
+                def_w = await cur.fetchone()
+                if def_w:
+                    wallet_id = def_w["wallet_id"]
+
+            await cur.execute(
+                """
+                INSERT INTO transactions (
+                    transaction_id, user_id, category_id, wallet_id, to_wallet_id,
+                    attachment_id, amount, type, transaction_date, note, is_recurring, recurring_id
+                ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                """,
+                (
+                    transaction_id,
+                    user_id,
+                    category_id,
+                    wallet_id,
+                    to_wallet_id,
+                    payload.get("attachment_id"),
+                    amount,
+                    trans_type,
+                    trans_date,
+                    payload.get("note", ""),
+                    payload.get("is_recurring", False),
+                    payload.get("recurring_id"),
+                ),
+            )
+
+            if trans_type == "INCOME" and wallet_id:
+                await cur.execute(
+                    "UPDATE wallets SET balance = balance + %s WHERE wallet_id = %s AND user_id = %s",
+                    (amount, wallet_id, user_id),
+                )
+            elif trans_type == "EXPENSE" and wallet_id:
+                await cur.execute(
+                    "UPDATE wallets SET balance = balance - %s WHERE wallet_id = %s AND user_id = %s",
+                    (amount, wallet_id, user_id),
+                )
+            elif trans_type == "TRANSFER":
+                if wallet_id:
+                    await cur.execute(
+                        "UPDATE wallets SET balance = balance - %s WHERE wallet_id = %s AND user_id = %s",
+                        (amount, wallet_id, user_id),
+                    )
+                if to_wallet_id:
+                    await cur.execute(
+                        "UPDATE wallets SET balance = balance + %s WHERE wallet_id = %s AND user_id = %s",
+                        (amount, to_wallet_id, user_id),
+                    )
+
+            if trans_type == "EXPENSE" and category_id:
+                alerts_to_trigger = await FinanceRepository._check_and_update_budgets_atomic(
+                    conn, user_id, category_id, trans_date
+                )
+
+        return transaction_id, alerts_to_trigger
+
+    @staticmethod
+    async def create_transaction_atomic(
+        user_id: str, payload: dict
+    ) -> Tuple[Dict[str, Any], List[Dict[str, Any]]]:
         async with db_pool.acquire() as conn:
             await conn.begin()
             try:
-                async with conn.cursor(aiomysql.DictCursor) as cur:
-                    # If wallet_id not provided, assign user's default wallet
-                    if not wallet_id:
-                        await cur.execute(
-                            "SELECT wallet_id FROM wallets WHERE user_id = %s AND status = 'ACTIVE' ORDER BY is_default DESC LIMIT 1",
-                            (user_id,),
-                        )
-                        def_w = await cur.fetchone()
-                        if def_w:
-                            wallet_id = def_w["wallet_id"]
-
-                    # 1. Insert Transaction
-                    await cur.execute(
-                        """
-                        INSERT INTO transactions (
-                            transaction_id, user_id, category_id, wallet_id, to_wallet_id,
-                            attachment_id, amount, type, transaction_date, note, is_recurring, recurring_id
-                        ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
-                        """,
-                        (
-                            transaction_id,
-                            user_id,
-                            category_id,
-                            wallet_id,
-                            to_wallet_id,
-                            payload.get("attachment_id"),
-                            amount,
-                            trans_type,
-                            trans_date,
-                            payload.get("note", ""),
-                            payload.get("is_recurring", False),
-                            payload.get("recurring_id"),
-                        ),
+                transaction_id, alerts_to_trigger = (
+                    await FinanceRepository._create_transaction_in_connection(
+                        conn, user_id, payload
                     )
-
-                    # 2. Update Wallet Balance
-                    if trans_type == "INCOME" and wallet_id:
-                        await cur.execute(
-                            "UPDATE wallets SET balance = balance + %s WHERE wallet_id = %s AND user_id = %s",
-                            (amount, wallet_id, user_id),
-                        )
-                    elif trans_type == "EXPENSE" and wallet_id:
-                        await cur.execute(
-                            "UPDATE wallets SET balance = balance - %s WHERE wallet_id = %s AND user_id = %s",
-                            (amount, wallet_id, user_id),
-                        )
-                    elif trans_type == "TRANSFER":
-                        if wallet_id:
-                            await cur.execute(
-                                "UPDATE wallets SET balance = balance - %s WHERE wallet_id = %s AND user_id = %s",
-                                (amount, wallet_id, user_id),
-                            )
-                        if to_wallet_id:
-                            await cur.execute(
-                                "UPDATE wallets SET balance = balance + %s WHERE wallet_id = %s AND user_id = %s",
-                                (amount, to_wallet_id, user_id),
-                            )
-
-                    # 3. In-DB Budget Recalculation if it is an EXPENSE
-                    if trans_type == "EXPENSE" and category_id:
-                        alerts_to_trigger = await FinanceRepository._check_and_update_budgets_atomic(
-                            conn, user_id, category_id, trans_date
-                        )
-
+                )
                 await conn.commit()
-            except Exception as e:
+            except Exception:
                 await conn.rollback()
-                raise e
+                raise
 
         created = await FinanceRepository.get_transaction(transaction_id, user_id)
         return created, alerts_to_trigger
@@ -831,19 +838,82 @@ class FinanceRepository:
                 return await cur.fetchall()
 
     @staticmethod
-    async def update_recurring_next_run(recurring_id: str, next_date: datetime.date):
+    def get_next_recurring_date(current_date: datetime.date, frequency: str) -> datetime.date:
+        if frequency == "DAILY":
+            return current_date + datetime.timedelta(days=1)
+        if frequency == "WEEKLY":
+            return current_date + datetime.timedelta(weeks=1)
+        if frequency == "MONTHLY":
+            month = current_date.month % 12 + 1
+            year = current_date.year + (current_date.month // 12)
+            max_days = calendar.monthrange(year, month)[1]
+            return datetime.date(year, month, min(current_date.day, max_days))
+        raise ValueError(f"Unsupported recurring frequency: {frequency}")
+
+    @staticmethod
+    async def execute_recurring_occurrence_atomic(
+        recurring_id: str,
+        expected_next_run_date: datetime.date,
+        user_id: Optional[str] = None,
+    ) -> Optional[List[Dict[str, Any]]]:
         async with db_pool.acquire() as conn:
             await conn.begin()
             try:
-                async with conn.cursor() as cur:
-                    await cur.execute(
-                        "UPDATE recurring_rules SET next_run_date = %s WHERE recurring_id = %s",
-                        (next_date, recurring_id),
+                async with conn.cursor(aiomysql.DictCursor) as cur:
+                    query = """
+                        SELECT * FROM recurring_rules
+                        WHERE recurring_id = %s
+                          AND is_active = TRUE
+                          AND next_run_date = %s
+                          AND next_run_date <= CURDATE()
+                    """
+                    params: tuple = (recurring_id, expected_next_run_date)
+                    if user_id:
+                        query += " AND user_id = %s"
+                        params += (user_id,)
+                    query += " FOR UPDATE"
+                    await cur.execute(query, params)
+                    rule = await cur.fetchone()
+                    if not rule:
+                        await conn.rollback()
+                        return None
+
+                    transaction_payload = {
+                        "category_id": rule["category_id"],
+                        "amount": rule["amount"],
+                        "type": rule["type"],
+                        "transaction_date": datetime.datetime.now(),
+                        "note": f"[Tự động] {rule.get('note', '')}".strip(),
+                        "is_recurring": True,
+                        "recurring_id": recurring_id,
+                    }
+                    _, alerts = await FinanceRepository._create_transaction_in_connection(
+                        conn, rule["user_id"], transaction_payload
                     )
+                    next_run_date = FinanceRepository.get_next_recurring_date(
+                        rule["next_run_date"], rule["frequency"]
+                    )
+                    await cur.execute(
+                        """
+                        UPDATE recurring_rules
+                        SET next_run_date = %s
+                        WHERE recurring_id = %s
+                          AND is_active = TRUE
+                          AND next_run_date = %s
+                        """,
+                        (next_run_date, recurring_id, expected_next_run_date),
+                    )
+                    if cur.rowcount != 1:
+                        raise RuntimeError("Recurring rule schedule changed during execution")
                 await conn.commit()
-            except Exception as e:
+                return alerts
+            except Exception:
                 await conn.rollback()
-                raise e
+                raise
+
+    @staticmethod
+    def get_ordered_wallet_ids(first_wallet_id: str, second_wallet_id: str) -> List[str]:
+        return sorted((first_wallet_id, second_wallet_id), key=str.casefold)
 
     # --- WALLETS & ACCOUNTS ---
     @staticmethod
@@ -981,7 +1051,7 @@ class FinanceRepository:
     async def create_transfer_atomic(
         user_id: str, from_wallet_id: str, to_wallet_id: str, amount: Decimal, note: str, trans_date: datetime.datetime
     ) -> Dict[str, Any]:
-        if from_wallet_id == to_wallet_id:
+        if from_wallet_id.casefold() == to_wallet_id.casefold():
             raise AppError("INVALID_TRANSFER", "Ví nguồn và ví đích không được trùng nhau", status_code=400)
 
         transaction_id = str(uuid.uuid4())
@@ -989,23 +1059,23 @@ class FinanceRepository:
             await conn.begin()
             try:
                 async with conn.cursor(aiomysql.DictCursor) as cur:
-                    # Lock and check from_wallet
-                    await cur.execute(
-                        "SELECT * FROM wallets WHERE wallet_id = %s AND user_id = %s FOR UPDATE",
-                        (from_wallet_id, user_id),
-                    )
-                    from_w = await cur.fetchone()
-                    if not from_w:
-                        raise AppError("WALLET_NOT_FOUND", "Không tìm thấy ví nguồn", status_code=404)
+                    wallets = {}
+                    for wallet_id in FinanceRepository.get_ordered_wallet_ids(
+                        from_wallet_id, to_wallet_id
+                    ):
+                        await cur.execute(
+                            "SELECT * FROM wallets WHERE wallet_id = %s AND user_id = %s FOR UPDATE",
+                            (wallet_id, user_id),
+                        )
+                        wallet = await cur.fetchone()
+                        if not wallet:
+                            is_source = wallet_id.casefold() == from_wallet_id.casefold()
+                            message = "Không tìm thấy ví nguồn" if is_source else "Không tìm thấy ví đích"
+                            raise AppError("WALLET_NOT_FOUND", message, status_code=404)
+                        wallets[wallet["wallet_id"].casefold()] = wallet
 
-                    # Lock and check to_wallet
-                    await cur.execute(
-                        "SELECT * FROM wallets WHERE wallet_id = %s AND user_id = %s FOR UPDATE",
-                        (to_wallet_id, user_id),
-                    )
-                    to_w = await cur.fetchone()
-                    if not to_w:
-                        raise AppError("WALLET_NOT_FOUND", "Không tìm thấy ví đích", status_code=404)
+                    from_w = wallets[from_wallet_id.casefold()]
+                    to_w = wallets[to_wallet_id.casefold()]
 
                     # Deduct from from_wallet, add to to_wallet
                     await cur.execute(

@@ -285,21 +285,36 @@ Thực thể (Entity)
 	userId, fullName, email, status, role, currency, createdAt, updatedAt
 	Session
 	sessionId, userId, refreshToken, deviceInfo, ipAddress, status, expiresAt, createdAt
-	Transaction
-	transactionId, userId, categoryId, attachmentId (nullable), amount, type, transactionDate, note, isRecurring, status, createdAt, updatedAt
-	Category
-	categoryId, userId (null nếu mặc định), name, type (INCOME, EXPENSE), icon, color, parentId, isArchived, createdAt
-	RecurringRule
-	recurringId, userId, transactionTemplateId, frequency (DAILY, WEEKLY, MONTHLY), nextRunDate, isActive
-	Budget
-	budgetId, userId, categoryId, amountLimit, period (WEEK, MONTH, YEAR), startDate, endDate, createdAt
-	Attachment
-	attachmentId, transactionId, fileName, fileType, fileSize, storageKey, storageProvider (MINIO, S3), createdAt
-	Notification
-	notificationId, userId, type (BUDGET_WARNING, REMINDER), title, content, isRead, createdAt
+	User (auth-service)
+		userId, fullName, email, status, role, currency, avatarUrl, createdAt, updatedAt
+	Session (auth-service)
+		sessionId, userId, refreshToken, deviceInfo, ipAddress, status, expiresAt, createdAt
+	EmailOTP (auth-service)
+		otpId, email, otpCode, otpType (REGISTER, LOGIN), fullName, attempts, isUsed, expiresAt, createdAt
+	Wallet (finance-core-service)
+		walletId, userId, name, walletType, balance, initialBalance, currency, accountNumber, isDefault, status
+	Transaction (finance-core-service)
+		transactionId, userId, categoryId, walletId, toWalletId, attachmentId, amount, type, transactionDate, note, isRecurring, recurringId, status
+	RecurringRule (finance-core-service)
+		recurringId, userId, categoryId, amount, type, note, frequency (DAILY, WEEKLY, MONTHLY), nextRunDate, isActive
+	Budget (finance-core-service)
+		budgetId, userId, categoryId, amountLimit, period (WEEK, MONTH, YEAR), isActive, startDate, endDate, alertThreshold80/90/100
+	BudgetCycle (finance-core-service)
+		cycleId, budgetId, userId, categoryId, amountLimit, period, startDate, endDate, alertThreshold80/90/100
+	Category (category-service)
+		categoryId, userId (null nếu mặc định), name, type (INCOME, EXPENSE), icon, color, parentId, isArchived
+	UserCategoryOverride (category-service)
+		userId, categoryId, name, icon, color, isArchived
+	Attachment (attachment-service)
+		attachmentId, userId, transactionId, fileName, fileType, fileSize, storageKey, storageProvider, createdAt
+	Notification (notification-service)
+		notificationId, userId, type (BUDGET_WARNING, REMINDER, SYSTEM), title, content, data, isRead, dedupeKey, createdAt
+	NotificationPreference (notification-service)
+		userId, emailAlertsEnabled, dailyReminderEnabled, dailyReminderTime, timezone, updatedAt
 	Yêu cầu toàn vẹn dữ liệu:
       * Khóa chính (Primary Key) phải là các UUID duy nhất.
-      * Ràng buộc toàn vẹn tham chiếu logic (qua categoryId và userId) giữa các cơ sở dữ liệu độc lập theo nguyên tắc Database-per-Service. Các thực thể Transaction và Budget chung cơ sở dữ liệu tài chính (finance DB) có thể duy trì các ràng buộc khóa ngoại (Foreign Key) trực tiếp.
+	      * FINPULSE dùng một MySQL container với năm schema logic riêng (auth_db, finance_db, category_db, attachment_db, notification_db); analytics-service không có schema riêng.
+	      * Các tham chiếu userId, categoryId, attachmentId giữa các service là logical reference. Trong schema hiện tại, chỉ quan hệ cha-con category được khai báo foreign key; các quan hệ khác không có ràng buộc foreign key trong DDL.
 9. Yêu cầu Giao diện bên ngoài
       * 9.1 Giao diện người dùng Web App (Modern Web Application Frontend UI):
       * Màn hình Nhập Email / Nhập Họ tên đăng ký / Nhập Email OTP đăng nhập trên nền tảng Web App hỗ trợ Responsive đa thiết bị (Desktop, Tablet, Mobile Browser).
@@ -421,45 +436,21 @@ Miền chức năng / Dịch vụ
 
 14. Danh mục Sơ đồ Thiết kế (Diagrams)
 
+Các sơ đồ nguồn Mermaid được lưu tại `docs/diagrams.md` và đối chiếu với mã nguồn
+hiện tại. Danh mục gồm:
 
-Nhóm sơ đồ
-	Số lượng
-	Tên cụ thể từng sơ đồ
-	Nội dung thể hiện cốt lõi
-	1. Use Case Diagram (Phân tích chức năng)
-	1
-	Sơ đồ Use Case Tổng quát (System Use Case)
-	Thể hiện 4 tác nhân (User, System Admin kế thừa từ User, Automated Task Worker, External Services) cùng toàn bộ 10 Use Case (UC-01 → UC-10).
-	2. Architecture Diagram (Kiến trúc hệ thống)
-	1
-	Sơ đồ Kiến trúc Microservices (System Architecture)
-	Thể hiện luồng đi từ Client → API Gateway → 6 Microservices độc lập (với finance-core-service hợp nhất giao dịch & ngân sách) → 5 Database riêng + Redis + MinIO/S3 + Cron Job Scheduler + External Services, kết nối qua RESTful API (HTTP/HTTPS).
-	3. ERD (Thiết kế dữ liệu)
-	5
-	1. ERD auth-service
-2. ERD finance-core-service (Transaction, Budget, RecurringRule)
-3. ERD category-service
-4. ERD attachment-service
-5. ERD notification-service
-2. ERD transaction-service
-3. ERD category-service
-4. ERD budget-service
-5. ERD attachment-service
+1. Use Case tổng quát: 4 tác nhân và các UC-01 → UC-10.
+2. Architecture: Frontend, API Gateway, 6 microservices, cron-worker, MySQL,
+   MinIO và SMTP.
+3. Năm ERD: auth-service, finance-core-service, category-service,
+   attachment-service và notification-service.
+4. Ba Sequence Diagram: đăng nhập OTP/JWT, giao dịch & cảnh báo ngân sách,
+   giao dịch định kỳ.
+5. Hai Activity Diagram: OTP không mật khẩu, ngân sách & cảnh báo.
+6. Deployment Diagram: Docker Compose hiện tại.
 
-
-	Thể hiện nguyên tắc Database-per-Service: các DB độc lập liên kết qua Logical Reference (userId, categoryId, transactionId,...). analytics-service không dùng DB riêng.
-	4. Sequence Diagram (Thiết kế tương tác)
-	3
-	1. SD-01: Đăng nhập & Xác thực JWT (UC-02)
-2. SD-02: Ghi chép & Tự động tính toán ngân sách nội bộ (UC-04 & UC-07)
-3. SD-03: Sinh giao dịch định kỳ Cron Job (FR-09)
-	Chứng minh luồng giao tiếp RESTful API giữa các dịch vụ (finance-core-service → notification-service khi chạm ngưỡng ngân sách) và xử lý ngoại lệ/timeout.
-	5. Activity Diagram (Luồng nghiệp vụ)
-	2
-	1. AD-01: Luồng Xác thực Không mật khẩu & Email OTP
-2. AD-02: Luồng Ngân sách & Cảnh báo đa ngưỡng
-	Mô tả chi tiết các điều kiện rẽ nhánh (if/else), kiểm tra quy tắc nghiệp vụ (BR-03, BR-04, BR-07, BR-08) và luồng xử lý lỗi.
-	6. Deployment Diagram (Triển khai)
-	1
-	Sơ đồ Triển khai Container (Docker Deployment)
-	Thể hiện cấu trúc đóng gói thực tế trong môi trường Docker Compose (Frontend, Gateway, 6 Services, các DB, Redis, MinIO và kết nối External API).
+Lưu ý đồng bộ kiến trúc: `finance-core-service` hợp nhất giao dịch, ví và ngân
+sách; Compose chạy một MySQL container với năm schema logic riêng, không có
+Redis. Các ID tham chiếu giữa service là logical reference, không phải tất cả
+đều có ràng buộc khóa ngoại. `analytics-service` là stateless. Compose chỉ bind
+các cổng phát triển lên loopback; tunnel HTTPS chưa được cấu hình.

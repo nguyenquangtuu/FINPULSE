@@ -1,9 +1,10 @@
 import re
-from pydantic import BaseModel, Field, field_validator
+from pydantic import AnyHttpUrl, BaseModel, Field, TypeAdapter, field_validator
 from typing import Optional
 from datetime import datetime
 
 EMAIL_REGEX = re.compile(r"^[\w\.\+\-]+@[a-zA-Z0-9\.\-]+\.[a-zA-Z0-9\.\-]+$")
+AVATAR_URL_ADAPTER = TypeAdapter(AnyHttpUrl)
 
 class EmailBase(BaseModel):
     email: str = Field(..., description="Địa chỉ email")
@@ -32,7 +33,23 @@ class RefreshTokenRequest(BaseModel):
 class UpdateProfileRequest(BaseModel):
     full_name: Optional[str] = Field(None, min_length=2, max_length=150)
     currency: Optional[str] = Field(None, pattern="^(VND|USD)$")
-    avatar_url: Optional[str] = None
+    avatar_url: Optional[str] = Field(None, max_length=500)
+
+    @field_validator("avatar_url")
+    @classmethod
+    def validate_avatar_url(cls, value: Optional[str]) -> Optional[str]:
+        if value is None:
+            return value
+        value = value.strip()
+        if not value:
+            return value
+        try:
+            parsed = AVATAR_URL_ADAPTER.validate_python(value)
+        except ValueError as exc:
+            raise ValueError("Avatar URL must be a valid HTTPS URL") from exc
+        if parsed.scheme != "https" or parsed.username or parsed.password:
+            raise ValueError("Avatar URL must be a valid HTTPS URL")
+        return str(parsed)
 
 class UserResponse(BaseModel):
     user_id: str

@@ -22,12 +22,9 @@ Trân trọng,
     msg["Subject"] = subject
     msg.set_content(body)
 
-    try:
-        await aiosmtplib.send(
-            msg,
-            hostname=settings.SMTP_HOST,
-            port=settings.SMTP_PORT,
-        )
-        logger.info(f"Sent {otp_type} OTP email to {to_email}")
-    except Exception as e:
-        logger.warning(f"Could not deliver email via SMTP ({settings.SMTP_HOST}:{settings.SMTP_PORT}): {e}. Local fallback log: OTP={otp_code} for {to_email}")
+    await aiosmtplib.send(
+        msg,
+        hostname=settings.SMTP_HOST,
+        port=settings.SMTP_PORT,
+    )
+    logger.info("Sent %s OTP email", otp_type)

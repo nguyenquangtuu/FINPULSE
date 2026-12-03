@@ -3,6 +3,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, HTTPException
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
+from prometheus_fastapi_instrumentator import Instrumentator
 
 from app.core.config import settings
 from app.core.database import connect_db, close_db
@@ -31,6 +32,8 @@ app = FastAPI(
     description="Microservice quản lý tệp đính kèm hóa đơn chứng từ & MinIO S3 Object Storage",
     lifespan=lifespan,
 )
+
+Instrumentator(excluded_handlers=["/metrics"]).instrument(app).expose(app, include_in_schema=False)
 
 app.add_middleware(
     CORSMiddleware,

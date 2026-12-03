@@ -26,20 +26,32 @@ Mỗi dịch vụ nằm ở một thư mục riêng biệt với đầy đủ m�
 * **MySQL 8.0 Server** (Port `8552`): Cung cấp 5 cơ sở dữ liệu logic riêng biệt theo nguyên tắc Database-per-Service.
 * **MinIO Object Storage** (Port `9000` / Console `9001`): Kho lưu trữ tệp hóa đơn tương thích AWS S3.
 * **Mailpit SMTP Server & Web Mailbox** (SMTP `1025` / Web UI `8025`): Bắt email OTP và email cảnh báo thời gian thực để kiểm thử.
+* **Prometheus & Grafana**: Thu thập HTTP metrics của bảy API service và cung cấp dashboard vận hành; không publish cổng host, Grafana chỉ truy cập qua gateway sau khi xác minh ADMIN.
+
+## 2.1 Sơ đồ thiết kế
+
+Use case, kiến trúc microservices, 5 ERD, 3 sequence diagram, 2 activity diagram
+và sơ đồ Docker Compose được lưu tại [docs/diagrams.md](../docs/diagrams.md).
+Sơ đồ phản ánh triển khai hiện tại: một MySQL container chứa năm schema logic,
+không có Redis; tunnel HTTPS chưa được cấu hình.
 
 ---
 
 ## 3. Khởi Chạy Toàn Bộ Hệ Thống Với Docker Compose
 
-Trước lần chạy đầu tiên, tạo hai secret độc lập (mỗi secret tối thiểu 32 ký tự) bằng:
+Sao chép `Backend/.env.example` thành `Backend/.env`. Tạo giá trị ngẫu nhiên
+riêng cho `JWT_SECRET`, `INTERNAL_SERVICE_KEY`, `MYSQL_ROOT_PASSWORD`, năm
+`*_DB_PASSWORD`, `MINIO_ROOT_PASSWORD` và `GRAFANA_ADMIN_PASSWORD` (tối thiểu
+32 ký tự):
 
 ```powershell
 python -c "import secrets; print(secrets.token_urlsafe(48))"
 ```
 
-Chạy lệnh hai lần, rồi điền hai giá trị khác nhau vào `JWT_SECRET` và `INTERNAL_SERVICE_KEY`
-trong `Backend/.env` (giữ file này không chia sẻ/commit). Compose và các service sẽ từ chối khởi
-động nếu thiếu secret; không dùng lại các giá trị từ `.env.example`.
+Chạy lệnh riêng cho từng giá trị; không tái sử dụng secret. Đặt `MINIO_ROOT_USER`
+thành một tên riêng, không dùng tài khoản mặc định. Không chia sẻ hoặc commit
+`Backend/.env`. Compose yêu cầu đủ biến và các service dùng tài khoản MySQL riêng
+chỉ có quyền đọc/ghi trên schema của chính service.
 
 Sau đó chạy tại thư mục `Backend/`:
 
@@ -53,19 +65,40 @@ Kiểm tra trạng thái các container đang chạy:
 docker compose ps
 ```
 
+Với volume MySQL đã tồn tại, sao lưu trước. Giữ `MYSQL_ROOT_PASSWORD` khớp với
+thông tin đăng nhập hiện tại của volume, dựng lại riêng container MySQL (không
+xóa volume), rồi tạo tài khoản service một lần:
+
+```powershell
+docker compose up -d mysql
+docker exec finpulse-mysql sh /docker-entrypoint-initdb.d/06-service-users.sh
+```
+
+Sau đó mới dựng lại các service. Không chạy `docker compose down -v`. Nếu cần
+đổi mật khẩu root của MySQL hiện hữu, thực hiện riêng trong cửa sổ bảo trì sau
+khi đã xác nhận backup và cập nhật cùng lúc biến môi trường tương ứng.
+
+Prometheus và Grafana không publish cổng ra host; dashboard chỉ được proxy qua
+`/monitoring/` sau khi API Gateway xác minh ADMIN và cấp cookie ngắn hạn. Mặc
+định `GRAFANA_ROOT_URL` và `MONITORING_COOKIE_SECURE=false` phục vụ localhost
+HTTP. Khi đặt sau reverse proxy HTTPS, cập nhật `GRAFANA_ROOT_URL` theo URL công
+khai của gateway và đặt `MONITORING_COOKIE_SECURE=true`.
+
 ---
 
 ## 4. Dữ Liệu Khởi Tạo & Tài Khoản Mẫu (Seed Accounts)
 
 * **Tài khoản Quản trị viên (Admin)**: `admin@finpulse.local`
-* **Tài khoản Người dùng mẫu (Demo User)**: `demo@finpulse.local`
+* **Tài khoản demo có quyền Admin**: `demo@finpulse.local` (đăng nhập bằng OTP)
 * **Hộp thư kiểm thử (Mailpit UI)**: Truy cập trình duyệt tại `http://localhost:8025` để xem mã OTP 6 chữ số và email cảnh báo ngân sách.
-* **Giao diện quản lý MinIO Console**: `http://localhost:9001` (Tài khoản: `minioadmin` / `miniopassword`).
+* **Giao diện quản lý MinIO Console**: `http://localhost:9001` (dùng thông tin trong `Backend/.env`).
 
 Giao diện Admin nằm tại `/admin`, đăng nhập bằng luồng OTP hiện có; gateway xác minh lại role và trạng thái
 tài khoản với Auth Service trước khi cấp quyền. Các cổng host của Docker Compose chỉ bind vào `127.0.0.1`;
 nếu cần truy cập từ xa, hãy dùng reverse proxy/tunnel có HTTPS và chỉ công khai cổng gateway, không công khai
 các cổng microservice, MySQL, MinIO hoặc Mailpit.
+Trong cấu hình hiện tại, attachment-service vẫn dùng thông tin quản trị MinIO; chỉ dùng local/dev và
+không công khai MinIO trước khi chuyển service sang tài khoản bucket-scoped.
 
 ---
 
@@ -108,8 +141,10 @@ VietQR/chuyển khoản về sau. Tên ví vẫn chỉ chứa 4 số cuối (`MB
 
 ```bash
 docker cp Backend/finance-core-service/db/migrations/001_wallet_account_number.sql finpulse-mysql:/tmp/
-docker exec finpulse-mysql sh -c "mysql -uroot -prootpassword < /tmp/001_wallet_account_number.sql"
+docker exec -it finpulse-mysql mysql -uroot -p
 ```
+
+Trong MySQL client, chạy `SOURCE /tmp/001_wallet_account_number.sql;`.
 
 Script migration là **idempotent** (bỏ qua nếu cột đã tồn tại). Cài mới từ đầu chỉ cần `db/init.sql`
 đã chứa sẵn cột này.
@@ -122,8 +157,10 @@ sau đó chạy migration từ thư mục `Backend/`:
 
 ```powershell
 docker cp .\finance-core-service\db\migrations\002_recurring_budgets.sql finpulse-mysql:/tmp/002_recurring_budgets.sql
-docker exec finpulse-mysql sh -c "mysql -uroot -prootpassword < /tmp/002_recurring_budgets.sql"
+docker exec -it finpulse-mysql mysql -uroot -p
 ```
+
+Trong MySQL client, chạy `SOURCE /tmp/002_recurring_budgets.sql;`.
 
 Migration bảo toàn các khoảng ngày và trạng thái cảnh báo hiện có thành lịch sử; ngân sách mới nhất
 theo từng người dùng, danh mục và chu kỳ được giữ làm mẫu định kỳ. Script có thể chạy lại an toàn.

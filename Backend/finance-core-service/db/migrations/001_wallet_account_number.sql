@@ -1,6 +1,7 @@
 -- Migration: thêm cột lưu số tài khoản ngân hàng / ví điện tử cho bảng wallets.
 -- Idempotent: chạy lại nhiều lần không lỗi.
---   docker exec -i finpulse-mysql mysql -uroot -prootpassword < 001_wallet_account_number.sql
+-- Copy this file into the MySQL container, connect with `mysql -uroot -p`,
+-- then execute it with `SOURCE /tmp/001_wallet_account_number.sql;`.
 
 USE finance_db;
 

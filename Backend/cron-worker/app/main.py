@@ -30,10 +30,9 @@ async def run_recurring_transactions_job():
         logger.warning(f"Could not connect to finance-core-service: {e}")
 
 async def run_daily_reminders_job():
-    logger.info("Executing scheduled job: check daily expense logging reminders...")
+    logger.info("Checking configured daily expense reminder schedules...")
     try:
         payload = {
-            "user_id": "22222222-2222-2222-2222-222222222222", # Demo user reminder
             "title": "Nhắc nhở ghi sổ thu chi hôm nay",
             "content": "Đừng quên dành 1 phút cập nhật các khoản chi tiêu trong ngày trên FINPULSE nhé!",
         }
@@ -44,11 +43,12 @@ async def run_daily_reminders_job():
                 headers={"X-Internal-Service-Key": INTERNAL_SERVICE_KEY},
             )
             if resp.status_code == 200:
-                logger.info("Daily reminder sent successfully")
+                sent_count = resp.json().get("data", {}).get("sent_count", 0)
+                logger.info("Daily reminders sent: %s", sent_count)
             else:
-                logger.warning(f"Reminder job returned status {resp.status_code}")
-    except Exception as e:
-        logger.warning(f"Could not connect to notification-service: {e}")
+                logger.error("Reminder job returned status %s: %s", resp.status_code, resp.text)
+    except httpx.HTTPError:
+        logger.exception("Could not connect to notification-service")
 
 async def main():
     logger.info("Starting Automated Task Worker (Cron Job Scheduler)...")
@@ -60,8 +60,8 @@ async def main():
     scheduler = AsyncIOScheduler()
     # Check recurring transactions every 2 minutes in background
     scheduler.add_job(run_recurring_transactions_job, "interval", minutes=2)
-    # Check reminders daily (simulated interval of 30 minutes for demo)
-    scheduler.add_job(run_daily_reminders_job, "interval", minutes=30)
+    # Check frequently; notification-service applies each user's local schedule and deduplicates by date.
+    scheduler.add_job(run_daily_reminders_job, "interval", minutes=1)
     scheduler.start()
 
     try:

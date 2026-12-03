@@ -5,8 +5,9 @@ from app.core.config import settings
 
 logger = logging.getLogger("attachment-service.storage")
 
-def get_s3_client():
-    endpoint_url = f"http://{settings.MINIO_ENDPOINT}"
+def get_s3_client(endpoint: str | None = None):
+    endpoint = endpoint or settings.MINIO_ENDPOINT
+    endpoint_url = endpoint if endpoint.startswith(("http://", "https://")) else f"http://{endpoint}"
     return boto3.client(
         "s3",
         endpoint_url=endpoint_url,
@@ -39,16 +40,13 @@ def upload_file_bytes(file_bytes: bytes, storage_key: str, content_type: str):
     )
 
 def generate_presigned_url(storage_key: str, expires_in: int = 900) -> str:
-    s3 = get_s3_client()
-    url = s3.generate_presigned_url(
+    endpoint = settings.MINIO_PUBLIC_ENDPOINT or settings.MINIO_ENDPOINT
+    s3 = get_s3_client(endpoint)
+    return s3.generate_presigned_url(
         "get_object",
         Params={"Bucket": settings.MINIO_BUCKET, "Key": storage_key},
         ExpiresIn=expires_in,
     )
-    # If accessed externally by client browser, rewrite host to public endpoint if different
-    if settings.MINIO_PUBLIC_ENDPOINT and settings.MINIO_ENDPOINT != settings.MINIO_PUBLIC_ENDPOINT:
-        url = url.replace(settings.MINIO_ENDPOINT, settings.MINIO_PUBLIC_ENDPOINT)
-    return url
 
 def delete_file_object(storage_key: str):
     s3 = get_s3_client()

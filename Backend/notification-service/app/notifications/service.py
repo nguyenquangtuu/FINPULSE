@@ -1,7 +1,10 @@
 import logging
 import httpx
-from typing import Dict, Any
+from datetime import datetime, timezone
+from zoneinfo import ZoneInfoNotFoundError
+from typing import Dict, Any, Optional
 from app.notifications.repository import NotificationRepository
+from app.notifications.scheduling import due_reminder_date
 from app.core.websocket import ws_manager
 from app.core.email import send_alert_email
 from app.core.config import settings
@@ -65,13 +68,28 @@ Hệ thống Cảnh báo Tài chính FINPULSE
         return record
 
     @staticmethod
-    async def process_daily_reminder(user_id: str, title: str, content: str) -> dict:
-        record = await NotificationRepository.create(
-            user_id=user_id,
-            notif_type="REMINDER",
-            title=title,
-            content=content,
-        )
+    async def process_daily_reminder(
+        user_id: str,
+        title: str,
+        content: str,
+        reminder_date: Optional[str] = None,
+    ) -> Optional[Dict[str, Any]]:
+        if reminder_date:
+            record = await NotificationRepository.create_daily_reminder_once(
+                user_id=user_id,
+                reminder_date=reminder_date,
+                title=title,
+                content=content,
+            )
+            if record is None:
+                return None
+        else:
+            record = await NotificationRepository.create(
+                user_id=user_id,
+                notif_type="REMINDER",
+                title=title,
+                content=content,
+            )
 
         # Push WebSocket
         await ws_manager.send_to_user(user_id, {"event": "DAILY_REMINDER", "notification": record})
@@ -88,22 +106,49 @@ Hệ thống Cảnh báo Tài chính FINPULSE
     @staticmethod
     async def broadcast_daily_reminder(title: str, content: str) -> int:
         sent_count = 0
-        try:
-            async with httpx.AsyncClient(timeout=4.0) as client:
-                resp = await client.get(
-                    f"{settings.AUTH_SERVICE_URL}/api/auth/internal/users/active",
-                    headers={"X-Internal-Service-Key": settings.INTERNAL_SERVICE_KEY},
+        now = datetime.now(timezone.utc)
+        async with httpx.AsyncClient(timeout=4.0) as client:
+            resp = await client.get(
+                f"{settings.AUTH_SERVICE_URL}/api/auth/internal/users/active",
+                headers={"X-Internal-Service-Key": settings.INTERNAL_SERVICE_KEY},
+            )
+            resp.raise_for_status()
+            users = resp.json().get("data", [])
+
+        failures = []
+        for user in users:
+            user_id = user["user_id"]
+            prefs = await NotificationRepository.get_preferences(user_id)
+            if not prefs.get("daily_reminder_enabled", True):
+                continue
+            try:
+                reminder_date = due_reminder_date(
+                    now,
+                    prefs.get("daily_reminder_time", "20:00"),
+                    prefs.get("timezone", "Asia/Ho_Chi_Minh"),
                 )
-                if resp.status_code == 200:
-                    users = resp.json().get("data", [])
-                    for u in users:
-                        uid = u["user_id"]
-                        prefs = await NotificationRepository.get_preferences(uid)
-                        if prefs.get("daily_reminder_enabled", True):
-                            await NotificationService.process_daily_reminder(uid, title, content)
-                            sent_count += 1
-        except Exception as e:
-            logger.warning(f"Error broadcasting daily reminder: {e}")
+            except (ValueError, ZoneInfoNotFoundError) as exc:
+                logger.error("Invalid reminder schedule for user %s: %s", user_id, exc)
+                failures.append(user_id)
+                continue
+            if reminder_date is None:
+                continue
+
+            try:
+                record = await NotificationService.process_daily_reminder(
+                    user_id,
+                    title,
+                    content,
+                    reminder_date=reminder_date.isoformat(),
+                )
+                if record is not None:
+                    sent_count += 1
+            except Exception:
+                logger.exception("Could not send daily reminder to user %s", user_id)
+                failures.append(user_id)
+
+        if failures:
+            raise RuntimeError(f"Daily reminders failed for {len(failures)} user(s)")
         return sent_count
 
     @staticmethod

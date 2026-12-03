@@ -1,6 +1,5 @@
 import logging
 import datetime
-import calendar
 import httpx
 from typing import Optional, Dict, Any, List
 from app.finance.repository import FinanceRepository
@@ -13,14 +12,7 @@ class FinanceService:
     @staticmethod
     async def create_transaction(user_id: str, payload: dict) -> dict:
         transaction, alerts = await FinanceRepository.create_transaction_atomic(user_id, payload)
-        
-        # Fire-and-forget or async notification push (NFR-03: Notification error must not block transaction)
-        for alert in alerts:
-            try:
-                await FinanceService._dispatch_budget_alert(alert)
-            except Exception as e:
-                logger.warning(f"Failed to dispatch budget alert to notification-service: {e}")
-
+        await FinanceService._dispatch_budget_alerts(alerts)
         return transaction
 
     @staticmethod
@@ -29,13 +21,16 @@ class FinanceService:
         if not transaction:
             raise AppError("TRANSACTION_NOT_FOUND", "Không tìm thấy giao dịch hoặc không có quyền thao tác", status_code=404)
 
+        await FinanceService._dispatch_budget_alerts(alerts)
+        return transaction
+
+    @staticmethod
+    async def _dispatch_budget_alerts(alerts: List[dict]):
         for alert in alerts:
             try:
                 await FinanceService._dispatch_budget_alert(alert)
             except Exception as e:
                 logger.warning(f"Failed to dispatch budget alert to notification-service: {e}")
-
-        return transaction
 
     @staticmethod
     async def delete_transaction(transaction_id: str, user_id: str):
@@ -108,36 +103,15 @@ class FinanceService:
         today = datetime.date.today()
 
         for rule in due_rules:
-            # 1. Create transaction
-            trans_payload = {
-                "category_id": rule["category_id"],
-                "amount": rule["amount"],
-                "type": rule["type"],
-                "transaction_date": datetime.datetime.now(),
-                "note": f"[Tự động] {rule.get('note', '')}".strip(),
-                "is_recurring": True,
-                "recurring_id": rule["recurring_id"],
-            }
-            await FinanceService.create_transaction(rule["user_id"], trans_payload)
+            alerts = await FinanceRepository.execute_recurring_occurrence_atomic(
+                recurring_id=rule["recurring_id"],
+                expected_next_run_date=rule["next_run_date"],
+                user_id=user_id,
+            )
+            if alerts is None:
+                continue
+
             executed_count += 1
-
-            # 2. Advance next_run_date
-            freq = rule["frequency"]
-            cur_next = rule["next_run_date"]
-            if freq == "DAILY":
-                new_next = cur_next + datetime.timedelta(days=1)
-            elif freq == "WEEKLY":
-                new_next = cur_next + datetime.timedelta(weeks=1)
-            elif freq == "MONTHLY":
-                # Advance 1 month
-                month = cur_next.month % 12 + 1
-                year = cur_next.year + (cur_next.month // 12)
-                max_days = calendar.monthrange(year, month)[1]
-                day = min(cur_next.day, max_days)
-                new_next = datetime.date(year, month, day)
-            else:
-                new_next = cur_next + datetime.timedelta(days=1)
-
-            await FinanceRepository.update_recurring_next_run(rule["recurring_id"], new_next)
+            await FinanceService._dispatch_budget_alerts(alerts)
 
         return {"executed_count": executed_count, "date": str(today)}

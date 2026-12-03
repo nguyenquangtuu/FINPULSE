@@ -2,6 +2,7 @@ import logging
 from fastapi import FastAPI, HTTPException
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
+from prometheus_fastapi_instrumentator import Instrumentator
 
 from app.core.config import settings
 from app.core.errors import (
@@ -20,6 +21,8 @@ app = FastAPI(
     version="1.0.0",
     description="Microservice phân tích dòng tiền, trực quan hóa biểu đồ & xuất báo cáo PDF/XLSX/CSV",
 )
+
+Instrumentator(excluded_handlers=["/metrics"]).instrument(app).expose(app, include_in_schema=False)
 
 app.add_middleware(
     CORSMiddleware,

@@ -69,8 +69,17 @@ export const Sidebar = ({ onClose }) => {
       {/* User Footer Profile */}
       <div className="p-3 border-t border-border-subtle">
         <div className="flex items-center gap-2.5 p-1.5 rounded hover:bg-bg-elevated transition-colors">
-          <div className="w-8 h-8 rounded-full bg-accent-primary/20 text-accent-primary flex items-center justify-center font-bold text-xs">
-            {user?.full_name?.charAt(0) || 'U'}
+          <div className="w-8 h-8 rounded-full bg-accent-primary/20 text-accent-primary flex items-center justify-center font-bold text-xs overflow-hidden">
+            {user?.avatar_url ? (
+              <img
+                src={user.avatar_url}
+                alt=""
+                referrerPolicy="no-referrer"
+                className="w-full h-full object-cover"
+              />
+            ) : (
+              user?.full_name?.charAt(0) || 'U'
+            )}
           </div>
           <div className="flex-1 min-w-0">
             <div className="text-xs font-medium text-text-primary truncate">

@@ -7,8 +7,8 @@ class Settings(BaseSettings):
     
     MYSQL_HOST: str = os.getenv("MYSQL_HOST", "localhost")
     MYSQL_PORT: int = int(os.getenv("MYSQL_PORT", 8552))
-    MYSQL_USER: str = os.getenv("MYSQL_USER", "root")
-    MYSQL_PASSWORD: str = os.getenv("MYSQL_PASSWORD", "rootpassword")
+    MYSQL_USER: str = os.getenv("MYSQL_USER", "finpulse_finance")
+    MYSQL_PASSWORD: str = Field(min_length=32)
     MYSQL_DATABASE: str = os.getenv("MYSQL_DATABASE", "finance_db")
     
     JWT_SECRET: str = Field(min_length=32)

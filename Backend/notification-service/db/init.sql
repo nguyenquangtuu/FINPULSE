@@ -12,9 +12,11 @@ CREATE TABLE IF NOT EXISTS notifications (
     content TEXT NOT NULL,
     data JSON NULL,
     is_read BOOLEAN NOT NULL DEFAULT FALSE,
+    dedupe_key VARCHAR(120) NULL,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     INDEX idx_notif_user (user_id),
-    INDEX idx_notif_unread (user_id, is_read)
+    INDEX idx_notif_unread (user_id, is_read),
+    UNIQUE KEY uq_notifications_dedupe_key (dedupe_key)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS notification_preferences (
@@ -22,6 +24,7 @@ CREATE TABLE IF NOT EXISTS notification_preferences (
     email_alerts_enabled BOOLEAN NOT NULL DEFAULT TRUE,
     daily_reminder_enabled BOOLEAN NOT NULL DEFAULT TRUE,
     daily_reminder_time VARCHAR(10) NOT NULL DEFAULT '20:00',
+    timezone VARCHAR(64) NOT NULL DEFAULT 'Asia/Ho_Chi_Minh',
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 

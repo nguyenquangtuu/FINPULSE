@@ -52,7 +52,7 @@ class AuthRepository:
             params.append(currency)
         if avatar_url is not None:
             updates.append("avatar_url = %s")
-            params.append(avatar_url)
+            params.append(avatar_url.strip() or None)
         if not updates:
             return await AuthRepository.get_user_by_id(user_id)
         

@@ -21,6 +21,31 @@ class NotificationRepository:
         return await NotificationRepository.get_by_id(notification_id)
 
     @staticmethod
+    async def create_daily_reminder_once(
+        user_id: str,
+        reminder_date: str,
+        title: str,
+        content: str,
+    ) -> Optional[Dict[str, Any]]:
+        notification_id = str(uuid.uuid4())
+        dedupe_key = f"daily-reminder:{user_id}:{reminder_date}"
+        async with db_pool.acquire() as conn:
+            async with conn.cursor() as cur:
+                await cur.execute(
+                    """
+                    INSERT INTO notifications (
+                        notification_id, user_id, type, title, content, is_read, dedupe_key
+                    )
+                    VALUES (%s, %s, 'REMINDER', %s, %s, FALSE, %s)
+                    ON DUPLICATE KEY UPDATE dedupe_key = VALUES(dedupe_key)
+                    """,
+                    (notification_id, user_id, title, content, dedupe_key),
+                )
+                if cur.rowcount != 1:
+                    return None
+        return await NotificationRepository.get_by_id(notification_id)
+
+    @staticmethod
     async def get_by_id(notification_id: str) -> Optional[Dict[str, Any]]:
         async with db_pool.acquire() as conn:
             async with conn.cursor(aiomysql.DictCursor) as cur:
@@ -89,27 +114,40 @@ class NotificationRepository:
                         "email_alerts_enabled": True,
                         "daily_reminder_enabled": True,
                         "daily_reminder_time": "20:00",
+                        "timezone": "Asia/Ho_Chi_Minh",
                     }
                 return row
 
     @staticmethod
     async def update_preferences(user_id: str, payload: dict) -> Dict[str, Any]:
+        current = await NotificationRepository.get_preferences(user_id)
+        updated = {
+            "email_alerts_enabled": current.get("email_alerts_enabled", True),
+            "daily_reminder_enabled": current.get("daily_reminder_enabled", True),
+            "daily_reminder_time": current.get("daily_reminder_time", "20:00"),
+            "timezone": current.get("timezone", "Asia/Ho_Chi_Minh"),
+        }
+        updated.update({key: value for key, value in payload.items() if value is not None})
         async with db_pool.acquire() as conn:
             async with conn.cursor() as cur:
                 await cur.execute(
                     """
-                    INSERT INTO notification_preferences (user_id, email_alerts_enabled, daily_reminder_enabled, daily_reminder_time)
-                    VALUES (%s, %s, %s, %s)
+                    INSERT INTO notification_preferences (
+                        user_id, email_alerts_enabled, daily_reminder_enabled, daily_reminder_time, timezone
+                    )
+                    VALUES (%s, %s, %s, %s, %s)
                     ON DUPLICATE KEY UPDATE
                         email_alerts_enabled = VALUES(email_alerts_enabled),
                         daily_reminder_enabled = VALUES(daily_reminder_enabled),
-                        daily_reminder_time = VALUES(daily_reminder_time)
+                        daily_reminder_time = VALUES(daily_reminder_time),
+                        timezone = VALUES(timezone)
                     """,
                     (
                         user_id,
-                        payload.get("email_alerts_enabled", True),
-                        payload.get("daily_reminder_enabled", True),
-                        payload.get("daily_reminder_time", "20:00"),
+                        updated["email_alerts_enabled"],
+                        updated["daily_reminder_enabled"],
+                        updated["daily_reminder_time"],
+                        updated["timezone"],
                     ),
                 )
         return await NotificationRepository.get_preferences(user_id)

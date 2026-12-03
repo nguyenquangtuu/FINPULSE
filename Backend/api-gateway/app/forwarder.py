@@ -1,4 +1,6 @@
 import logging
+from collections.abc import Mapping
+
 import httpx
 from fastapi import Request, Response
 from fastapi.responses import StreamingResponse
@@ -13,17 +15,33 @@ EXCLUDED_HEADERS = {
     "host",
 }
 
+GATEWAY_IDENTITY_HEADERS = {
+    "x-internal-service-key",
+    "x-user-id",
+    "x-user-role",
+    "x-user-email",
+}
+
+
+def build_forward_headers(
+    incoming_headers: Mapping[str, str], injected_headers: Mapping[str, str]
+) -> dict[str, str]:
+    headers = {
+        key: value
+        for key, value in incoming_headers.items()
+        if key.lower() not in EXCLUDED_HEADERS | GATEWAY_IDENTITY_HEADERS
+    }
+    headers.update(injected_headers)
+    return headers
+
+
 async def forward_request(target_url: str, request: Request, injected_headers: dict) -> Response:
     """
     Forwards incoming HTTP request to destination downstream microservice.
     """
     client = httpx.AsyncClient(timeout=30.0)
     try:
-        # Prepare headers
-        headers = dict(request.headers)
-        headers.update(injected_headers)
-        # Remove hop-by-hop headers
-        headers = {k: v for k, v in headers.items() if k.lower() not in EXCLUDED_HEADERS}
+        headers = build_forward_headers(request.headers, injected_headers)
 
         body = await request.body()
         resp = await client.request(

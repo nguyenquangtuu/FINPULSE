@@ -1,59 +1,79 @@
-import React from 'react';
-import { Activity, BadgeCheck, ShieldCheck } from 'lucide-react';
-import { useAuth } from '../../contexts/AuthContext';
+import React, { useEffect, useState } from 'react';
+import { Activity, RefreshCw } from 'lucide-react';
+import api from '../../services/api';
 
 export const AdminDashboard = () => {
-  const { user } = useAuth();
+  const [monitoringStatus, setMonitoringStatus] = useState('checking');
+  const [monitoringError, setMonitoringError] = useState('');
+  const [retryCount, setRetryCount] = useState(0);
+  const apiBaseUrl = import.meta.env.VITE_API_URL || 'http://localhost:8000';
+
+  useEffect(() => {
+    let active = true;
+    const checkMonitoring = async () => {
+      if (active) {
+        setMonitoringStatus('checking');
+        setMonitoringError('');
+      }
+
+      try {
+        await api.post('/api/admin/monitoring/session', {}, { withCredentials: true });
+        await api.get('/monitoring/api/health', {
+          withCredentials: true,
+          timeout: 5000,
+        });
+        if (active) {
+          setMonitoringStatus('ready');
+        }
+      } catch {
+        if (active) {
+          setMonitoringStatus('unavailable');
+          setMonitoringError('Dịch vụ Grafana chưa khởi chạy hoặc hiện không phản hồi.');
+        }
+      }
+    };
+
+    checkMonitoring();
+    const refreshTimer = window.setInterval(checkMonitoring, 4 * 60 * 1000);
+    return () => {
+      active = false;
+      window.clearInterval(refreshTimer);
+    };
+  }, [retryCount]);
 
   return (
-    <div className="space-y-8">
-      <div>
-        <p className="text-xs font-semibold uppercase tracking-[0.18em] text-accent-primary">
-          Administration
-        </p>
-        <h1 className="mt-2 text-2xl font-bold tracking-tight sm:text-3xl">
-          Quản trị hệ thống
-        </h1>
-        <p className="mt-2 max-w-2xl text-sm leading-6 text-text-secondary">
-          Khu vực quản trị FINPULSE. Mọi lần truy cập trang này đều được xác minh quyền ADMIN ở máy chủ.
-        </p>
-      </div>
-
-      <section className="grid gap-4 md:grid-cols-2">
-        <article className="rounded-2xl border border-border-subtle bg-bg-surface p-5 shadow-sm">
-          <div className="flex items-start gap-4">
-            <div className="rounded-xl bg-accent-primary/10 p-3 text-accent-primary">
-              <ShieldCheck className="h-5 w-5" />
-            </div>
-            <div className="min-w-0">
-              <h2 className="font-semibold">Phiên quản trị</h2>
-              <p className="mt-1 text-sm text-text-secondary">
-                Quyền truy cập đã được máy chủ xác nhận.
-              </p>
-              <div className="mt-4 flex items-center gap-2 text-sm">
-                <BadgeCheck className="h-4 w-4 text-status-positive" />
-                <span className="font-medium">{user?.full_name || user?.email || 'Quản trị viên'}</span>
-              </div>
-            </div>
+    <div className="w-full">
+      <section className="overflow-hidden bg-bg-surface">
+        {monitoringStatus === 'ready' ? (
+          <iframe
+            title="FINPULSE Service Overview"
+            src={`${apiBaseUrl}/monitoring/d/finpulse-overview/finpulse-service-overview?orgId=1&from=now-1h&to=now&refresh=15s`}
+            className="block h-screen supports-[height:100dvh]:h-dvh w-full bg-white"
+          />
+        ) : monitoringStatus === 'checking' ? (
+          <div className="flex min-h-[280px] flex-col items-center justify-center gap-3 px-6 text-center">
+            <RefreshCw className="h-6 w-6 animate-spin text-accent-primary" />
+            <p className="text-sm text-text-secondary">Đang kết nối dashboard giám sát…</p>
           </div>
-        </article>
-
-        <article className="rounded-2xl border border-border-subtle bg-bg-surface p-5 shadow-sm">
-          <div className="flex items-start gap-4">
-            <div className="rounded-xl bg-bg-elevated p-3 text-text-secondary">
-              <Activity className="h-5 w-5" />
+        ) : (
+          <div className="flex min-h-[280px] flex-col items-center justify-center px-6 py-10 text-center">
+            <div className="mb-4 rounded-full bg-bg-elevated p-3 text-text-secondary">
+              <Activity className="h-6 w-6" />
             </div>
-            <div className="min-w-0">
-              <h2 className="font-semibold">Giám sát hệ thống</h2>
-              <p className="mt-1 text-sm text-text-secondary">
-                Prometheus và Grafana chưa được kết nối. Chúng sẽ chỉ được tích hợp sau khi hoàn tất kiểm soát truy cập quản trị.
-              </p>
-              <span className="mt-4 inline-flex rounded-full border border-border-subtle px-2.5 py-1 text-xs font-medium text-text-secondary">
-                Chưa tích hợp
-              </span>
-            </div>
+            <h3 className="text-base font-semibold">Dashboard chưa khả dụng</h3>
+            <p role="status" className="mt-2 max-w-md text-sm leading-6 text-text-secondary">
+              {monitoringError} Các chức năng quản trị khác vẫn hoạt động bình thường.
+            </p>
+            <button
+              type="button"
+              onClick={() => setRetryCount((count) => count + 1)}
+              className="mt-5 inline-flex items-center gap-2 rounded-lg border border-border-subtle bg-bg-surface px-4 py-2 text-sm font-medium text-text-primary transition-colors hover:bg-bg-elevated"
+            >
+              <RefreshCw className="h-4 w-4" />
+              Thử kết nối lại
+            </button>
           </div>
-        </article>
+        )}
       </section>
     </div>
   );

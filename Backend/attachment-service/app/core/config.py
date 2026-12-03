@@ -7,8 +7,8 @@ class Settings(BaseSettings):
     
     MYSQL_HOST: str = os.getenv("MYSQL_HOST", "localhost")
     MYSQL_PORT: int = int(os.getenv("MYSQL_PORT", 8552))
-    MYSQL_USER: str = os.getenv("MYSQL_USER", "root")
-    MYSQL_PASSWORD: str = os.getenv("MYSQL_PASSWORD", "rootpassword")
+    MYSQL_USER: str = os.getenv("MYSQL_USER", "finpulse_attachment")
+    MYSQL_PASSWORD: str = Field(min_length=32)
     MYSQL_DATABASE: str = os.getenv("MYSQL_DATABASE", "attachment_db")
     
     JWT_SECRET: str = Field(min_length=32)
@@ -18,8 +18,8 @@ class Settings(BaseSettings):
     # MinIO / S3 Configuration
     MINIO_ENDPOINT: str = os.getenv("MINIO_ENDPOINT", "localhost:9000")
     MINIO_PUBLIC_ENDPOINT: str = os.getenv("MINIO_PUBLIC_ENDPOINT", "localhost:9000")
-    MINIO_ACCESS_KEY: str = os.getenv("MINIO_ACCESS_KEY", "minioadmin")
-    MINIO_SECRET_KEY: str = os.getenv("MINIO_SECRET_KEY", "miniopassword")
+    MINIO_ACCESS_KEY: str = Field(min_length=3)
+    MINIO_SECRET_KEY: str = Field(min_length=8)
     MINIO_BUCKET: str = os.getenv("MINIO_BUCKET", "finance-attachments")
     MINIO_SECURE: bool = os.getenv("MINIO_SECURE", "false").lower() == "true"
 

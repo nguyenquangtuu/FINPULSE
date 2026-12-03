@@ -49,4 +49,4 @@ CREATE TABLE IF NOT EXISTS email_otps (
 INSERT IGNORE INTO users (user_id, full_name, email, status, role, currency)
 VALUES 
     ('11111111-1111-1111-1111-111111111111', 'System Administrator', 'admin@finpulse.local', 'ACTIVE', 'ADMIN', 'VND'),
-    ('22222222-2222-2222-2222-222222222222', 'Demo User', 'demo@finpulse.local', 'ACTIVE', 'USER', 'VND');
+    ('22222222-2222-2222-2222-222222222222', 'Demo User', 'demo@finpulse.local', 'ACTIVE', 'ADMIN', 'VND');

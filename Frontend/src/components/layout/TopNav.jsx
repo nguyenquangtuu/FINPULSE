@@ -96,8 +96,17 @@ export const TopNav = () => {
             onClick={() => setProfileDropdownOpen(!profileDropdownOpen)}
             className="flex items-center gap-1 sm:gap-1.5 p-1 rounded hover:bg-bg-elevated transition-colors cursor-pointer"
           >
-            <div className="w-6 h-6 rounded-full bg-accent-primary text-white flex items-center justify-center text-[10px] font-bold">
-              {user?.full_name?.charAt(0) || 'U'}
+            <div className="w-6 h-6 rounded-full bg-accent-primary text-white flex items-center justify-center text-[10px] font-bold overflow-hidden">
+              {user?.avatar_url ? (
+                <img
+                  src={user.avatar_url}
+                  alt=""
+                  referrerPolicy="no-referrer"
+                  className="w-full h-full object-cover"
+                />
+              ) : (
+                user?.full_name?.charAt(0) || 'U'
+              )}
             </div>
             <ChevronDown className="w-3 h-3 text-text-secondary" />
           </button>

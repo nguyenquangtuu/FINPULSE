@@ -3,13 +3,13 @@ import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
 import { Button } from '../../components/common/Button';
 import { Input } from '../../components/common/Input';
-import { Mail, ShieldCheck, ArrowRight, Sparkles, CheckCircle2 } from 'lucide-react';
+import { Mail, ShieldCheck, ArrowRight, CheckCircle2 } from 'lucide-react';
 import { getDocumentTitle } from '../../components/layout/navConfig';
 import { useDocumentTitle } from '../../hooks/useDocumentTitle';
 
 export const Login = () => {
   const navigate = useNavigate();
-  const { requestLogin, requestRegister, verifyOtp, demoLogin, isAuthenticated } = useAuth();
+  const { requestLogin, requestRegister, verifyOtp, isAuthenticated } = useAuth();
   useDocumentTitle(getDocumentTitle('/login'));
 
   const [mode, setMode] = useState('login'); // 'login' | 'register'
@@ -94,19 +94,6 @@ export const Login = () => {
       navigate('/');
     } catch (err) {
       setError(err.message || 'Mã OTP không chính xác hoặc đã hết hạn.');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleQuickDemo = async () => {
-    setError('');
-    setLoading(true);
-    try {
-      await demoLogin();
-      navigate('/');
-    } catch (err) {
-      setError(err.message || 'Không thể đăng nhập tài khoản Demo');
     } finally {
       setLoading(false);
     }
@@ -199,16 +186,6 @@ export const Login = () => {
               {mode === 'login' ? 'Gửi mã xác thực đăng nhập' : 'Đăng ký & Nhận mã OTP'}
             </Button>
 
-            <div className="pt-2">
-              <button
-                type="button"
-                onClick={handleQuickDemo}
-                className="w-full py-2 px-3 text-xs bg-bg-elevated hover:bg-border-subtle/50 text-text-secondary hover:text-text-primary rounded border border-border-subtle flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
-              >
-                <Sparkles className="w-3.5 h-3.5 text-accent-primary" />
-                <span>Dùng nhanh tài khoản Demo (demo@finpulse.local)</span>
-              </button>
-            </div>
           </form>
         ) : (
           /* Step 2: Input 6-Digit OTP Form */

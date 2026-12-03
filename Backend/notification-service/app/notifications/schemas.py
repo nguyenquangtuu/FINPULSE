@@ -1,6 +1,7 @@
-from pydantic import BaseModel
+from pydantic import BaseModel, Field, field_validator
 from typing import Optional, Any
 from datetime import datetime
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 class BudgetAlertPayload(BaseModel):
     user_id: str
@@ -29,4 +30,22 @@ class NotificationResponse(BaseModel):
 class NotificationPreferenceUpdate(BaseModel):
     email_alerts_enabled: Optional[bool] = None
     daily_reminder_enabled: Optional[bool] = None
-    daily_reminder_time: Optional[str] = None
+    daily_reminder_time: Optional[str] = Field(None, pattern=r"^\d{2}:\d{2}$")
+    timezone: Optional[str] = Field(None, min_length=1, max_length=64)
+
+    @field_validator("daily_reminder_time")
+    @classmethod
+    def validate_daily_reminder_time(cls, value: Optional[str]) -> Optional[str]:
+        if value is not None:
+            datetime.strptime(value, "%H:%M")
+        return value
+
+    @field_validator("timezone")
+    @classmethod
+    def validate_timezone(cls, value: Optional[str]) -> Optional[str]:
+        if value is not None:
+            try:
+                ZoneInfo(value)
+            except ZoneInfoNotFoundError as exc:
+                raise ValueError("Unknown timezone") from exc
+        return value

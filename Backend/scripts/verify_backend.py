@@ -4,6 +4,7 @@ Kiểm tra tính sẵn sàng và các luồng liên dịch vụ (E2E Integration
 """
 
 import asyncio
+import os
 import httpx
 
 GATEWAY_URL = "http://localhost:8000"
@@ -48,13 +49,23 @@ async def test_auth_and_flows():
         # B. Test Categories
         print("  • Kiểm tra lấy danh mục chuẩn hệ thống...")
         try:
-            # We can use mock/sample header or internal key
-            resp = await client.get("http://localhost:8003/api/categories?format=flat", headers={"X-User-Id": "22222222-2222-2222-2222-222222222222"})
-            if resp.status_code == 200:
-                cats = resp.json().get("data", [])
-                print(f"    ✅ Lấy thành công {len(cats)} danh mục từ category-service")
+            internal_key = os.getenv("INTERNAL_SERVICE_KEY")
+            if not internal_key:
+                print("    Bỏ qua: INTERNAL_SERVICE_KEY chưa được cấu hình")
             else:
-                print(f"    Status: {resp.status_code}")
+                headers = {
+                    "X-User-Id": "22222222-2222-2222-2222-222222222222",
+                    "X-Internal-Service-Key": internal_key,
+                }
+                resp = await client.get(
+                    "http://localhost:8003/api/categories?format=flat",
+                    headers=headers,
+                )
+                if resp.status_code == 200:
+                    cats = resp.json().get("data", [])
+                    print(f"    ✅ Lấy thành công {len(cats)} danh mục từ category-service")
+                else:
+                    print(f"    Status: {resp.status_code}")
         except Exception as e:
             print(f"    Lỗi: {e}")
 

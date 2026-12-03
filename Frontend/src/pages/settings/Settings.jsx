@@ -26,6 +26,7 @@ export const Settings = () => {
   const [tab, setTab] = useState('profile'); // 'profile' | 'preferences' | 'sessions'
   const [fullName, setFullName] = useState(user?.full_name || '');
   const [currency, setCurrency] = useState(user?.currency || 'VND');
+  const [avatarUrl, setAvatarUrl] = useState(user?.avatar_url || '');
   const [savingProfile, setSavingProfile] = useState(false);
   const [profileSuccess, setProfileSuccess] = useState('');
 
@@ -33,6 +34,7 @@ export const Settings = () => {
   const [emailAlerts, setEmailAlerts] = useState(true);
   const [dailyReminder, setDailyReminder] = useState(true);
   const [reminderTime, setReminderTime] = useState('20:00');
+  const [reminderTimezone, setReminderTimezone] = useState('Asia/Ho_Chi_Minh');
   const [savingPrefs, setSavingPrefs] = useState(false);
   const [prefsSuccess, setPrefsSuccess] = useState('');
 
@@ -44,6 +46,7 @@ export const Settings = () => {
     if (user) {
       setFullName(user.full_name || '');
       setCurrency(user.currency || 'VND');
+      setAvatarUrl(user.avatar_url || '');
     }
 
     const loadPrefsAndSessions = async () => {
@@ -56,6 +59,7 @@ export const Settings = () => {
           setEmailAlerts(pRes.data.email_alerts_enabled);
           setDailyReminder(pRes.data.daily_reminder_enabled);
           setReminderTime(pRes.data.daily_reminder_time || '20:00');
+          setReminderTimezone(pRes.data.timezone || 'Asia/Ho_Chi_Minh');
         }
         if (sRes.data) {
           setSessions(sRes.data);
@@ -74,7 +78,7 @@ export const Settings = () => {
     setProfileSuccess('');
 
     try {
-      await updateProfile({ full_name: fullName, currency });
+      await updateProfile({ full_name: fullName, currency, avatar_url: avatarUrl.trim() });
       setProfileSuccess('Cập nhật thông tin hồ sơ thành công!');
       setTimeout(() => setProfileSuccess(''), 3000);
     } catch (err) {
@@ -94,6 +98,7 @@ export const Settings = () => {
         email_alerts_enabled: emailAlerts,
         daily_reminder_enabled: dailyReminder,
         daily_reminder_time: reminderTime,
+        timezone: reminderTimezone,
       });
       setPrefsSuccess('Đã cập nhật tùy chọn nhận thông báo!');
       setTimeout(() => setPrefsSuccess(''), 3000);
@@ -194,6 +199,23 @@ export const Settings = () => {
               <option value="VND">VND (Việt Nam Đồng - ₫)</option>
               <option value="USD">USD (Đô la Mỹ - $)</option>
             </Select>
+
+            <Input
+              label="Ảnh đại diện (URL HTTPS)"
+              type="url"
+              value={avatarUrl}
+              onChange={(e) => setAvatarUrl(e.target.value)}
+              maxLength={500}
+              helperText="Để trống để xóa ảnh đại diện. Chỉ chấp nhận liên kết HTTPS."
+            />
+            {avatarUrl.trim() && (
+              <img
+                src={avatarUrl.trim()}
+                alt="Xem trước ảnh đại diện"
+                referrerPolicy="no-referrer"
+                className="h-16 w-16 rounded-full object-cover border border-border-subtle"
+              />
+            )}
 
             <div className="pt-2">
               <Button type="submit" variant="primary" loading={savingProfile}>
@@ -300,13 +322,24 @@ export const Settings = () => {
             </label>
 
             {dailyReminder && (
-              <div className="pl-6 max-w-xs">
+              <div className="pl-6 max-w-xs space-y-3">
                 <Input
                   label="Khung giờ nhắc nhở"
                   type="time"
                   value={reminderTime}
                   onChange={(e) => setReminderTime(e.target.value)}
                 />
+                <Select
+                  label="Múi giờ"
+                  value={reminderTimezone}
+                  onChange={(e) => setReminderTimezone(e.target.value)}
+                >
+                  <option value="Asia/Ho_Chi_Minh">Việt Nam (UTC+07:00)</option>
+                  <option value="Asia/Singapore">Singapore (UTC+08:00)</option>
+                  <option value="Asia/Tokyo">Nhật Bản (UTC+09:00)</option>
+                  <option value="Europe/London">London</option>
+                  <option value="America/New_York">New York</option>
+                </Select>
               </div>
             )}
 

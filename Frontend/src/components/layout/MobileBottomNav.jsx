@@ -121,8 +121,17 @@ export const MobileBottomNav = () => {
             {/* Compact Account Strip */}
             <div className="mt-3.5 pt-3 border-t border-border-subtle flex items-center justify-between gap-2">
               <div className="flex items-center gap-2.5 min-w-0">
-                <div className="w-8 h-8 rounded-full bg-accent-primary text-white flex items-center justify-center font-bold text-xs shrink-0">
-                  {user?.full_name?.charAt(0) || 'U'}
+                <div className="w-8 h-8 rounded-full bg-accent-primary text-white flex items-center justify-center font-bold text-xs shrink-0 overflow-hidden">
+                  {user?.avatar_url ? (
+                    <img
+                      src={user.avatar_url}
+                      alt=""
+                      referrerPolicy="no-referrer"
+                      className="w-full h-full object-cover"
+                    />
+                  ) : (
+                    user?.full_name?.charAt(0) || 'U'
+                  )}
                 </div>
                 <div className="min-w-0">
                   <div className="text-xs font-semibold text-text-primary truncate">

@@ -16,12 +16,14 @@ import { AnalyticsReports } from './pages/analytics/AnalyticsReports';
 import { Wallets } from './pages/wallets/Wallets';
 import { NotificationCenter } from './pages/notifications/NotificationCenter';
 import { Settings } from './pages/settings/Settings';
+import { NotFound } from './pages/NotFound';
 
 export const App = () => {
   return (
     <Routes>
       {/* Public Route */}
       <Route path="/login" element={<Login />} />
+      <Route path="/not-found" element={<NotFound />} />
 
       {/* Protected Application Routes */}
       <Route element={<ProtectedRoute />}>
@@ -45,7 +47,7 @@ export const App = () => {
       </Route>
 
       {/* Fallback */}
-      <Route path="*" element={<Navigate to="/" replace />} />
+      <Route path="*" element={<NotFound />} />
     </Routes>
   );
 };

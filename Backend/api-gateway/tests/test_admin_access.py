@@ -6,7 +6,7 @@ import jwt
 from fastapi import HTTPException, Request
 
 from app.config import settings
-from app.main import require_admin
+from app.main import PUBLIC_PREFIXES, require_admin
 
 
 def build_request(token=None):
@@ -69,6 +69,9 @@ class FakeAsyncClient:
 
 
 class AdminAccessTests(unittest.IsolatedAsyncioTestCase):
+    async def test_demo_login_is_not_a_public_route(self):
+        self.assertNotIn("/api/auth/demo-login", PUBLIC_PREFIXES)
+
     async def test_missing_token_is_rejected(self):
         with self.assertRaises(HTTPException) as raised:
             await require_admin(build_request())

@@ -3,6 +3,8 @@ from typing import Optional
 from fastapi import Depends, FastAPI, Request, HTTPException, status, WebSocket, WebSocketDisconnect, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from prometheus_fastapi_instrumentator import Instrumentator
+from datetime import datetime, timedelta, timezone
 import jwt
 import httpx
 import websockets
@@ -19,6 +21,8 @@ app = FastAPI(
     description="Cổng API tập trung điều phối toàn bộ cụm Vi dịch vụ FINPULSE",
 )
 
+Instrumentator(excluded_handlers=["/metrics"]).instrument(app).expose(app, include_in_schema=False)
+
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
@@ -32,7 +36,6 @@ PUBLIC_PREFIXES = (
     "/api/auth/login-request",
     "/api/auth/verify-otp",
     "/api/auth/refresh-token",
-    "/api/auth/demo-login",
     "/health",
     "/docs",
     "/openapi.json",
@@ -61,6 +64,12 @@ def decode_access_token(token: str) -> dict:
     claims = jwt.decode(token, settings.JWT_SECRET, algorithms=[settings.JWT_ALGORITHM])
     if claims.get("type") != "access" or not claims.get("sub"):
         raise jwt.InvalidTokenError("Access token required")
+    return claims
+
+def decode_monitoring_session(token: str) -> dict:
+    claims = jwt.decode(token, settings.JWT_SECRET, algorithms=[settings.JWT_ALGORITHM])
+    if claims.get("type") != "monitoring" or claims.get("role") != "ADMIN" or not claims.get("sub"):
+        raise jwt.InvalidTokenError("Administrator monitoring session required")
     return claims
 
 async def require_admin(request: Request) -> dict:
@@ -110,6 +119,17 @@ async def require_admin(request: Request) -> dict:
 
     return claims
 
+async def require_monitoring_session(request: Request) -> dict:
+    token = request.cookies.get("finpulse_monitoring")
+    if not token:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Administrator monitoring session required")
+    try:
+        return decode_monitoring_session(token)
+    except jwt.ExpiredSignatureError as exc:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Monitoring session expired") from exc
+    except jwt.InvalidTokenError as exc:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid monitoring session") from exc
+
 @app.middleware("http")
 async def gateway_auth_and_proxy_middleware(request: Request, call_next):
     # 1. Handle CORS preflight OPTIONS requests immediately
@@ -117,6 +137,10 @@ async def gateway_auth_and_proxy_middleware(request: Request, call_next):
         return Response(status_code=204, headers=get_cors_headers(request))
 
     path = request.url.path
+
+    if path == "/metrics":
+        if request.headers.get("Authorization") != f"Bearer {settings.INTERNAL_SERVICE_KEY}":
+            return JSONResponse(status_code=404, content={"detail": "Not found"})
 
     # Let native gateway health check or docs pass directly
     if path == "/health":
@@ -206,6 +230,84 @@ async def gateway_auth_and_proxy_middleware(request: Request, call_next):
 @app.get("/api/admin/access")
 async def verify_admin_access(claims: dict = Depends(require_admin)):
     return {"success": True, "data": {"role": claims["role"]}}
+
+@app.post("/api/admin/monitoring/session")
+async def create_monitoring_session(
+    request: Request,
+    response: Response,
+    claims: dict = Depends(require_admin),
+):
+    expires_at = datetime.now(timezone.utc) + timedelta(minutes=5)
+    session_token = jwt.encode(
+        {
+            "sub": claims["sub"],
+            "email": claims.get("email", ""),
+            "role": "ADMIN",
+            "type": "monitoring",
+            "exp": expires_at,
+        },
+        settings.JWT_SECRET,
+        algorithm=settings.JWT_ALGORITHM,
+    )
+    response.set_cookie(
+        key="finpulse_monitoring",
+        value=session_token,
+        max_age=300,
+        httponly=True,
+        secure=settings.MONITORING_COOKIE_SECURE,
+        samesite="strict",
+        path="/monitoring",
+    )
+    return {"success": True, "data": {"expires_in": 300}}
+
+@app.api_route(
+    "/monitoring",
+    methods=["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+)
+@app.api_route(
+    "/monitoring/{grafana_path:path}",
+    methods=["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+)
+async def grafana_proxy(
+    request: Request,
+    claims: dict = Depends(require_monitoring_session),
+):
+    upstream_path = request.url.path
+    if upstream_path == "/monitoring":
+        upstream_path = "/monitoring/"
+    headers = {
+        "X-WEBAUTH-USER": claims["sub"],
+        "X-WEBAUTH-NAME": claims["sub"],
+        "X-WEBAUTH-EMAIL": claims.get("email", ""),
+        "X-WEBAUTH-ROLE": "Admin",
+    }
+    for header in ("accept", "content-type"):
+        if value := request.headers.get(header):
+            headers[header] = value
+
+    try:
+        async with httpx.AsyncClient(timeout=30.0) as client:
+            upstream = await client.request(
+                request.method,
+                f"{settings.GRAFANA_URL.rstrip('/')}{upstream_path}",
+                params=request.query_params,
+                content=await request.body(),
+                headers=headers,
+            )
+    except httpx.RequestError as exc:
+        logger.error("Grafana proxy request failed: %s", exc)
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="Monitoring service unavailable") from exc
+
+    response_headers = {
+        name: upstream.headers[name]
+        for name in ("content-type", "cache-control", "location")
+        if name in upstream.headers
+    }
+    return Response(
+        content=upstream.content,
+        status_code=upstream.status_code,
+        headers=response_headers,
+    )
 
 # Proxy WebSocket connections directly to notification-service
 @app.websocket("/ws")
