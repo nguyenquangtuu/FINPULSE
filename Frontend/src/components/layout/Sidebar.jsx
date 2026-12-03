@@ -7,7 +7,7 @@ import { getNavGroups } from './navConfig';
 export const Sidebar = ({ onClose }) => {
   const { user } = useAuth();
   const { unreadCount } = useNotifications();
-  const navGroups = getNavGroups(unreadCount);
+  const navGroups = getNavGroups(unreadCount, user?.role === 'ADMIN');
 
   return (
     <aside className="w-60 h-screen bg-bg-surface border-r border-border-subtle flex flex-col shrink-0 select-none">

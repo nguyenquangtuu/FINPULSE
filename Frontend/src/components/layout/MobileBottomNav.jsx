@@ -12,7 +12,7 @@ export const MobileBottomNav = () => {
   const location = useLocation();
   const navigate = useNavigate();
 
-  const moreItems = getMobileMoreItems(unreadCount);
+  const moreItems = getMobileMoreItems(unreadCount, user?.role === 'ADMIN');
   const isMoreRouteActive = moreItems.some((item) => item.path === location.pathname);
 
   // Close sheet automatically on navigation

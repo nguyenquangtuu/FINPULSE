@@ -35,7 +35,7 @@ async def delete_attachment(
     await AttachmentService.delete_attachment(attachment_id, claims["sub"])
     return success(message="Xóa tệp chứng từ thành công")
 
-# Internal endpoint for finance-core or ocr-service
+# Internal endpoint for finance-core
 @router.get("/internal/{attachment_id}", dependencies=[Depends(verify_internal_key)])
 async def get_attachment_internal(attachment_id: str):
     from app.attachments.repository import AttachmentRepository

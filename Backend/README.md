@@ -1,6 +1,6 @@
 # FINPULSE - Hướng Dẫn Vận Hành & Tài Liệu Kỹ Thuật Backend
 
-Hệ thống Backend được xây dựng hoàn chỉnh theo **Kiến trúc Hướng dịch vụ (SOA / Microservices Architecture)**, đáp ứng 100% các yêu cầu chức năng (FR-01 → FR-28), quy tắc nghiệp vụ (BR-01 → BR-09) và các kịch bản ca sử dụng (UC-01 → UC-11) trong tài liệu [Phân tích yêu cầu SOA CK.txt](../Phân%20tích%20yêu%20cầu%20SOA%20CK.txt).
+Hệ thống Backend được xây dựng theo **Kiến trúc Hướng dịch vụ (SOA / Microservices Architecture)**, với phạm vi yêu cầu chức năng FR-01 → FR-26, quy tắc nghiệp vụ BR-01 → BR-09 và các ca sử dụng UC-01 → UC-10 trong tài liệu [Phân tích yêu cầu SOA CK.txt](../Phân%20tích%20yêu%20cầu%20SOA%20CK.txt).
 
 ---
 
@@ -16,7 +16,6 @@ Mỗi dịch vụ nằm ở một thư mục riêng biệt với đầy đủ m�
 | **`category-service`** | `8003` | `category_db` | Danh mục mặc định chuẩn (Admin) và cá nhân (User), phân tầng Cha - Con, Soft Delete |
 | **`analytics-service`** | `8004` | *Stateless* | Tổng hợp dòng tiền ròng, trực quan biểu đồ và xuất báo cáo tài chính PDF, XLSX, CSV |
 | **`attachment-service`** | `8005` | `attachment_db` | Quản lý chứng từ đính kèm (JPEG, PNG, PDF <= 10MB), tích hợp MinIO S3 Presigned URL |
-| **`ocr-service`** | `8006` | *Stateless* | Nhận diện chữ in trên hóa đơn, bóc tách JSON (số tiền, ngày, nơi bán) & gợi ý danh mục |
 | **`notification-service`** | `8007` | `notification_db` | Đẩy thông báo thời gian thực WebSocket/SSE, Notification Center, gửi Email qua SMTP |
 | **`cron-worker`** | *Daemon* | *Stateless* | Automated Task Worker chạy ngầm kích hoạt sinh giao dịch định kỳ & gửi nhắc nhở |
 
@@ -32,7 +31,17 @@ Mỗi dịch vụ nằm ở một thư mục riêng biệt với đầy đủ m�
 
 ## 3. Khởi Chạy Toàn Bộ Hệ Thống Với Docker Compose
 
-Chỉ cần một lệnh duy nhất tại thư mục `Backend/`:
+Trước lần chạy đầu tiên, tạo hai secret độc lập (mỗi secret tối thiểu 32 ký tự) bằng:
+
+```powershell
+python -c "import secrets; print(secrets.token_urlsafe(48))"
+```
+
+Chạy lệnh hai lần, rồi điền hai giá trị khác nhau vào `JWT_SECRET` và `INTERNAL_SERVICE_KEY`
+trong `Backend/.env` (giữ file này không chia sẻ/commit). Compose và các service sẽ từ chối khởi
+động nếu thiếu secret; không dùng lại các giá trị từ `.env.example`.
+
+Sau đó chạy tại thư mục `Backend/`:
 
 ```bash
 cd Backend
@@ -52,6 +61,11 @@ docker compose ps
 * **Tài khoản Người dùng mẫu (Demo User)**: `demo@finpulse.local`
 * **Hộp thư kiểm thử (Mailpit UI)**: Truy cập trình duyệt tại `http://localhost:8025` để xem mã OTP 6 chữ số và email cảnh báo ngân sách.
 * **Giao diện quản lý MinIO Console**: `http://localhost:9001` (Tài khoản: `minioadmin` / `miniopassword`).
+
+Giao diện Admin nằm tại `/admin`, đăng nhập bằng luồng OTP hiện có; gateway xác minh lại role và trạng thái
+tài khoản với Auth Service trước khi cấp quyền. Các cổng host của Docker Compose chỉ bind vào `127.0.0.1`;
+nếu cần truy cập từ xa, hãy dùng reverse proxy/tunnel có HTTPS và chỉ công khai cổng gateway, không công khai
+các cổng microservice, MySQL, MinIO hoặc Mailpit.
 
 ---
 
@@ -99,6 +113,23 @@ docker exec finpulse-mysql sh -c "mysql -uroot -prootpassword < /tmp/001_wallet_
 
 Script migration là **idempotent** (bỏ qua nếu cột đã tồn tại). Cài mới từ đầu chỉ cần `db/init.sql`
 đã chứa sẵn cột này.
+
+### Ngân sách định kỳ
+
+Ngân sách hiện là mẫu lặp theo tuần (thứ Hai–Chủ nhật), tháng hoặc năm. Kỳ hiện tại được tạo tự động;
+các kỳ đã kết thúc được lưu để xem lịch sử. Với CSDL đang chạy trên volume cũ, sao lưu CSDL trước,
+sau đó chạy migration từ thư mục `Backend/`:
+
+```powershell
+docker cp .\finance-core-service\db\migrations\002_recurring_budgets.sql finpulse-mysql:/tmp/002_recurring_budgets.sql
+docker exec finpulse-mysql sh -c "mysql -uroot -prootpassword < /tmp/002_recurring_budgets.sql"
+```
+
+Migration bảo toàn các khoảng ngày và trạng thái cảnh báo hiện có thành lịch sử; ngân sách mới nhất
+theo từng người dùng, danh mục và chu kỳ được giữ làm mẫu định kỳ. Script có thể chạy lại an toàn.
+Volume mới đã có schema tương ứng trong `finance-core-service/db/init.sql`, không cần chạy migration này.
+Trong giao diện, mục **Lịch sử** cho phép chọn tháng; API
+`GET /api/finance/budgets/history?year=2026&month=11` trả các kỳ đã kết thúc trong tháng đó.
 
 ### Lưu trữ ví (xoá mềm)
 

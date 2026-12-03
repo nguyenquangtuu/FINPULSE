@@ -7,6 +7,7 @@ import {
   Trash2,
   AlertCircle,
   Coins,
+  QrCode,
 } from 'lucide-react';
 import api from '../../services/api';
 import { formatCurrency, formatDate } from '../../utils/formatters';
@@ -22,8 +23,9 @@ import {
 } from '../../components/wallets/WalletFormModal';
 import { ProviderLogo } from '../../components/wallets/ProviderLogo';
 import { AccountNumberBadge } from '../../components/wallets/AccountNumberBadge';
+import { WalletQrModal } from '../../components/wallets/WalletQrModal';
 import { TransferWalletFields } from '../../components/wallets/TransferWalletFields';
-import { getProviderByToken } from '../../services/accountCatalog';
+import { findProviderByName, getProviderByToken } from '../../services/accountCatalog';
 import { useAccountCatalog } from '../../hooks/useAccountCatalog';
 
 /**
@@ -46,6 +48,7 @@ export const Wallets = () => {
 
   // Modal states
   const [walletModalOpen, setWalletModalOpen] = useState(false);
+  const [qrWallet, setQrWallet] = useState(null);
   const [walletTarget, setWalletTarget] = useState('destination');
   const [transferModalOpen, setTransferModalOpen] = useState(false);
   const [editingWallet, setEditingWallet] = useState(null);
@@ -266,7 +269,8 @@ export const Wallets = () => {
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
           {wallets.map((w) => {
             const IconComponent = WALLET_ICONS[w.icon] || Wallet;
-            const provider = getProviderByToken(w.icon);
+            const provider =
+              getProviderByToken(w.icon) || findProviderByName(w.name, w.wallet_type);
             const typeLabel = WALLET_TYPE_OPTIONS.find((t) => t.value === w.wallet_type)?.label || 'Khác';
 
             return (
@@ -318,6 +322,17 @@ export const Wallets = () => {
                     </div>
 
                     <div className="flex items-center gap-1 shrink-0">
+                      {w.wallet_type === 'BANK' && (
+                        <button
+                          type="button"
+                          onClick={() => setQrWallet(w)}
+                          aria-label={`Hiện mã QR nhận tiền cho ${cleanWalletName(w)}`}
+                          className="text-text-secondary hover:text-accent-primary p-1 rounded hover:bg-bg-elevated transition-colors"
+                          title="Hiện mã QR nhận chuyển khoản"
+                        >
+                          <QrCode className="w-3.5 h-3.5" />
+                        </button>
+                      )}
                       <button
                         onClick={() => openTransferModal(w.wallet_id)}
                         className="text-text-secondary hover:text-accent-primary p-1 rounded hover:bg-bg-elevated transition-colors"
@@ -447,6 +462,21 @@ export const Wallets = () => {
         onSuccess={handleWalletSaved}
         editingWallet={editingWallet}
         defaultIsDefault={wallets.length === 0}
+      />
+
+      <WalletQrModal
+        wallet={qrWallet}
+        provider={
+          qrWallet
+            ? getProviderByToken(qrWallet.icon) ||
+              findProviderByName(qrWallet.name, qrWallet.wallet_type)
+            : null
+        }
+        onClose={() => setQrWallet(null)}
+        onEdit={(wallet) => {
+          setQrWallet(null);
+          openEditWalletModal(wallet);
+        }}
       />
 
       {/* Archive Wallet Confirmation Modal */}

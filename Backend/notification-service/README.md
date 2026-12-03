@@ -1,9 +1,9 @@
 # notification-service (FINPULSE Real-time Notification Microservice)
 
 Vi dịch vụ điều phối và đẩy thông báo thời gian thực:
-- Quản lý kênh kết nối song công **WebSocket** (`/ws` và `/api/notifications/ws`) đẩy thông báo tức thì lên Notification Center của Web App (FR-28).
-- Tiếp nhận REST API cảnh báo vượt hạn mức ngân sách từ `finance-core-service` khi chạm ngưỡng 80%, 90%, 100% (FR-27).
-- Gửi Email cảnh báo và nhắc nhở ghi chép chi tiêu tự động qua máy chủ SMTP / Mailpit (FR-26).
+- Quản lý kênh kết nối song công **WebSocket** (`/ws` và `/api/notifications/ws`) đẩy thông báo tức thì lên Notification Center của Web App (FR-26).
+- Tiếp nhận REST API cảnh báo vượt hạn mức ngân sách từ `finance-core-service` khi chạm ngưỡng 80%, 90%, 100% (FR-25).
+- Gửi Email cảnh báo và nhắc nhở ghi chép chi tiêu tự động qua máy chủ SMTP / Mailpit (FR-24).
 - Hỗ trợ xem danh sách thông báo, đánh dấu đã đọc và tùy chỉnh cài đặt nhận thông báo.
 
 ## API Endpoints

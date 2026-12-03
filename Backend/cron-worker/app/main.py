@@ -9,7 +9,9 @@ logger = logging.getLogger("cron-worker")
 
 FINANCE_SERVICE_URL = os.getenv("FINANCE_SERVICE_URL", "http://finance-core-service:8002")
 NOTIFICATION_SERVICE_URL = os.getenv("NOTIFICATION_SERVICE_URL", "http://notification-service:8007")
-INTERNAL_SERVICE_KEY = os.getenv("INTERNAL_SERVICE_KEY", "finpulse_internal_service_secret_token_2026")
+INTERNAL_SERVICE_KEY = os.getenv("INTERNAL_SERVICE_KEY", "")
+if len(INTERNAL_SERVICE_KEY) < 32:
+    raise RuntimeError("INTERNAL_SERVICE_KEY must be configured with at least 32 characters")
 
 async def run_recurring_transactions_job():
     logger.info("Executing scheduled job: check and generate due recurring transactions...")

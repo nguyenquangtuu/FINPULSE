@@ -69,25 +69,48 @@ CREATE TABLE IF NOT EXISTS budgets (
     category_id CHAR(36) NULL,
     amount_limit DECIMAL(15, 2) NOT NULL,
     period ENUM('WEEK', 'MONTH', 'YEAR') NOT NULL DEFAULT 'MONTH',
+    is_active BOOLEAN NOT NULL DEFAULT TRUE,
+    start_date DATE NOT NULL,
+    end_date DATE NOT NULL,
+    alert_threshold_80 BOOLEAN NOT NULL DEFAULT FALSE,
+    alert_threshold_90 BOOLEAN NOT NULL DEFAULT FALSE,
+    alert_threshold_100 BOOLEAN NOT NULL DEFAULT FALSE,
+    active_scope CHAR(36) GENERATED ALWAYS AS (
+        CASE WHEN is_active THEN COALESCE(category_id, '00000000-0000-0000-0000-000000000000') ELSE NULL END
+    ) STORED,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    CONSTRAINT chk_budget_limit CHECK (amount_limit > 0),
+    INDEX idx_budget_user (user_id),
+    INDEX idx_budget_active (user_id, is_active),
+    UNIQUE KEY uq_budget_active_scope (user_id, period, active_scope)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS budget_cycles (
+    cycle_id CHAR(36) PRIMARY KEY,
+    budget_id CHAR(36) NOT NULL,
+    user_id CHAR(36) NOT NULL,
+    category_id CHAR(36) NULL,
+    amount_limit DECIMAL(15, 2) NOT NULL,
+    period ENUM('WEEK', 'MONTH', 'YEAR') NOT NULL,
     start_date DATE NOT NULL,
     end_date DATE NOT NULL,
     alert_threshold_80 BOOLEAN NOT NULL DEFAULT FALSE,
     alert_threshold_90 BOOLEAN NOT NULL DEFAULT FALSE,
     alert_threshold_100 BOOLEAN NOT NULL DEFAULT FALSE,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-    CONSTRAINT chk_budget_limit CHECK (amount_limit > 0),
-    INDEX idx_budget_user (user_id),
-    INDEX idx_budget_active (user_id, start_date, end_date)
+    CONSTRAINT chk_budget_cycle_limit CHECK (amount_limit > 0),
+    UNIQUE KEY uq_budget_cycle_period (budget_id, period, start_date),
+    INDEX idx_budget_cycle_user (user_id, end_date, start_date)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- Dữ liệu mẫu (Seed Data)
 INSERT IGNORE INTO budgets (budget_id, user_id, category_id, amount_limit, period, start_date, end_date)
 VALUES 
-    ('30000000-0000-0000-0000-000000000001', '22222222-2222-2222-2222-222222222222', '20000000-0000-0000-0000-000000000001', 3000000.00, 'MONTH', '2026-11-01', '2026-11-30'),
-    ('30000000-0000-0000-0000-000000000002', '22222222-2222-2222-2222-222222222222', NULL, 10000000.00, 'MONTH', '2026-11-01', '2026-11-30');
+    ('30000000-0000-0000-0000-000000000001', '22222222-2222-2222-2222-222222222222', '20000000-0000-0000-0000-000000000001', 3000000.00, 'MONTH', DATE_SUB(CURDATE(), INTERVAL DAYOFMONTH(CURDATE()) - 1 DAY), LAST_DAY(CURDATE())),
+    ('30000000-0000-0000-0000-000000000002', '22222222-2222-2222-2222-222222222222', NULL, 10000000.00, 'MONTH', DATE_SUB(CURDATE(), INTERVAL DAYOFMONTH(CURDATE()) - 1 DAY), LAST_DAY(CURDATE()));
 
 INSERT IGNORE INTO transactions (transaction_id, user_id, category_id, amount, type, transaction_date, note)
 VALUES 
-    ('40000000-0000-0000-0000-000000000001', '22222222-2222-2222-2222-222222222222', '10000000-0000-0000-0000-000000000001', 15000000.00, 'INCOME', '2026-11-05 08:30:00', 'Lương tháng 11/2026'),
-    ('40000000-0000-0000-0000-000000000002', '22222222-2222-2222-2222-222222222222', '20000000-0000-0000-0000-000000000001', 2500000.00, 'EXPENSE', '2026-11-10 12:15:00', 'Ăn uống và liên hoan gia đình');
+    ('40000000-0000-0000-0000-000000000001', '22222222-2222-2222-2222-222222222222', '10000000-0000-0000-0000-000000000001', 15000000.00, 'INCOME', NOW(), 'Lương tháng này'),
+    ('40000000-0000-0000-0000-000000000002', '22222222-2222-2222-2222-222222222222', '20000000-0000-0000-0000-000000000001', 2500000.00, 'EXPENSE', NOW(), 'Ăn uống và liên hoan gia đình');

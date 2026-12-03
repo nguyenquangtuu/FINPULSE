@@ -118,15 +118,11 @@ class BudgetCreate(BaseModel):
     category_id: Optional[str] = None # None means overall total spending budget
     amount_limit: Decimal = Field(..., gt=0)
     period: str = Field("MONTH", pattern="^(WEEK|MONTH|YEAR)$")
-    start_date: date
-    end_date: date
 
 class BudgetUpdate(BaseModel):
     category_id: Optional[str] = None
     amount_limit: Optional[Decimal] = Field(None, gt=0)
-    period: Optional[str] = None
-    start_date: Optional[date] = None
-    end_date: Optional[date] = None
+    period: Optional[str] = Field(None, pattern="^(WEEK|MONTH|YEAR)$")
 
 class BudgetResponse(BaseModel):
     budget_id: str

@@ -6,7 +6,7 @@
 
 ## 1. Tổng Quan Kiến Trúc Hệ Thống
 
-Hệ thống được thiết kế theo mô hình **Microservices Architecture / Database-per-Service**, bao gồm 7 vi dịch vụ độc lập, 1 API Gateway điều phối tập trung và 1 tiến trình Automated Task Worker:
+Hệ thống được thiết kế theo mô hình **Microservices Architecture / Database-per-Service**, bao gồm 6 vi dịch vụ độc lập, 1 API Gateway điều phối tập trung và 1 tiến trình Automated Task Worker:
 
 | Dịch Vụ | Port | Cơ Sở Dữ Liệu | Chức Năng Chính |
 | :--- | :--- | :--- | :--- |
@@ -16,7 +16,6 @@ Hệ thống được thiết kế theo mô hình **Microservices Architecture /
 | **`category-service`** | `8003` | `category_db` | Danh mục chuẩn/cá nhân, cấu trúc phân cấp Cha - Con, cơ chế Soft Delete |
 | **`analytics-service`** | `8004` | *Stateless* | Thống kê dòng tiền, phân tích biến động, xuất báo cáo PDF/XLSX/CSV |
 | **`attachment-service`** | `8005` | `attachment_db` | Quản lý hóa đơn chứng từ, tích hợp MinIO S3 sinh Presigned URL an toàn |
-| **`ocr-service`** | `8006` | *Stateless* | Quét & bóc tách hóa đơn JSON (số tiền, ngày, nơi bán), tự động gợi ý danh mục |
 | **`notification-service`** | `8007` | `notification_db` | Đẩy thông báo thời gian thực WebSocket/SSE, Notification Center, Email SMTP |
 | **`cron-worker`** | *Daemon* | *Stateless* | Tiến trình chạy ngầm quét sinh giao dịch định kỳ và nhắc nhở hàng ngày |
 

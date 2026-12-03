@@ -1,6 +1,9 @@
 import axios from 'axios';
 
 const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:8000';
+const FINANCE_API_BASE_URL =
+  import.meta.env.VITE_FINANCE_API_URL ||
+  (import.meta.env.DEV ? 'http://localhost:8012' : null);
 
 const api = axios.create({
   baseURL: API_BASE_URL,
@@ -13,6 +16,10 @@ const api = axios.create({
 // Request Interceptor: Attach Access Token
 api.interceptors.request.use(
   (config) => {
+    if (FINANCE_API_BASE_URL && config.url?.startsWith('/api/finance/')) {
+      config.baseURL = FINANCE_API_BASE_URL;
+    }
+
     const token = localStorage.getItem('finpulse_access_token');
     if (token) {
       config.headers.Authorization = `Bearer ${token}`;

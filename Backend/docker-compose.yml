@@ -6,7 +6,7 @@ services:
     restart: unless-stopped
     command: --port=8552 --character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci --init-connect='SET NAMES utf8mb4'
     ports:
-      - "8552:8552"
+      - "127.0.0.1:8552:8552"
     environment:
       MYSQL_ROOT_PASSWORD: rootpassword
     volumes:
@@ -24,8 +24,8 @@ services:
     container_name: finpulse-mailpit
     restart: unless-stopped
     ports:
-      - "1025:1025"
-      - "8025:8025"
+      - "127.0.0.1:1025:1025"
+      - "127.0.0.1:8025:8025"
     networks:
       - finpulse-net
 
@@ -34,8 +34,8 @@ services:
     container_name: finpulse-minio
     restart: unless-stopped
     ports:
-      - "9000:9000"
-      - "9001:9001"
+      - "127.0.0.1:9000:9000"
+      - "127.0.0.1:9001:9001"
     environment:
       MINIO_ROOT_USER: minioadmin
       MINIO_ROOT_PASSWORD: miniopassword
@@ -51,7 +51,7 @@ services:
     container_name: finpulse-frontend
     restart: unless-stopped
     ports:
-      - "3000:3000"
+      - "127.0.0.1:3000:3000"
     depends_on:
       - api-gateway
     networks:
@@ -63,11 +63,11 @@ services:
     container_name: finpulse-gateway
     restart: unless-stopped
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"
     environment:
       PORT: 8000
-      JWT_SECRET: finpulse_jwt_super_secret_key_2026
-      INTERNAL_SERVICE_KEY: finpulse_internal_service_secret_token_2026
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in Backend/.env}
+      INTERNAL_SERVICE_KEY: ${INTERNAL_SERVICE_KEY:?Set INTERNAL_SERVICE_KEY in Backend/.env}
       AUTH_SERVICE_URL: http://auth-service:8001
       FINANCE_SERVICE_URL: http://finance-core-service:8002
       CATEGORY_SERVICE_URL: http://category-service:8003
@@ -86,7 +86,7 @@ services:
     container_name: finpulse-auth-service
     restart: unless-stopped
     ports:
-      - "8001:8001"
+      - "127.0.0.1:8001:8001"
     environment:
       PORT: 8001
       MYSQL_HOST: mysql
@@ -94,10 +94,10 @@ services:
       MYSQL_USER: root
       MYSQL_PASSWORD: rootpassword
       MYSQL_DATABASE: auth_db
-      JWT_SECRET: finpulse_jwt_super_secret_key_2026
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in Backend/.env}
       JWT_ACCESS_EXPIRE_MINUTES: 60
       JWT_REFRESH_EXPIRE_DAYS: 7
-      INTERNAL_SERVICE_KEY: finpulse_internal_service_secret_token_2026
+      INTERNAL_SERVICE_KEY: ${INTERNAL_SERVICE_KEY:?Set INTERNAL_SERVICE_KEY in Backend/.env}
       SMTP_HOST: mailpit
       SMTP_PORT: 1025
       MAIL_FROM: noreply@finpulse.local
@@ -113,7 +113,7 @@ services:
     container_name: finpulse-finance-service
     restart: unless-stopped
     ports:
-      - "8002:8002"
+      - "127.0.0.1:8002:8002"
     environment:
       PORT: 8002
       MYSQL_HOST: mysql
@@ -121,8 +121,8 @@ services:
       MYSQL_USER: root
       MYSQL_PASSWORD: rootpassword
       MYSQL_DATABASE: finance_db
-      JWT_SECRET: finpulse_jwt_super_secret_key_2026
-      INTERNAL_SERVICE_KEY: finpulse_internal_service_secret_token_2026
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in Backend/.env}
+      INTERNAL_SERVICE_KEY: ${INTERNAL_SERVICE_KEY:?Set INTERNAL_SERVICE_KEY in Backend/.env}
       NOTIFICATION_SERVICE_URL: http://notification-service:8007
       CATEGORY_SERVICE_URL: http://category-service:8003
     depends_on:
@@ -136,7 +136,7 @@ services:
     container_name: finpulse-category-service
     restart: unless-stopped
     ports:
-      - "8003:8003"
+      - "127.0.0.1:8003:8003"
     environment:
       PORT: 8003
       MYSQL_HOST: mysql
@@ -144,8 +144,8 @@ services:
       MYSQL_USER: root
       MYSQL_PASSWORD: rootpassword
       MYSQL_DATABASE: category_db
-      JWT_SECRET: finpulse_jwt_super_secret_key_2026
-      INTERNAL_SERVICE_KEY: finpulse_internal_service_secret_token_2026
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in Backend/.env}
+      INTERNAL_SERVICE_KEY: ${INTERNAL_SERVICE_KEY:?Set INTERNAL_SERVICE_KEY in Backend/.env}
     depends_on:
       - mysql
     networks:
@@ -157,11 +157,11 @@ services:
     container_name: finpulse-analytics-service
     restart: unless-stopped
     ports:
-      - "8004:8004"
+      - "127.0.0.1:8004:8004"
     environment:
       PORT: 8004
-      JWT_SECRET: finpulse_jwt_super_secret_key_2026
-      INTERNAL_SERVICE_KEY: finpulse_internal_service_secret_token_2026
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in Backend/.env}
+      INTERNAL_SERVICE_KEY: ${INTERNAL_SERVICE_KEY:?Set INTERNAL_SERVICE_KEY in Backend/.env}
       FINANCE_SERVICE_URL: http://finance-core-service:8002
       CATEGORY_SERVICE_URL: http://category-service:8003
     depends_on:
@@ -175,7 +175,7 @@ services:
     container_name: finpulse-attachment-service
     restart: unless-stopped
     ports:
-      - "8005:8005"
+      - "127.0.0.1:8005:8005"
     environment:
       PORT: 8005
       MYSQL_HOST: mysql
@@ -183,8 +183,8 @@ services:
       MYSQL_USER: root
       MYSQL_PASSWORD: rootpassword
       MYSQL_DATABASE: attachment_db
-      JWT_SECRET: finpulse_jwt_super_secret_key_2026
-      INTERNAL_SERVICE_KEY: finpulse_internal_service_secret_token_2026
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in Backend/.env}
+      INTERNAL_SERVICE_KEY: ${INTERNAL_SERVICE_KEY:?Set INTERNAL_SERVICE_KEY in Backend/.env}
       MINIO_ENDPOINT: minio:9000
       MINIO_PUBLIC_ENDPOINT: localhost:9000
       MINIO_ACCESS_KEY: minioadmin
@@ -203,7 +203,7 @@ services:
     container_name: finpulse-notification-service
     restart: unless-stopped
     ports:
-      - "8007:8007"
+      - "127.0.0.1:8007:8007"
     environment:
       PORT: 8007
       MYSQL_HOST: mysql
@@ -211,8 +211,8 @@ services:
       MYSQL_USER: root
       MYSQL_PASSWORD: rootpassword
       MYSQL_DATABASE: notification_db
-      JWT_SECRET: finpulse_jwt_super_secret_key_2026
-      INTERNAL_SERVICE_KEY: finpulse_internal_service_secret_token_2026
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in Backend/.env}
+      INTERNAL_SERVICE_KEY: ${INTERNAL_SERVICE_KEY:?Set INTERNAL_SERVICE_KEY in Backend/.env}
       SMTP_HOST: mailpit
       SMTP_PORT: 1025
       MAIL_FROM: noreply@finpulse.local
@@ -230,7 +230,7 @@ services:
     environment:
       FINANCE_SERVICE_URL: http://finance-core-service:8002
       NOTIFICATION_SERVICE_URL: http://notification-service:8007
-      INTERNAL_SERVICE_KEY: finpulse_internal_service_secret_token_2026
+      INTERNAL_SERVICE_KEY: ${INTERNAL_SERVICE_KEY:?Set INTERNAL_SERVICE_KEY in Backend/.env}
     depends_on:
       - finance-core-service
       - notification-service

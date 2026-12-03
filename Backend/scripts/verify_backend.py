@@ -15,7 +15,6 @@ SERVICES = {
     "category-service": "http://localhost:8003/health",
     "analytics-service": "http://localhost:8004/health",
     "attachment-service": "http://localhost:8005/health",
-    "ocr-service": "http://localhost:8006/health",
     "notification-service": "http://localhost:8007/health",
 }
 

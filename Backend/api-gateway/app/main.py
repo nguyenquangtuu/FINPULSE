@@ -1,6 +1,6 @@
 import logging
 from typing import Optional
-from fastapi import FastAPI, Request, HTTPException, status, WebSocket, WebSocketDisconnect, Response
+from fastapi import Depends, FastAPI, Request, HTTPException, status, WebSocket, WebSocketDisconnect, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 import jwt
@@ -57,6 +57,59 @@ def get_cors_headers(request: Request) -> dict:
         "Access-Control-Max-Age": "86400",
     }
 
+def decode_access_token(token: str) -> dict:
+    claims = jwt.decode(token, settings.JWT_SECRET, algorithms=[settings.JWT_ALGORITHM])
+    if claims.get("type") != "access" or not claims.get("sub"):
+        raise jwt.InvalidTokenError("Access token required")
+    return claims
+
+async def require_admin(request: Request) -> dict:
+    auth_header = request.headers.get("Authorization", "")
+    if not auth_header.startswith("Bearer "):
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Bearer access token required")
+
+    try:
+        claims = decode_access_token(auth_header.split(" ", 1)[1])
+    except jwt.ExpiredSignatureError as exc:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Access token expired") from exc
+    except jwt.InvalidTokenError as exc:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid access token") from exc
+
+    if claims.get("role") != "ADMIN":
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Administrator role required")
+
+    try:
+        async with httpx.AsyncClient(timeout=3.0) as client:
+            response = await client.get(
+                f"{settings.AUTH_SERVICE_URL}/api/auth/internal/users/{claims['sub']}",
+                headers={"X-Internal-Service-Key": settings.INTERNAL_SERVICE_KEY},
+            )
+    except httpx.RequestError as exc:
+        logger.error("Admin authorization check failed: %s", exc)
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="Unable to verify administrator account") from exc
+
+    if response.status_code == status.HTTP_404_NOT_FOUND:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Administrator account is unavailable")
+    if response.status_code != status.HTTP_200_OK:
+        logger.error("Admin authorization lookup returned status %s", response.status_code)
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="Unable to verify administrator account")
+
+    try:
+        body = response.json()
+    except ValueError as exc:
+        logger.error("Admin authorization lookup returned invalid JSON")
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="Unable to verify administrator account") from exc
+
+    if not isinstance(body, dict):
+        logger.error("Admin authorization lookup returned an unexpected response")
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="Unable to verify administrator account")
+
+    user = body.get("data")
+    if not isinstance(user, dict) or user.get("status") != "ACTIVE" or user.get("role") != "ADMIN":
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Administrator role required")
+
+    return claims
+
 @app.middleware("http")
 async def gateway_auth_and_proxy_middleware(request: Request, call_next):
     # 1. Handle CORS preflight OPTIONS requests immediately
@@ -106,7 +159,7 @@ async def gateway_auth_and_proxy_middleware(request: Request, call_next):
             )
         token = auth_header.split(" ")[1]
         try:
-            claims = jwt.decode(token, settings.JWT_SECRET, algorithms=[settings.JWT_ALGORITHM])
+            claims = decode_access_token(token)
             injected_headers["X-User-Id"] = claims["sub"]
             injected_headers["X-User-Role"] = claims.get("role", "USER")
             injected_headers["X-User-Email"] = claims.get("email", "")
@@ -114,6 +167,12 @@ async def gateway_auth_and_proxy_middleware(request: Request, call_next):
             return JSONResponse(
                 status_code=401,
                 content={"success": False, "error": {"code": "TOKEN_EXPIRED", "message": "Access Token đã hết hạn"}},
+                headers=get_cors_headers(request),
+            )
+        except jwt.InvalidTokenError:
+            return JSONResponse(
+                status_code=401,
+                content={"success": False, "error": {"code": "INVALID_TOKEN", "message": "Access Token không hợp lệ"}},
                 headers=get_cors_headers(request),
             )
         except Exception:
@@ -144,6 +203,10 @@ async def gateway_auth_and_proxy_middleware(request: Request, call_next):
             headers=get_cors_headers(request),
         )
 
+@app.get("/api/admin/access")
+async def verify_admin_access(claims: dict = Depends(require_admin)):
+    return {"success": True, "data": {"role": claims["role"]}}
+
 # Proxy WebSocket connections directly to notification-service
 @app.websocket("/ws")
 @app.websocket("/api/notifications/ws")
@@ -155,7 +218,7 @@ async def websocket_proxy(client_ws: WebSocket):
 
     # Verify token
     try:
-        jwt.decode(token, settings.JWT_SECRET, algorithms=[settings.JWT_ALGORITHM])
+        decode_access_token(token)
     except Exception:
         await client_ws.close(code=1008)
         return

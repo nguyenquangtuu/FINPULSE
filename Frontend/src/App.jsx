@@ -1,9 +1,12 @@
 import React from 'react';
 import { Routes, Route, Navigate } from 'react-router-dom';
 import { AppShell } from './components/layout/AppShell';
+import { AdminRoute } from './components/layout/AdminRoute';
+import { AdminShell } from './components/layout/AdminShell';
 import { ProtectedRoute } from './components/layout/ProtectedRoute';
 
 import { Login } from './pages/auth/Login';
+import { AdminDashboard } from './pages/admin/AdminDashboard';
 import { Dashboard } from './pages/dashboard/Dashboard';
 import { Transactions } from './pages/transactions/Transactions';
 import { Budgets } from './pages/budgets/Budgets';
@@ -22,6 +25,12 @@ export const App = () => {
 
       {/* Protected Application Routes */}
       <Route element={<ProtectedRoute />}>
+        <Route path="/admin" element={<AdminRoute />}>
+          <Route element={<AdminShell />}>
+            <Route index element={<AdminDashboard />} />
+          </Route>
+        </Route>
+
         <Route element={<AppShell />}>
           <Route path="/" element={<Dashboard />} />
           <Route path="/transactions" element={<Transactions />} />

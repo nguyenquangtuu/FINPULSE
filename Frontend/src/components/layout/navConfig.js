@@ -8,9 +8,10 @@ import {
   Bell,
   Settings,
   Wallet,
+  ShieldCheck,
 } from 'lucide-react';
 
-export const getNavGroups = (unreadCount = 0) => [
+export const getNavGroups = (unreadCount = 0, isAdmin = false) => [
   {
     title: 'Overview',
     items: [
@@ -45,6 +46,14 @@ export const getNavGroups = (unreadCount = 0) => [
       { label: 'Cài đặt & Bảo mật', shortLabel: 'Cài đặt', path: '/settings', icon: Settings },
     ],
   },
+  ...(isAdmin
+    ? [{
+        title: 'Administration',
+        items: [
+          { label: 'Quản trị hệ thống', shortLabel: 'Quản trị', path: '/admin', icon: ShieldCheck },
+        ],
+      }]
+    : []),
 ];
 
 export const MOBILE_PRIMARY_TABS = [
@@ -54,7 +63,7 @@ export const MOBILE_PRIMARY_TABS = [
   { label: 'Ngân sách', path: '/budgets', icon: PieChart },
 ];
 
-export const getMobileMoreItems = (unreadCount = 0) => [
+export const getMobileMoreItems = (unreadCount = 0, isAdmin = false) => [
   {
     label: 'Báo cáo & Phân tích',
     desc: 'Xu hướng dòng tiền & xuất file',
@@ -87,6 +96,15 @@ export const getMobileMoreItems = (unreadCount = 0) => [
     icon: Settings,
     fullWidth: true,
   },
+  ...(isAdmin
+    ? [{
+        label: 'Quản trị hệ thống',
+        desc: 'Cấu hình và giám sát nền tảng',
+        path: '/admin',
+        icon: ShieldCheck,
+        fullWidth: true,
+      }]
+    : []),
 ];
 
 export const getRouteTitle = (pathname) => {
@@ -110,6 +128,7 @@ export const ROUTE_DOCUMENT_TITLES = {
   '/analytics': 'Phân tích & Báo cáo',
   '/notifications': 'Thông báo',
   '/settings': 'Cài đặt & Bảo mật',
+  '/admin': 'Quản trị hệ thống',
   '/login': 'Đăng nhập',
 };
 
