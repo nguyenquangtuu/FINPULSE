@@ -21,7 +21,7 @@ CREATE TABLE IF NOT EXISTS users (
 CREATE TABLE IF NOT EXISTS sessions (
     session_id CHAR(36) PRIMARY KEY,
     user_id CHAR(36) NOT NULL,
-    refresh_token TEXT NOT NULL,
+    refresh_token_hash CHAR(64) NOT NULL UNIQUE,
     device_info VARCHAR(255) NULL,
     ip_address VARCHAR(50) NULL,
     status ENUM('ACTIVE', 'REVOKED') NOT NULL DEFAULT 'ACTIVE',

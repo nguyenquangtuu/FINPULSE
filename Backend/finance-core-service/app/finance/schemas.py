@@ -145,6 +145,7 @@ class BudgetResponse(BaseModel):
 
 class RecurringRuleCreate(BaseModel):
     category_id: str
+    wallet_id: Optional[str] = None
     amount: Decimal = Field(..., gt=0)
     type: str = Field(..., pattern="^(INCOME|EXPENSE)$")
     frequency: str = Field(..., pattern="^(DAILY|WEEKLY|MONTHLY)$")
@@ -154,6 +155,7 @@ class RecurringRuleCreate(BaseModel):
 class RecurringRuleResponse(BaseModel):
     recurring_id: str
     user_id: str
+    wallet_id: Optional[str] = None
     category_id: str
     amount: Decimal
     type: str

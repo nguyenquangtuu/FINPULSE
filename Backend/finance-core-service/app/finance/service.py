@@ -111,11 +111,11 @@ class FinanceService:
             # 1. Create transaction
             trans_payload = {
                 "category_id": rule["category_id"],
+                "wallet_id": rule.get("wallet_id"),
                 "amount": rule["amount"],
                 "type": rule["type"],
                 "transaction_date": datetime.datetime.now(),
                 "note": f"[Tự động] {rule.get('note', '')}".strip(),
-                "is_recurring": True,
                 "recurring_id": rule["recurring_id"],
             }
             await FinanceService.create_transaction(rule["user_id"], trans_payload)

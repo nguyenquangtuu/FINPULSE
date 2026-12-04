@@ -26,6 +26,7 @@ CREATE TABLE IF NOT EXISTS wallets (
 CREATE TABLE IF NOT EXISTS recurring_rules (
     recurring_id CHAR(36) PRIMARY KEY,
     user_id CHAR(36) NOT NULL,
+    wallet_id CHAR(36) NULL,
     category_id CHAR(36) NOT NULL,
     amount DECIMAL(15, 2) NOT NULL,
     type ENUM('INCOME', 'EXPENSE') NOT NULL,
@@ -37,7 +38,8 @@ CREATE TABLE IF NOT EXISTS recurring_rules (
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     CONSTRAINT chk_recurring_amount CHECK (amount > 0),
     INDEX idx_recurring_user (user_id),
-    INDEX idx_recurring_due (is_active, next_run_date)
+    INDEX idx_recurring_due (is_active, next_run_date),
+    CONSTRAINT fk_recurring_wallet FOREIGN KEY (wallet_id) REFERENCES wallets (wallet_id) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS transactions (
@@ -51,7 +53,6 @@ CREATE TABLE IF NOT EXISTS transactions (
     type ENUM('INCOME', 'EXPENSE', 'TRANSFER') NOT NULL,
     transaction_date DATETIME NOT NULL,
     note TEXT NULL,
-    is_recurring BOOLEAN NOT NULL DEFAULT FALSE,
     recurring_id CHAR(36) NULL,
     status ENUM('COMPLETED', 'CANCELLED') NOT NULL DEFAULT 'COMPLETED',
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -75,14 +76,20 @@ CREATE TABLE IF NOT EXISTS budgets (
     period ENUM('WEEK', 'MONTH', 'YEAR') NOT NULL DEFAULT 'MONTH',
     start_date DATE NOT NULL,
     end_date DATE NOT NULL,
-    alert_threshold_80 BOOLEAN NOT NULL DEFAULT FALSE,
-    alert_threshold_90 BOOLEAN NOT NULL DEFAULT FALSE,
-    alert_threshold_100 BOOLEAN NOT NULL DEFAULT FALSE,
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     CONSTRAINT chk_budget_limit CHECK (amount_limit > 0),
     CONSTRAINT chk_budget_dates CHECK (end_date >= start_date),
     INDEX idx_budget_active (user_id, start_date, end_date)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS budget_alerts (
+    budget_id CHAR(36) NOT NULL,
+    threshold_percent TINYINT UNSIGNED NOT NULL,
+    triggered_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (budget_id, threshold_percent),
+    CONSTRAINT chk_alert_threshold CHECK (threshold_percent > 0 AND threshold_percent <= 100),
+    CONSTRAINT fk_alert_budget FOREIGN KEY (budget_id) REFERENCES budgets (budget_id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- Seed Data

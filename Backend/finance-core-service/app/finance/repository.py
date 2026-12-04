@@ -102,8 +102,8 @@ class FinanceRepository:
                         """
                         INSERT INTO transactions (
                             transaction_id, user_id, category_id, wallet_id, to_wallet_id,
-                            attachment_id, amount, type, transaction_date, note, is_recurring, recurring_id
-                        ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                            attachment_id, amount, type, transaction_date, note, recurring_id
+                        ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
                         """,
                         (
                             transaction_id,
@@ -116,7 +116,6 @@ class FinanceRepository:
                             trans_type,
                             trans_date,
                             payload.get("note", ""),
-                            payload.get("is_recurring", False),
                             payload.get("recurring_id"),
                         ),
                     )
@@ -399,17 +398,26 @@ class FinanceRepository:
                 limit = Decimal(str(b["amount_limit"]))
                 pct = float((spent / limit) * 100) if limit > 0 else 0.0
 
-                # Check thresholds (80%, 90%, 100%)
+                # Check thresholds (80%, 90%, 100%) using normalized budget_alerts table
+                await cur.execute(
+                    "SELECT threshold_percent FROM budget_alerts WHERE budget_id = %s",
+                    (b["budget_id"],),
+                )
+                triggered = {r["threshold_percent"] for r in await cur.fetchall()}
+
                 threshold_to_alert = None
-                if pct >= 100 and not b["alert_threshold_100"]:
-                    threshold_to_alert = 100
-                    await cur.execute("UPDATE budgets SET alert_threshold_100 = TRUE, alert_threshold_90 = TRUE, alert_threshold_80 = TRUE WHERE budget_id = %s", (b["budget_id"],))
-                elif pct >= 90 and not b["alert_threshold_90"]:
-                    threshold_to_alert = 90
-                    await cur.execute("UPDATE budgets SET alert_threshold_90 = TRUE, alert_threshold_80 = TRUE WHERE budget_id = %s", (b["budget_id"],))
-                elif pct >= 80 and not b["alert_threshold_80"]:
-                    threshold_to_alert = 80
-                    await cur.execute("UPDATE budgets SET alert_threshold_80 = TRUE WHERE budget_id = %s", (b["budget_id"],))
+                for t in (100, 90, 80):
+                    if pct >= t and t not in triggered:
+                        threshold_to_alert = t
+                        break
+
+                if threshold_to_alert:
+                    for t in (80, 90, 100):
+                        if t <= threshold_to_alert and t not in triggered:
+                            await cur.execute(
+                                "INSERT IGNORE INTO budget_alerts (budget_id, threshold_percent) VALUES (%s, %s)",
+                                (b["budget_id"], t),
+                            )
 
                 if threshold_to_alert:
                     alerts.append({
@@ -546,6 +554,66 @@ class FinanceRepository:
                 raise e
 
     # --- RECURRING RULES ---
+    @staticmethod
+    async def create_recurring_rule(user_id: str, payload: dict) -> Dict[str, Any]:
+        recurring_id = str(uuid.uuid4())
+        async with db_pool.acquire() as conn:
+            await conn.begin()
+            try:
+                async with conn.cursor(aiomysql.DictCursor) as cur:
+                    await cur.execute(
+                        """
+                        INSERT INTO recurring_rules (
+                            recurring_id, user_id, wallet_id, category_id, amount, type, note, frequency, next_run_date
+                        ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
+                        """,
+                        (
+                            recurring_id,
+                            user_id,
+                            payload.get("wallet_id"),
+                            payload["category_id"],
+                            payload["amount"],
+                            payload["type"],
+                            payload.get("note", ""),
+                            payload["frequency"],
+                            payload["next_run_date"],
+                        ),
+                    )
+                    await cur.execute("SELECT * FROM recurring_rules WHERE recurring_id = %s", (recurring_id,))
+                    created = await cur.fetchone()
+                await conn.commit()
+                return created
+            except Exception as e:
+                await conn.rollback()
+                raise e
+
+    @staticmethod
+    async def list_recurring_rules(user_id: str) -> List[Dict[str, Any]]:
+        async with db_pool.acquire() as conn:
+            async with conn.cursor(aiomysql.DictCursor) as cur:
+                await cur.execute(
+                    "SELECT * FROM recurring_rules WHERE user_id = %s ORDER BY created_at DESC",
+                    (user_id,),
+                )
+                return await cur.fetchall()
+
+    @staticmethod
+    async def delete_recurring_rule(recurring_id: str, user_id: str) -> bool:
+        async with db_pool.acquire() as conn:
+            await conn.begin()
+            try:
+                async with conn.cursor() as cur:
+                    await cur.execute(
+                        "DELETE FROM recurring_rules WHERE recurring_id = %s AND user_id = %s",
+                        (recurring_id, user_id),
+                    )
+                    deleted = cur.rowcount > 0
+                await conn.commit()
+                return deleted
+            except Exception as e:
+                await conn.rollback()
+                raise e
+
     @staticmethod
     async def list_due_recurring_rules(user_id: Optional[str] = None) -> List[Dict[str, Any]]:
         async with db_pool.acquire() as conn:

@@ -1,4 +1,5 @@
 import uuid
+import hashlib
 import datetime
 from typing import Optional, Dict, Any, List
 import aiomysql
@@ -107,25 +108,27 @@ class AuthRepository:
     @staticmethod
     async def create_session(user_id: str, refresh_token: str, device_info: Optional[str], ip_address: Optional[str]) -> str:
         session_id = str(uuid.uuid4())
+        token_hash = hashlib.sha256(refresh_token.encode("utf-8")).hexdigest()
         expires_at = datetime.datetime.now() + datetime.timedelta(days=7)
         async with db_pool.acquire() as conn:
             async with conn.cursor() as cur:
                 await cur.execute(
                     """
-                    INSERT INTO sessions (session_id, user_id, refresh_token, device_info, ip_address, status, expires_at)
+                    INSERT INTO sessions (session_id, user_id, refresh_token_hash, device_info, ip_address, status, expires_at)
                     VALUES (%s, %s, %s, %s, %s, 'ACTIVE', %s)
                     """,
-                    (session_id, user_id, refresh_token, device_info, ip_address, expires_at),
+                    (session_id, user_id, token_hash, device_info, ip_address, expires_at),
                 )
         return session_id
 
     @staticmethod
     async def get_session_by_token(refresh_token: str) -> Optional[Dict[str, Any]]:
+        token_hash = hashlib.sha256(refresh_token.encode("utf-8")).hexdigest()
         async with db_pool.acquire() as conn:
             async with conn.cursor(aiomysql.DictCursor) as cur:
                 await cur.execute(
-                    "SELECT * FROM sessions WHERE refresh_token = %s AND status = 'ACTIVE' AND expires_at > NOW()",
-                    (refresh_token,),
+                    "SELECT * FROM sessions WHERE refresh_token_hash = %s AND status = 'ACTIVE' AND expires_at > NOW()",
+                    (token_hash,),
                 )
                 return await cur.fetchone()
 

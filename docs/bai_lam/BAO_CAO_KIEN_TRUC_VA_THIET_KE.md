@@ -130,7 +130,7 @@ erDiagram
     sessions {
         varchar session_id PK
         varchar user_id FK
-        varchar refresh_token
+        char refresh_token_hash UK
         varchar device_info
         varchar status
         datetime expires_at
@@ -182,6 +182,11 @@ erDiagram
         decimal amount_limit
         varchar period
     }
+    budget_alerts {
+        varchar budget_id PK,FK
+        tinyint threshold_percent PK
+        timestamp triggered_at
+    }
     recurring_rules {
         varchar recurring_id PK
         varchar user_id
@@ -193,6 +198,7 @@ erDiagram
     }
     wallets ||--o{ transactions : contains
     wallets ||--o{ recurring_rules : uses
+    budgets ||--o{ budget_alerts : triggers
 
     %% 4. attachment_db
     attachments {
