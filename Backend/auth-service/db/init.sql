@@ -12,9 +12,9 @@ CREATE TABLE IF NOT EXISTS users (
     role ENUM('USER', 'ADMIN') NOT NULL DEFAULT 'USER',
     currency ENUM('VND', 'USD') NOT NULL DEFAULT 'VND',
     avatar_url VARCHAR(500) NULL,
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-    INDEX idx_user_email (email),
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    CONSTRAINT chk_user_fullname CHECK (CHAR_LENGTH(TRIM(full_name)) > 0),
     INDEX idx_user_status (status)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
@@ -26,27 +26,28 @@ CREATE TABLE IF NOT EXISTS sessions (
     ip_address VARCHAR(50) NULL,
     status ENUM('ACTIVE', 'REVOKED') NOT NULL DEFAULT 'ACTIVE',
     expires_at TIMESTAMP NOT NULL,
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    INDEX idx_session_user (user_id),
-    INDEX idx_session_status (status)
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    INDEX idx_session_user_status (user_id, status),
+    INDEX idx_session_expires (expires_at),
+    CONSTRAINT fk_session_user FOREIGN KEY (user_id) REFERENCES users (user_id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS email_otps (
     otp_id CHAR(36) PRIMARY KEY,
     email VARCHAR(255) NOT NULL,
-    otp_code VARCHAR(6) NOT NULL,
+    otp_code CHAR(6) NOT NULL,
     otp_type ENUM('REGISTER', 'LOGIN') NOT NULL,
     full_name VARCHAR(150) NULL,
-    attempts INT NOT NULL DEFAULT 0,
+    attempts INT UNSIGNED NOT NULL DEFAULT 0,
     is_used BOOLEAN NOT NULL DEFAULT FALSE,
     expires_at TIMESTAMP NOT NULL,
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    INDEX idx_otp_email (email),
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT chk_otp_code CHECK (REGEXP_LIKE(otp_code, '^[0-9]{6}$')),
     INDEX idx_otp_active (email, is_used, expires_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- Dữ liệu mẫu khởi tạo (Seed data)
+-- Seed data
 INSERT IGNORE INTO users (user_id, full_name, email, status, role, currency)
-VALUES 
+VALUES
     ('11111111-1111-1111-1111-111111111111', 'System Administrator', 'admin@finpulse.local', 'ACTIVE', 'ADMIN', 'VND'),
     ('22222222-2222-2222-2222-222222222222', 'Demo User', 'demo@finpulse.local', 'ACTIVE', 'USER', 'VND');

@@ -8,7 +8,7 @@ services:
     ports:
       - "8552:8552"
     environment:
-      MYSQL_ROOT_PASSWORD: 
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-rootpassword}
     volumes:
       - mysql_data:/var/lib/mysql
       - ./auth-service/db/init.sql:/docker-entrypoint-initdb.d/01-auth.sql:ro
@@ -37,8 +37,8 @@ services:
       - "9000:9000"
       - "9001:9001"
     environment:
-      MINIO_ROOT_USER: 
-      MINIO_ROOT_PASSWORD: 
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-minioadmin}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-miniopassword}
     command: server /data --console-address ":9001"
     volumes:
       - minio_data:/data
@@ -66,8 +66,8 @@ services:
       - "8000:8000"
     environment:
       PORT: 8000
-      JWT_SECRET: 
-      INTERNAL_SERVICE_KEY: 
+      JWT_SECRET: ${JWT_SECRET:-finpulse_jwt_super_secret_key_2026}
+      INTERNAL_SERVICE_KEY: ${INTERNAL_SERVICE_KEY:-finpulse_internal_service_secret_token_2026}
       AUTH_SERVICE_URL: http://auth-service:8001
       FINANCE_SERVICE_URL: http://finance-core-service:8002
       CATEGORY_SERVICE_URL: http://category-service:8003
@@ -92,16 +92,15 @@ services:
       MYSQL_HOST: mysql
       MYSQL_PORT: 8552
       MYSQL_USER: root
-      MYSQL_PASSWORD: 
+      MYSQL_PASSWORD: ${MYSQL_ROOT_PASSWORD:-rootpassword}
       MYSQL_DATABASE: auth_db
-      JWT_SECRET: 
+      JWT_SECRET: ${JWT_SECRET:-finpulse_jwt_super_secret_key_2026}
       JWT_ACCESS_EXPIRE_MINUTES: 60
       JWT_REFRESH_EXPIRE_DAYS: 7
-      INTERNAL_SERVICE_KEY: 
+      INTERNAL_SERVICE_KEY: ${INTERNAL_SERVICE_KEY:-finpulse_internal_service_secret_token_2026}
       SMTP_HOST: mailpit
       SMTP_PORT: 1025
       MAIL_FROM: noreply@finpulse.local
-      FRONTEND_URL: 
     depends_on:
       - mysql
       - mailpit
@@ -120,10 +119,10 @@ services:
       MYSQL_HOST: mysql
       MYSQL_PORT: 8552
       MYSQL_USER: root
-      MYSQL_PASSWORD: 
+      MYSQL_PASSWORD: ${MYSQL_ROOT_PASSWORD:-rootpassword}
       MYSQL_DATABASE: finance_db
-      JWT_SECRET: 
-      INTERNAL_SERVICE_KEY: 
+      JWT_SECRET: ${JWT_SECRET:-finpulse_jwt_super_secret_key_2026}
+      INTERNAL_SERVICE_KEY: ${INTERNAL_SERVICE_KEY:-finpulse_internal_service_secret_token_2026}
       NOTIFICATION_SERVICE_URL: http://notification-service:8007
       CATEGORY_SERVICE_URL: http://category-service:8003
     depends_on:
@@ -143,10 +142,10 @@ services:
       MYSQL_HOST: mysql
       MYSQL_PORT: 8552
       MYSQL_USER: root
-      MYSQL_PASSWORD: 
+      MYSQL_PASSWORD: ${MYSQL_ROOT_PASSWORD:-rootpassword}
       MYSQL_DATABASE: category_db
-      JWT_SECRET: 
-      INTERNAL_SERVICE_KEY: 
+      JWT_SECRET: ${JWT_SECRET:-finpulse_jwt_super_secret_key_2026}
+      INTERNAL_SERVICE_KEY: ${INTERNAL_SERVICE_KEY:-finpulse_internal_service_secret_token_2026}
     depends_on:
       - mysql
     networks:
@@ -161,8 +160,8 @@ services:
       - "8004:8004"
     environment:
       PORT: 8004
-      JWT_SECRET: 
-      INTERNAL_SERVICE_KEY: 
+      JWT_SECRET: ${JWT_SECRET:-finpulse_jwt_super_secret_key_2026}
+      INTERNAL_SERVICE_KEY: ${INTERNAL_SERVICE_KEY:-finpulse_internal_service_secret_token_2026}
       FINANCE_SERVICE_URL: http://finance-core-service:8002
       CATEGORY_SERVICE_URL: http://category-service:8003
     depends_on:
@@ -182,14 +181,14 @@ services:
       MYSQL_HOST: mysql
       MYSQL_PORT: 8552
       MYSQL_USER: root
-      MYSQL_PASSWORD: 
+      MYSQL_PASSWORD: ${MYSQL_ROOT_PASSWORD:-rootpassword}
       MYSQL_DATABASE: attachment_db
-      JWT_SECRET: 
-      INTERNAL_SERVICE_KEY: 
+      JWT_SECRET: ${JWT_SECRET:-finpulse_jwt_super_secret_key_2026}
+      INTERNAL_SERVICE_KEY: ${INTERNAL_SERVICE_KEY:-finpulse_internal_service_secret_token_2026}
       MINIO_ENDPOINT: minio:9000
       MINIO_PUBLIC_ENDPOINT: localhost:9000
-      MINIO_ACCESS_KEY: 
-      MINIO_SECRET_KEY: 
+      MINIO_ACCESS_KEY: ${MINIO_ROOT_USER:-minioadmin}
+      MINIO_SECRET_KEY: ${MINIO_ROOT_PASSWORD:-miniopassword}
       MINIO_BUCKET: finance-attachments
       MINIO_SECURE: "false"
     depends_on:
@@ -210,14 +209,14 @@ services:
       MYSQL_HOST: mysql
       MYSQL_PORT: 8552
       MYSQL_USER: root
-      MYSQL_PASSWORD: 
+      MYSQL_PASSWORD: ${MYSQL_ROOT_PASSWORD:-rootpassword}
       MYSQL_DATABASE: notification_db
-      JWT_SECRET: 
-      INTERNAL_SERVICE_KEY: 
+      JWT_SECRET: ${JWT_SECRET:-finpulse_jwt_super_secret_key_2026}
+      INTERNAL_SERVICE_KEY: ${INTERNAL_SERVICE_KEY:-finpulse_internal_service_secret_token_2026}
       SMTP_HOST: mailpit
       SMTP_PORT: 1025
       MAIL_FROM: noreply@finpulse.local
-      FRONTEND_URL: 
+      FRONTEND_URL: ${FRONTEND_URL:-http://localhost:3000}
     depends_on:
       - mysql
       - mailpit
@@ -232,7 +231,7 @@ services:
     environment:
       FINANCE_SERVICE_URL: http://finance-core-service:8002
       NOTIFICATION_SERVICE_URL: http://notification-service:8007
-      INTERNAL_SERVICE_KEY: 
+      INTERNAL_SERVICE_KEY: ${INTERNAL_SERVICE_KEY:-finpulse_internal_service_secret_token_2026}
     depends_on:
       - finance-core-service
       - notification-service
@@ -261,8 +260,8 @@ services:
     ports:
       - "3001:3000"
     environment:
-      GF_SECURITY_ADMIN_USER: 
-      GF_SECURITY_ADMIN_PASSWORD: 
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin}
       GF_USERS_ALLOW_SIGN_UP: "false"
     volumes:
       - grafana_data:/var/lib/grafana

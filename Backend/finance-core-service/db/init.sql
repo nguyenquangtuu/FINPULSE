@@ -17,9 +17,9 @@ CREATE TABLE IF NOT EXISTS wallets (
     account_number VARCHAR(32) NULL,
     is_default BOOLEAN NOT NULL DEFAULT FALSE,
     status ENUM('ACTIVE', 'ARCHIVED') NOT NULL DEFAULT 'ACTIVE',
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-    INDEX idx_wallet_user (user_id),
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    CONSTRAINT chk_wallet_name CHECK (CHAR_LENGTH(TRIM(name)) > 0),
     INDEX idx_wallet_status (user_id, status)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
@@ -33,8 +33,9 @@ CREATE TABLE IF NOT EXISTS recurring_rules (
     frequency ENUM('DAILY', 'WEEKLY', 'MONTHLY') NOT NULL,
     next_run_date DATE NOT NULL,
     is_active BOOLEAN NOT NULL DEFAULT TRUE,
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    CONSTRAINT chk_recurring_amount CHECK (amount > 0),
     INDEX idx_recurring_user (user_id),
     INDEX idx_recurring_due (is_active, next_run_date)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
@@ -53,14 +54,17 @@ CREATE TABLE IF NOT EXISTS transactions (
     is_recurring BOOLEAN NOT NULL DEFAULT FALSE,
     recurring_id CHAR(36) NULL,
     status ENUM('COMPLETED', 'CANCELLED') NOT NULL DEFAULT 'COMPLETED',
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     CONSTRAINT chk_transaction_amount CHECK (amount > 0),
-    INDEX idx_trans_user (user_id),
+    CONSTRAINT chk_transaction_diff_wallets CHECK (wallet_id IS NULL OR to_wallet_id IS NULL OR wallet_id <> to_wallet_id),
     INDEX idx_trans_date (user_id, transaction_date),
     INDEX idx_trans_category (user_id, category_id),
     INDEX idx_trans_wallet (user_id, wallet_id),
-    INDEX idx_trans_type (user_id, type)
+    INDEX idx_trans_type (user_id, type),
+    CONSTRAINT fk_trans_wallet FOREIGN KEY (wallet_id) REFERENCES wallets (wallet_id) ON DELETE SET NULL,
+    CONSTRAINT fk_trans_to_wallet FOREIGN KEY (to_wallet_id) REFERENCES wallets (wallet_id) ON DELETE SET NULL,
+    CONSTRAINT fk_trans_recurring FOREIGN KEY (recurring_id) REFERENCES recurring_rules (recurring_id) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS budgets (
@@ -74,20 +78,20 @@ CREATE TABLE IF NOT EXISTS budgets (
     alert_threshold_80 BOOLEAN NOT NULL DEFAULT FALSE,
     alert_threshold_90 BOOLEAN NOT NULL DEFAULT FALSE,
     alert_threshold_100 BOOLEAN NOT NULL DEFAULT FALSE,
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     CONSTRAINT chk_budget_limit CHECK (amount_limit > 0),
-    INDEX idx_budget_user (user_id),
+    CONSTRAINT chk_budget_dates CHECK (end_date >= start_date),
     INDEX idx_budget_active (user_id, start_date, end_date)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- Dữ liệu mẫu (Seed Data)
+-- Seed Data
 INSERT IGNORE INTO budgets (budget_id, user_id, category_id, amount_limit, period, start_date, end_date)
-VALUES 
+VALUES
     ('30000000-0000-0000-0000-000000000001', '22222222-2222-2222-2222-222222222222', '20000000-0000-0000-0000-000000000001', 3000000.00, 'MONTH', '2026-11-01', '2026-11-30'),
     ('30000000-0000-0000-0000-000000000002', '22222222-2222-2222-2222-222222222222', NULL, 10000000.00, 'MONTH', '2026-11-01', '2026-11-30');
 
 INSERT IGNORE INTO transactions (transaction_id, user_id, category_id, amount, type, transaction_date, note)
-VALUES 
+VALUES
     ('40000000-0000-0000-0000-000000000001', '22222222-2222-2222-2222-222222222222', '10000000-0000-0000-0000-000000000001', 15000000.00, 'INCOME', '2026-11-05 08:30:00', 'Lương tháng 11/2026'),
     ('40000000-0000-0000-0000-000000000002', '22222222-2222-2222-2222-222222222222', '20000000-0000-0000-0000-000000000001', 2500000.00, 'EXPENSE', '2026-11-10 12:15:00', 'Ăn uống và liên hoan gia đình');

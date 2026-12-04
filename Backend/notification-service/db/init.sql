@@ -12,20 +12,21 @@ CREATE TABLE IF NOT EXISTS notifications (
     content TEXT NOT NULL,
     data JSON NULL,
     is_read BOOLEAN NOT NULL DEFAULT FALSE,
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    INDEX idx_notif_user (user_id),
-    INDEX idx_notif_unread (user_id, is_read)
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    INDEX idx_notif_unread (user_id, is_read),
+    INDEX idx_notif_user_created (user_id, created_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS notification_preferences (
     user_id CHAR(36) PRIMARY KEY,
     email_alerts_enabled BOOLEAN NOT NULL DEFAULT TRUE,
     daily_reminder_enabled BOOLEAN NOT NULL DEFAULT TRUE,
-    daily_reminder_time VARCHAR(10) NOT NULL DEFAULT '20:00',
-    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+    daily_reminder_time CHAR(5) NOT NULL DEFAULT '20:00',
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    CONSTRAINT chk_reminder_time CHECK (REGEXP_LIKE(daily_reminder_time, '^([01][0-9]|2[0-3]):[0-5][0-9]$'))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- Mẫu dữ liệu ban đầu
+-- Seed Data
 INSERT IGNORE INTO notifications (notification_id, user_id, type, title, content, is_read)
-VALUES 
-    ('50000000-0000-0000-0000-000000000001', '22222222-2222-2222-2222-222222222222', 'SYSTEM', 'Chào mừng đến với FINPULSE', 'Nền tảng quản lý tài chính thông minh của bạn đã sẵn sàng sử dụng!', TRUE);
+VALUES
+    ('50000000-0000-0000-0000-000000000001', '22222222-2222-2222-2222-222222222222', 'SYSTEM', 'Chào mừng đến với FINPULSE', 'Nền tảng quản lý tài chính của bạn đã sẵn sàng sử dụng!', TRUE);
