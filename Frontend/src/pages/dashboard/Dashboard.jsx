@@ -78,9 +78,11 @@ export const Dashboard = () => {
     fetchDashboardData();
   }, []);
 
-  // Compute remaining budget
-  const totalBudgetLimit = budgets.reduce((acc, b) => acc + Number(b.amount_limit || 0), 0);
-  const totalBudgetSpent = budgets.reduce((acc, b) => acc + Number(b.spent_amount || 0), 0);
+  // Compute remaining budget (avoid double-counting when a system-wide budget exists)
+  const systemBudgets = budgets.filter((b) => !b.category_id);
+  const effectiveBudgets = systemBudgets.length > 0 ? systemBudgets : budgets;
+  const totalBudgetLimit = effectiveBudgets.reduce((acc, b) => acc + Number(b.amount_limit || 0), 0);
+  const totalBudgetSpent = effectiveBudgets.reduce((acc, b) => acc + Number(b.spent_amount || 0), 0);
   const totalBudgetRemaining = Math.max(0, totalBudgetLimit - totalBudgetSpent);
 
   const DONUT_COLORS = ['#247A61', '#3B82F6', '#F59E0B', '#8B5CF6', '#EC4899', '#6366F1', '#64748B'];

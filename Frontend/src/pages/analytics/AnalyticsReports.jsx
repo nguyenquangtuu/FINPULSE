@@ -35,24 +35,37 @@ export const AnalyticsReports = () => {
   });
   const [trends, setTrends] = useState([]);
   const [breakdown, setBreakdown] = useState([]);
-  const [insights, setInsights] = useState(null);
+  const [selectedMonth, setSelectedMonth] = useState(() => new Date().toISOString().slice(0, 7));
+  const [monthPickerOpen, setMonthPickerOpen] = useState(false);
+  const [pickerYear, setPickerYear] = useState(() => new Date().getFullYear());
   const [loading, setLoading] = useState(true);
   const [exporting, setExporting] = useState('');
+
+  const [selYear, selMonthNum] = selectedMonth.split('-').map(Number);
+
+  const getMonthDateRange = (ym) => {
+    const [year, month] = ym.split('-').map(Number);
+    const lastDay = new Date(year, month, 0).getDate();
+    return {
+      fromDate: `${ym}-01`,
+      toDate: `${ym}-${String(lastDay).padStart(2, '0')}`,
+    };
+  };
 
   const loadAnalytics = async () => {
     setLoading(true);
     try {
-      const [sumRes, trendRes, breakRes, insightRes] = await Promise.all([
-        api.get('/api/analytics/cashflow'),
-        api.get('/api/analytics/trends'),
-        api.get('/api/analytics/breakdown'),
-        api.get('/api/analytics/insights'),
+      const { fromDate, toDate } = getMonthDateRange(selectedMonth);
+      const query = `?from_date=${fromDate}&to_date=${toDate}`;
+      const [sumRes, trendRes, breakRes] = await Promise.all([
+        api.get(`/api/analytics/cashflow${query}`),
+        api.get(`/api/analytics/trends${query}`),
+        api.get(`/api/analytics/breakdown${query}`),
       ]);
 
       setSummary(sumRes.data || {});
       setTrends(trendRes.data || []);
       setBreakdown(breakRes.data || []);
-      setInsights(insightRes.data || null);
     } catch (err) {
       console.error(err);
     } finally {
@@ -62,14 +75,18 @@ export const AnalyticsReports = () => {
 
   useEffect(() => {
     loadAnalytics();
-  }, []);
+  }, [selectedMonth]);
 
   const handleExport = async (format) => {
     setExporting(format);
     try {
-      const response = await api.get(`/api/analytics/export?format=${format}`, {
-        responseType: 'blob',
-      });
+      const { fromDate, toDate } = getMonthDateRange(selectedMonth);
+      const response = await api.get(
+        `/api/analytics/export?format=${format}&from_date=${fromDate}&to_date=${toDate}`,
+        {
+          responseType: 'blob',
+        }
+      );
 
       const blob = new Blob([response], {
         type:
@@ -108,8 +125,87 @@ export const AnalyticsReports = () => {
           </p>
         </div>
 
-        {/* 1-Click Export Actions */}
-        <div className="flex items-center gap-2">
+        {/* Month Filter & 1-Click Export Actions */}
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => {
+                setPickerYear(selYear);
+                setMonthPickerOpen((prev) => !prev);
+              }}
+              className="inline-flex items-center gap-2 h-8 px-3 bg-bg-surface border border-border-subtle rounded text-xs font-medium text-text-primary hover:bg-bg-elevated transition-colors"
+            >
+              <Calendar className="w-3.5 h-3.5 text-text-secondary" />
+              <span>Tháng {selMonthNum}/{selYear}</span>
+            </button>
+
+            {monthPickerOpen && (
+              <>
+                <div
+                  className="fixed inset-0 z-20"
+                  onClick={() => setMonthPickerOpen(false)}
+                />
+                <div className="absolute right-0 mt-1.5 w-64 bg-bg-surface border border-border-subtle rounded-lg shadow-lg p-3 z-30">
+                  <div className="flex items-center justify-between mb-2.5">
+                    <button
+                      type="button"
+                      onClick={() => setPickerYear((y) => y - 1)}
+                      className="px-2 py-1 text-xs rounded hover:bg-bg-elevated text-text-secondary"
+                    >
+                      &lsaquo;
+                    </button>
+                    <span className="text-xs font-bold text-text-primary">{pickerYear}</span>
+                    <button
+                      type="button"
+                      onClick={() => setPickerYear((y) => y + 1)}
+                      className="px-2 py-1 text-xs rounded hover:bg-bg-elevated text-text-secondary"
+                    >
+                      &rsaquo;
+                    </button>
+                  </div>
+
+                  <div className="grid grid-cols-3 gap-1.5">
+                    {Array.from({ length: 12 }, (_, i) => i + 1).map((m) => {
+                      const isActive = pickerYear === selYear && m === selMonthNum;
+                      return (
+                        <button
+                          key={m}
+                          type="button"
+                          onClick={() => {
+                            setSelectedMonth(`${pickerYear}-${String(m).padStart(2, '0')}`);
+                            setMonthPickerOpen(false);
+                          }}
+                          className={`py-1.5 text-xs rounded font-medium transition-colors ${
+                            isActive
+                              ? 'bg-accent-primary text-white'
+                              : 'text-text-primary hover:bg-bg-elevated'
+                          }`}
+                        >
+                          Tháng {m}
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  <div className="mt-2.5 pt-2 border-t border-border-subtle flex justify-end">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const now = new Date();
+                        setSelectedMonth(now.toISOString().slice(0, 7));
+                        setPickerYear(now.getFullYear());
+                        setMonthPickerOpen(false);
+                      }}
+                      className="text-[11px] font-medium text-accent-primary hover:underline"
+                    >
+                      Tháng này
+                    </button>
+                  </div>
+                </div>
+              </>
+            )}
+          </div>
           <Button
             variant="secondary"
             size="sm"
@@ -170,52 +266,6 @@ export const AnalyticsReports = () => {
           </div>
         </div>
       </div>
-
-      {/* Financial Insights Card */}
-      {insights && (
-        <div className="bg-bg-surface border border-border-subtle rounded-lg p-5">
-          <div className="flex items-center gap-2 text-xs font-semibold text-accent-primary mb-3">
-            <Sparkles className="w-4 h-4" />
-            <span>Hiểu biết tài chính thông minh (Financial Insights)</span>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
-            {insights.top_category && (
-              <div className="p-3 bg-bg-elevated rounded border border-border-subtle flex items-start gap-3">
-                <div className="w-8 h-8 rounded bg-status-negative/15 text-status-negative flex items-center justify-center font-bold text-xs shrink-0">
-                  TOP
-                </div>
-                <div>
-                  <div className="text-text-secondary">Danh mục chiếm tỷ trọng cao nhất</div>
-                  <div className="font-bold text-text-primary text-sm mt-0.5">
-                    {insights.top_category.category_name}
-                  </div>
-                  <div className="text-status-negative font-semibold mt-0.5 tabular-nums">
-                    {formatCurrency(insights.top_category.amount, user?.currency)}
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {insights.peak_day && (
-              <div className="p-3 bg-bg-elevated rounded border border-border-subtle flex items-start gap-3">
-                <div className="w-8 h-8 rounded bg-status-warning/15 text-status-warning flex items-center justify-center font-bold text-xs shrink-0">
-                  PEAK
-                </div>
-                <div>
-                  <div className="text-text-secondary">Ngày chi tiêu đột biến nhiều nhất</div>
-                  <div className="font-bold text-text-primary text-sm mt-0.5">
-                    {formatDate(insights.peak_day.date)}
-                  </div>
-                  <div className="text-text-secondary mt-0.5">
-                    Tổng chi: <strong className="text-text-primary tabular-nums">{formatCurrency(insights.peak_day.amount, user?.currency)}</strong>
-                  </div>
-                </div>
-              </div>
-            )}
-          </div>
-        </div>
-      )}
 
       {/* Area Trends Chart */}
       <div className="bg-bg-surface border border-border-subtle rounded-lg p-5">

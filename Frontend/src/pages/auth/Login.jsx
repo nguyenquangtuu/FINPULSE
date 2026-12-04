@@ -78,6 +78,19 @@ export const Login = () => {
     }
   };
 
+  const handleOtpPaste = (e) => {
+    e.preventDefault();
+    const digits = e.clipboardData.getData('text').replace(/\D/g, '').slice(0, 6);
+    if (!digits) return;
+    const newOtp = ['', '', '', '', '', ''];
+    for (let i = 0; i < digits.length; i++) {
+      newOtp[i] = digits[i];
+    }
+    setOtp(newOtp);
+    const focusIdx = Math.min(digits.length, 5);
+    otpRefs.current[focusIdx]?.focus();
+  };
+
   const handleVerifyOtp = async (e) => {
     e.preventDefault();
     const otpCode = otp.join('');
@@ -211,6 +224,7 @@ export const Login = () => {
                   value={digit}
                   onChange={(e) => handleOtpChange(idx, e.target.value)}
                   onKeyDown={(e) => handleOtpKeyDown(idx, e)}
+                  onPaste={handleOtpPaste}
                   className="w-10 h-12 text-center text-lg font-bold bg-bg-main border border-border-subtle rounded focus:outline-none focus:border-accent-primary focus:ring-2 focus:ring-accent-primary/20 tabular-nums"
                   autoFocus={idx === 0}
                 />

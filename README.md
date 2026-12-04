@@ -35,3 +35,12 @@ Hệ thống được thiết kế theo mô hình **Microservices Architecture /
 cd Backend
 docker compose up -d
 ```
+
+---
+
+## 4. Tài Liệu & Liên Kết (Links)
+
+* **Slide thuyết trình:** `<URL_SLIDE>`
+* **Báo cáo (Report):** `<URL_REPORT>`
+* **Demo (ngrok):** `<URL_DEMO>`
+* **Sơ đồ thiết kế (Use Case, ERD, Kiến trúc):** [docs/diagrams.md](docs/diagrams.md)

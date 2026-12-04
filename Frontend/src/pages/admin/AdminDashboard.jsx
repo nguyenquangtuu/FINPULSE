@@ -6,7 +6,7 @@ export const AdminDashboard = () => {
   const [monitoringStatus, setMonitoringStatus] = useState('checking');
   const [monitoringError, setMonitoringError] = useState('');
   const [retryCount, setRetryCount] = useState(0);
-  const apiBaseUrl = import.meta.env.VITE_API_URL || 'http://localhost:8000';
+  const apiBaseUrl = import.meta.env.VITE_API_URL || '';
 
   useEffect(() => {
     let active = true;
