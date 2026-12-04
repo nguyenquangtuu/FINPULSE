@@ -13,6 +13,7 @@ import {
   Tag,
 } from 'lucide-react';
 import api from '../../services/api';
+import { useAuth } from '../../contexts/AuthContext';
 import { Button } from '../../components/common/Button';
 import { Input } from '../../components/common/Input';
 import { Select } from '../../components/common/Select';
@@ -33,6 +34,7 @@ const PRESET_COLORS = [
 ];
 
 export const Categories = () => {
+  const { user } = useAuth();
   const [categories, setCategories] = useState([]);
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState('ALL'); // 'ALL' | 'EXPENSE' | 'INCOME' | 'ARCHIVED'
@@ -45,6 +47,7 @@ export const Categories = () => {
   const [parentId, setParentId] = useState('');
   const [color, setColor] = useState('#247A61');
   const [icon, setIcon] = useState('folder');
+  const [isSystem, setIsSystem] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
 
@@ -71,6 +74,7 @@ export const Categories = () => {
     setParentId(parent ? parent.category_id : '');
     setColor(parent ? parent.color : '#247A61');
     setIcon('folder');
+    setIsSystem(false);
     setError('');
     setModalOpen(true);
   };
@@ -113,6 +117,7 @@ export const Categories = () => {
           color,
           icon,
           parent_id: parentId || null,
+          ...(user?.role === 'ADMIN' ? { is_system: isSystem } : {}),
         });
       }
       setModalOpen(false);
@@ -599,6 +604,18 @@ export const Categories = () => {
               <span className="text-xs font-mono text-text-secondary">{color}</span>
             </div>
           </div>
+
+          {user?.role === 'ADMIN' && !editingCategory && (
+            <label className="flex items-center gap-2 text-xs text-text-primary cursor-pointer pt-1">
+              <input
+                type="checkbox"
+                checked={isSystem}
+                onChange={(e) => setIsSystem(e.target.checked)}
+                className="rounded border-border-subtle text-accent-primary focus:ring-accent-primary"
+              />
+              <span>Tạo làm danh mục mặc định hệ thống (dùng chung cho tất cả người dùng)</span>
+            </label>
+          )}
 
           <div className="flex items-center justify-end gap-2 pt-3 border-t border-border-subtle">
             <Button type="button" variant="secondary" onClick={() => setModalOpen(false)}>

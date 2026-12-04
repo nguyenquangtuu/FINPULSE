@@ -67,7 +67,9 @@ export const NotificationProvider = ({ children }) => {
     const token = localStorage.getItem('finpulse_access_token');
     if (!token) return;
 
-    const wsUrl = (import.meta.env.VITE_WS_URL || 'ws://localhost:8000') + `/ws?token=${token}`;
+    const wsProtocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+    const wsBase = import.meta.env.VITE_WS_URL || `${wsProtocol}//${window.location.host}`;
+    const wsUrl = `${wsBase}/ws?token=${token}`;
     const ws = new WebSocket(wsUrl);
     wsRef.current = ws;
 
