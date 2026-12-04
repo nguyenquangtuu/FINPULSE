@@ -186,70 +186,83 @@ Hệ thống sử dụng **MySQL 8.0** (cổng `8552`, bộ mã `utf8mb4_unicode
 
 ```mermaid
 erDiagram
-    %% auth_db
-    USERS {
-        varchar id PK
+    %% 1. auth_db
+    users {
+        varchar user_id PK
         varchar email UK
         varchar full_name
-        boolean is_active
+        enum role
+        enum status
+        varchar currency
         datetime created_at
     }
-    OTP_CODES {
-        bigint id PK
+    email_otps {
+        varchar otp_id PK
         varchar email
-        varchar code
+        varchar otp_code
         varchar purpose
         datetime expires_at
         boolean is_used
     }
-    REFRESH_TOKENS {
-        bigint id PK
+    sessions {
+        varchar session_id PK
         varchar user_id FK
-        varchar token_hash
+        varchar refresh_token
+        varchar device_info
+        varchar status
         datetime expires_at
-        boolean revoked
     }
-    USERS ||--o{ REFRESH_TOKENS : owns
+    users ||--o{ sessions : owns
 
-    %% category_db
-    CATEGORIES {
-        varchar id PK
+    %% 2. category_db
+    categories {
+        varchar category_id PK
         varchar user_id
         varchar parent_id FK
         varchar name
-        varchar type
-        boolean is_deleted
+        enum type
+        boolean is_archived
     }
-    CATEGORIES ||--o{ CATEGORIES : parent_of
+    user_category_overrides {
+        varchar override_id PK
+        varchar user_id
+        varchar category_id FK
+        varchar custom_name
+        boolean is_archived
+    }
+    categories ||--o{ categories : parent_of
+    categories ||--o{ user_category_overrides : overridden_by
 
-    %% finance_db
-    WALLETS {
-        varchar id PK
+    %% 3. finance_db
+    wallets {
+        varchar wallet_id PK
         varchar user_id
         varchar name
         varchar type
         decimal balance
         varchar currency
     }
-    TRANSACTIONS {
-        varchar id PK
+    transactions {
+        varchar transaction_id PK
         varchar user_id
         varchar wallet_id FK
         varchar category_id
         decimal amount
-        varchar type
-        date transaction_date
+        enum type
+        datetime transaction_date
         text note
     }
-    BUDGETS {
-        varchar id PK
+    budgets {
+        varchar budget_id PK
         varchar user_id
         varchar category_id
-        decimal limit_amount
-        varchar period_month
+        decimal amount_limit
+        varchar period
+        date start_date
+        date end_date
     }
-    RECURRING_RULES {
-        varchar id PK
+    recurring_rules {
+        varchar recurring_id PK
         varchar user_id
         varchar wallet_id FK
         varchar category_id
@@ -257,28 +270,35 @@ erDiagram
         varchar frequency
         date next_run_date
     }
-    WALLETS ||--o{ TRANSACTIONS : contains
-    WALLETS ||--o{ RECURRING_RULES : uses
+    wallets ||--o{ transactions : contains
+    wallets ||--o{ recurring_rules : uses
 
-    %% attachment_db
-    ATTACHMENTS {
-        varchar id PK
+    %% 4. attachment_db
+    attachments {
+        varchar attachment_id PK
         varchar user_id
         varchar transaction_id
-        varchar object_key
+        varchar storage_key
         varchar file_name
         bigint file_size
     }
 
-    %% notification_db
-    NOTIFICATIONS {
-        varchar id PK
+    %% 5. notification_db
+    notifications {
+        varchar notification_id PK
         varchar user_id
-        varchar title
-        text message
         varchar type
+        varchar title
+        text content
         boolean is_read
         datetime created_at
+    }
+    notification_preferences {
+        varchar user_id PK
+        boolean email_enabled
+        boolean push_enabled
+        boolean daily_reminder_enabled
+        varchar reminder_time
     }
 ```
 
