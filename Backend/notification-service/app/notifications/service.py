@@ -55,7 +55,7 @@ class NotificationService:
 {content}
 
 Chu kỳ ngân sách của bạn đang được giám sát chặt chẽ trên FINPULSE.
-Đăng nhập ngay để xem chi tiết biểu đồ chi tiêu: http://localhost:3000
+Đăng nhập ngay để xem chi tiết biểu đồ chi tiêu: {settings.FRONTEND_URL}
 
 Trân trọng,
 Hệ thống Cảnh báo Tài chính FINPULSE
