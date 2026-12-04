@@ -1,37 +1,133 @@
-# FINPULSE - Nền Tảng Quản Lý Thu Chi Cá Nhân Thông Minh & Hỗ Trợ Lập Ngân Sách
-> **Kiến trúc Hướng dịch vụ (SOA / Microservices Architecture)**  
-> Đồ án môn học Kiến trúc Hướng dịch vụ (KTHDV) - Đại học Tôn Đức Thắng (TDTU)
+# Đề tài: Xây dựng nền tảng quản lý thu chi cá nhân và hỗ trợ lập ngân sách
+
+Môn học: Kiến trúc Hướng dịch vụ - Đại học Tôn Đức Thắng.
 
 ---
 
-## 1. Tổng Quan Kiến Trúc Hệ Thống
+## 1. Cấu trúc thư mục
 
-Hệ thống được thiết kế theo mô hình **Microservices Architecture / Database-per-Service**, bao gồm 6 vi dịch vụ độc lập, 1 API Gateway điều phối tập trung và 1 tiến trình Automated Task Worker:
+```text
+soa/
+├── Backend/
+│   ├── api-gateway/
+│   ├── auth-service/
+│   ├── finance-core-service/
+│   ├── category-service/
+│   ├── analytics-service/
+│   ├── attachment-service/
+│   ├── notification-service/
+│   ├── cron-worker/
+│   ├── monitoring/
+│   ├── scripts/
+│   └── docker-compose.yml
+├── Frontend/
+└── docs/
+    ├── rubric-finalproject.pdf
+    └── bai_lam/
+```
 
-| Dịch Vụ | Port | Cơ Sở Dữ Liệu | Chức Năng Chính |
+---
+
+## 2. Danh sách dịch vụ
+
+| Dịch vụ | Port | Cơ sở dữ liệu | Chức năng |
 | :--- | :--- | :--- | :--- |
-| **`api-gateway`** | `8000` | *Stateless* | Cổng truy cập tập trung, xác thực JWT, CORS, WebSocket proxy |
-| **`auth-service`** | `8001` | `auth_db` | Đăng ký & đăng nhập không mật khẩu qua Email OTP, cấp JWT, quản lý phiên |
-| **`finance-core-service`** | `8002` | `finance_db` | Quản lý giao dịch thu chi, ngân sách, cảnh báo ngưỡng 80/90/100% & lặp định kỳ |
-| **`category-service`** | `8003` | `category_db` | Danh mục chuẩn/cá nhân, cấu trúc phân cấp Cha - Con, cơ chế Soft Delete |
-| **`analytics-service`** | `8004` | *Stateless* | Thống kê dòng tiền, phân tích biến động, xuất báo cáo PDF/XLSX/CSV |
-| **`attachment-service`** | `8005` | `attachment_db` | Quản lý hóa đơn chứng từ, tích hợp MinIO S3 sinh Presigned URL an toàn |
-| **`notification-service`** | `8007` | `notification_db` | Đẩy thông báo thời gian thực WebSocket/SSE, Notification Center, Email SMTP |
-| **`cron-worker`** | *Daemon* | *Stateless* | Tiến trình chạy ngầm quét sinh giao dịch định kỳ và nhắc nhở hàng ngày |
+| `frontend` | `3000` | Không | Giao diện web React + Vite + Nginx |
+| `api-gateway` | `8000` | Không | Định tuyến REST API, xác thực JWT, proxy WebSocket, chặn truy cập `/internal/*` |
+| `auth-service` | `8001` | `auth_db` | Đăng ký, đăng nhập qua Email OTP, cấp JWT, quản lý hồ sơ và phiên |
+| `finance-core-service` | `8002` | `finance_db` | Quản lý ví, giao dịch thu chi, chuyển khoản, ngân sách, giao dịch định kỳ |
+| `category-service` | `8003` | `category_db` | Quản lý danh mục hệ thống và cá nhân theo cấu trúc Cha - Con, xóa mềm |
+| `analytics-service` | `8004` | Không | Thống kê dòng tiền, cơ cấu chi tiêu, xuất báo cáo PDF, XLSX, CSV |
+| `attachment-service` | `8005` | `attachment_db` | Quản lý tệp chứng từ, tạo Presigned URL kết nối MinIO |
+| `notification-service` | `8007` | `notification_db` | Gửi thông báo qua WebSocket, gửi Email SMTP, lưu lịch sử thông báo |
+| `cron-worker` | Không | Không | Chạy tác vụ định kỳ sinh giao dịch lặp và gửi nhắc nhở hàng ngày |
 
 ---
 
-## 2. Dịch Vụ Hỗ Trợ Hạ Tầng (Infrastructure)
+## 3. Hạ tầng và công cụ hỗ trợ
 
-* **MySQL 8.0**: Cung cấp 5 cơ sở dữ liệu logic riêng biệt (`auth_db`, `finance_db`, `category_db`, `attachment_db`, `notification_db`) trên cổng `8552`.
-* **MinIO Object Storage**: Lưu trữ tệp chứng từ hóa đơn tương thích S3 (API port `9000`, Console port `9001`).
-* **Mailpit**: Máy chủ SMTP giả lập kiểm thử gửi mã OTP và email cảnh báo (SMTP port `1025`, Web UI port `8025`).
+| Thành phần | Port | Vai trò |
+| :--- | :--- | :--- |
+| `mysql` | `8552` | Chứa 5 cơ sở dữ liệu độc lập: `auth_db`, `finance_db`, `category_db`, `attachment_db`, `notification_db` |
+| `minio` | `9000`, `9001` | Lưu trữ đối tượng tương thích S3 cho tệp chứng từ |
+| `mailpit` | `1025`, `8025` | Máy chủ SMTP cục bộ và giao diện xem Email OTP, Email cảnh báo |
+| `prometheus` | `9090` | Thu thập metrics từ endpoint `/metrics` của các dịch vụ FastAPI |
+| `grafana` | `3001` | Hiển thị bảng điều khiển giám sát hoạt động các dịch vụ |
+| `tunnel` | Không | Tạo đường dẫn HTTPS công khai qua Cloudflare Tunnel |
 
 ---
 
-## 3. Khởi Chạy Nhanh (Quick Start)
+## 4. Yêu cầu môi trường
+
+- Docker Desktop hoặc Docker Engine kèm Docker Compose v2
+- Python 3.11 trở lên để chạy script kiểm thử cục bộ
+
+---
+
+## 5. Hướng dẫn khởi chạy
+
+Khởi chạy toàn bộ hệ thống:
 
 ```bash
 cd Backend
-docker compose up -d
+docker compose up -d --build
 ```
+
+Kiểm tra trạng thái các container:
+
+```bash
+docker compose ps
+```
+
+Dừng toàn bộ hệ thống và giải phóng port:
+
+```bash
+docker compose down
+```
+
+---
+
+## 6. Địa chỉ truy cập
+
+- Web App: `http://localhost:3000`
+- API Gateway: `http://localhost:8000`
+- Prometheus: `http://localhost:9090`
+- Grafana: `http://localhost:3001` — Tài khoản `admin`, mật khẩu `admin`
+- Mailpit Web UI: `http://localhost:8025`
+- MinIO Console: `http://localhost:9001` — Tài khoản `minioadmin`, mật khẩu `miniopassword`
+
+---
+
+## 7. Truy cập từ Internet
+
+Lấy đường dẫn HTTPS công khai do container `finpulse-tunnel` tạo ra:
+
+```powershell
+docker logs finpulse-tunnel 2>&1 | Select-String "trycloudflare.com"
+```
+
+---
+
+## 8. Giám sát hệ thống
+
+- Cấu hình thu thập metrics đặt tại `Backend/monitoring/prometheus.yml`.
+- Cấu hình Datasource và Dashboard Grafana đặt tại `Backend/monitoring/grafana/`.
+- Dashboard mặc định: `FINPULSE Microservices Overview`.
+
+---
+
+## 9. Kiểm thử
+
+Chạy kiểm thử sức khỏe dịch vụ và luồng liên dịch vụ qua API Gateway:
+
+```bash
+python Backend/scripts/verify_backend.py
+```
+
+---
+
+## 10. Tài liệu dự án
+
+- Tiêu chí chấm điểm: `docs/rubric-finalproject.pdf`
+- Báo cáo cuối kỳ: `docs/bai_lam/BAO_CAO_CUOI_KY_SOA_FINPULSE.md`
+- Tài liệu kiến trúc và thiết kế: `docs/bai_lam/BAO_CAO_KIEN_TRUC_VA_THIET_KE.md`
