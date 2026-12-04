@@ -1,4 +1,6 @@
 import calendar
+import hashlib
+import json
 import uuid
 import datetime
 from typing import Optional, List, Dict, Any, Tuple
@@ -10,6 +12,67 @@ from app.core.config import settings
 from app.core.errors import AppError
 
 class FinanceRepository:
+    @staticmethod
+    def idempotency_request_hash(payload: dict) -> str:
+        canonical_payload = json.dumps(
+            payload, sort_keys=True, separators=(",", ":"), default=str
+        )
+        return hashlib.sha256(canonical_payload.encode("utf-8")).hexdigest()
+
+    @staticmethod
+    async def _record_idempotency(
+        cur,
+        user_id: str,
+        idempotency_key: Optional[str],
+        request_hash: Optional[str],
+        transaction_id: str,
+    ) -> None:
+        if idempotency_key is None:
+            return
+        await cur.execute(
+            """
+            INSERT INTO transaction_idempotency (
+                user_id, idempotency_key, request_hash, transaction_id
+            ) VALUES (%s, %s, %s, %s)
+            """,
+            (user_id, idempotency_key, request_hash, transaction_id),
+        )
+
+    @staticmethod
+    async def _get_idempotent_transaction(
+        conn, user_id: str, idempotency_key: str, request_hash: str
+    ) -> Optional[Dict[str, Any]]:
+        async with conn.cursor(aiomysql.DictCursor) as cur:
+            await cur.execute(
+                """
+                SELECT request_hash, transaction_id
+                FROM transaction_idempotency
+                WHERE user_id = %s AND idempotency_key = %s
+                """,
+                (user_id, idempotency_key),
+            )
+            idempotency_record = await cur.fetchone()
+            if not idempotency_record:
+                return None
+            if idempotency_record["request_hash"] != request_hash:
+                raise AppError(
+                    "IDEMPOTENCY_KEY_REUSED",
+                    "Idempotency-Key đã được dùng với nội dung yêu cầu khác",
+                    status_code=409,
+                )
+            await cur.execute(
+                "SELECT * FROM transactions WHERE transaction_id = %s AND user_id = %s",
+                (idempotency_record["transaction_id"], user_id),
+            )
+            transaction = await cur.fetchone()
+            if not transaction:
+                raise AppError(
+                    "IDEMPOTENCY_RESULT_UNAVAILABLE",
+                    "Yêu cầu này đã được xử lý trước đó nhưng giao dịch không còn tồn tại",
+                    status_code=409,
+                )
+            return transaction
+
     # --- TRANSACTIONS ---
     @staticmethod
     async def get_transaction(transaction_id: str, user_id: str) -> Optional[Dict[str, Any]]:
@@ -73,7 +136,11 @@ class FinanceRepository:
 
     @staticmethod
     async def _create_transaction_in_connection(
-        conn, user_id: str, payload: dict
+        conn,
+        user_id: str,
+        payload: dict,
+        idempotency_key: Optional[str] = None,
+        request_hash: Optional[str] = None,
     ) -> Tuple[str, List[Dict[str, Any]]]:
         transaction_id = str(uuid.uuid4())
         amount = Decimal(str(payload["amount"]))
@@ -117,6 +184,10 @@ class FinanceRepository:
                 ),
             )
 
+            await FinanceRepository._record_idempotency(
+                cur, user_id, idempotency_key, request_hash, transaction_id
+            )
+
             if trans_type == "INCOME" and wallet_id:
                 await cur.execute(
                     "UPDATE wallets SET balance = balance + %s WHERE wallet_id = %s AND user_id = %s",
@@ -148,17 +219,37 @@ class FinanceRepository:
 
     @staticmethod
     async def create_transaction_atomic(
-        user_id: str, payload: dict
+        user_id: str, payload: dict, idempotency_key: Optional[str] = None
     ) -> Tuple[Dict[str, Any], List[Dict[str, Any]]]:
+        request_hash = FinanceRepository.idempotency_request_hash(
+            {"operation": "transaction", "payload": payload}
+        )
         async with db_pool.acquire() as conn:
             await conn.begin()
             try:
                 transaction_id, alerts_to_trigger = (
                     await FinanceRepository._create_transaction_in_connection(
-                        conn, user_id, payload
+                        conn,
+                        user_id,
+                        payload,
+                        idempotency_key,
+                        request_hash if idempotency_key else None,
                     )
                 )
                 await conn.commit()
+            except aiomysql.IntegrityError as exc:
+                await conn.rollback()
+                if (
+                    idempotency_key
+                    and exc.args
+                    and exc.args[0] == 1062
+                ):
+                    existing = await FinanceRepository._get_idempotent_transaction(
+                        conn, user_id, idempotency_key, request_hash
+                    )
+                    if existing:
+                        return existing, []
+                raise
             except Exception:
                 await conn.rollback()
                 raise
@@ -1049,12 +1140,28 @@ class FinanceRepository:
 
     @staticmethod
     async def create_transfer_atomic(
-        user_id: str, from_wallet_id: str, to_wallet_id: str, amount: Decimal, note: str, trans_date: datetime.datetime
+        user_id: str,
+        from_wallet_id: str,
+        to_wallet_id: str,
+        amount: Decimal,
+        note: str,
+        trans_date: datetime.datetime,
+        idempotency_key: Optional[str] = None,
+        request_hash: Optional[str] = None,
     ) -> Dict[str, Any]:
         if from_wallet_id.casefold() == to_wallet_id.casefold():
             raise AppError("INVALID_TRANSFER", "Ví nguồn và ví đích không được trùng nhau", status_code=400)
 
         transaction_id = str(uuid.uuid4())
+        if request_hash is None:
+            request_hash = FinanceRepository.idempotency_request_hash({
+                "operation": "transfer",
+                "from_wallet_id": from_wallet_id,
+                "to_wallet_id": to_wallet_id,
+                "amount": amount,
+                "note": note,
+                "transaction_date": trans_date,
+            })
         async with db_pool.acquire() as conn:
             await conn.begin()
             try:
@@ -1098,7 +1205,27 @@ class FinanceRepository:
                         """,
                         (transaction_id, user_id, from_wallet_id, to_wallet_id, amount, trans_date, transfer_note),
                     )
+                    await FinanceRepository._record_idempotency(
+                        cur,
+                        user_id,
+                        idempotency_key,
+                        request_hash if idempotency_key else None,
+                        transaction_id,
+                    )
                 await conn.commit()
+            except aiomysql.IntegrityError as exc:
+                await conn.rollback()
+                if (
+                    idempotency_key
+                    and exc.args
+                    and exc.args[0] == 1062
+                ):
+                    existing = await FinanceRepository._get_idempotent_transaction(
+                        conn, user_id, idempotency_key, request_hash
+                    )
+                    if existing:
+                        return existing
+                raise
             except Exception as e:
                 await conn.rollback()
                 raise e

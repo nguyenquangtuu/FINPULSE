@@ -55,10 +55,13 @@ class AuthService:
         if user["status"] != "ACTIVE":
             raise AppError("ACCOUNT_NOT_ACTIVE", "Tài khoản không ở trạng thái hoạt động", status_code=403)
 
-        access_token = create_access_token(user["user_id"], user["email"], user["role"])
         refresh_token = create_refresh_token(user["user_id"])
-        
-        await AuthRepository.create_session(user["user_id"], refresh_token, device_info, ip_address)
+        session_id = await AuthRepository.create_session(
+            user["user_id"], refresh_token, device_info, ip_address
+        )
+        access_token = create_access_token(
+            user["user_id"], user["email"], user["role"], session_id
+        )
 
         return {
             "access_token": access_token,
@@ -81,7 +84,9 @@ class AuthService:
         if not user or user["status"] != "ACTIVE":
             raise AppError("USER_UNAVAILABLE", "Người dùng không khả dụng", status_code=403)
 
-        new_access_token = create_access_token(user["user_id"], user["email"], user["role"])
+        new_access_token = create_access_token(
+            user["user_id"], user["email"], user["role"], session["session_id"]
+        )
         return {
             "access_token": new_access_token,
             "token_type": "Bearer",

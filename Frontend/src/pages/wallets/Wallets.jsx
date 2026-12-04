@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   Wallet,
   Plus,
@@ -27,6 +27,7 @@ import { WalletQrModal } from '../../components/wallets/WalletQrModal';
 import { TransferWalletFields } from '../../components/wallets/TransferWalletFields';
 import { findProviderByName, getProviderByToken } from '../../services/accountCatalog';
 import { useAccountCatalog } from '../../hooks/useAccountCatalog';
+import { getIdempotencyKey } from '../../utils/idempotency';
 
 /**
  * Tên ví hiển thị trên thẻ: bỏ hậu tố "(****1234)" khi thẻ đã có AccountNumberBadge
@@ -65,6 +66,7 @@ export const Wallets = () => {
   const [transferNote, setTransferNote] = useState('');
   const [transferSubmitting, setTransferSubmitting] = useState(false);
   const [transferError, setTransferError] = useState('');
+  const transferAttempt = useRef(null);
 
   const loadWallets = async () => {
     setLoading(true);
@@ -164,12 +166,18 @@ export const Wallets = () => {
     setTransferError('');
 
     try {
-      await api.post('/api/finance/transfers', {
+      const payload = {
         from_wallet_id: fromWalletId,
         to_wallet_id: toWalletId,
         amount: Number(transferAmount),
         note: transferNote.trim() || undefined,
+      };
+      await api.post('/api/finance/transfers', payload, {
+        headers: {
+          'Idempotency-Key': getIdempotencyKey(transferAttempt, payload),
+        },
       });
+      transferAttempt.current = null;
       setTransferModalOpen(false);
       await loadWallets();
     } catch (err) {

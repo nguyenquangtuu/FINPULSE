@@ -11,11 +11,12 @@ from app.core.errors import AppError
 def generate_otp(length: int = 6) -> str:
     return "".join(random.choices(string.digits, k=length))
 
-def create_access_token(user_id: str, email: str, role: str) -> str:
+def create_access_token(user_id: str, email: str, role: str, session_id: str) -> str:
     now = datetime.datetime.now(datetime.timezone.utc)
     expire = now + datetime.timedelta(minutes=settings.JWT_ACCESS_EXPIRE_MINUTES)
     payload = {
         "sub": user_id,
+        "sid": session_id,
         "email": email,
         "role": role,
         "type": "access",

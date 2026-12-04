@@ -2,7 +2,7 @@
 
 Cổng điều phối và truy cập duy nhất của hệ thống Microservices:
 - **Định tuyến yêu cầu**: Chuyển tiếp `/api/*` tới 6 microservices tương ứng.
-- **Bảo mật & Xác thực tập trung**: Kiểm tra chữ ký JWT, giải mã danh tính người dùng và tự động truyền tải `X-User-Id`, `X-User-Role`, `X-User-Email` và `X-Internal-Service-Key` cho các dịch vụ phía sau.
+- **Bảo mật & Xác thực tập trung**: Kiểm tra chữ ký JWT và trạng thái session hiện hành, giải mã danh tính người dùng, rồi truyền `X-User-Id`, `X-User-Role`, `X-User-Email` và `X-Internal-Service-Key` cho dịch vụ phía sau.
 - **WebSocket Reverse Proxy**: Chuyển tiếp kết nối thời gian thực hai chiều giữa trình duyệt Web App và `notification-service`.
 - **CORS & Bảo vệ**: Xử lý Cross-Origin Resource Sharing tập trung.
 
@@ -24,5 +24,6 @@ Cổng điều phối và truy cập duy nhất của hệ thống Microservices
 | `/health` | `api-gateway` | Không (Công khai) |
 
 `/api/admin/access` dùng để xác minh quyền trước khi mở giao diện quản trị. Gateway yêu cầu access token
-đúng loại, role ADMIN trong token và role/trạng thái ADMIN/ACTIVE hiện tại từ Auth Service; lỗi kiểm tra
-Auth Service sẽ từ chối truy cập. Không dùng role lưu ở trình duyệt làm căn cứ phân quyền.
+đúng loại, role ADMIN trong token và role/trạng thái ADMIN/ACTIVE hiện tại từ Auth Service. Mọi request
+và WebSocket phải gắn với session còn hoạt động; nếu Auth Service không kiểm tra được session, gateway
+từ chối truy cập. Không dùng role lưu ở trình duyệt làm căn cứ phân quyền.

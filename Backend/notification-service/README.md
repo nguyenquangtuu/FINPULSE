@@ -24,8 +24,8 @@ Vi dịch vụ điều phối và đẩy thông báo thời gian thực:
 The cron worker checks once per minute. The notification service sends a reminder
 to each active user only after their configured local time, using the saved
 IANA timezone (default: `Asia/Ho_Chi_Minh`). A unique notification key per user
-and local date prevents duplicate sends if the worker retries or multiple
-workers run concurrently.
+and local date prevents duplicate sends if the worker retries, a per-user
+internal reminder is retried, or multiple workers run concurrently.
 
 For an existing database, apply
 `db/migrations/001_daily_reminder_delivery.sql` to `notification_db` before

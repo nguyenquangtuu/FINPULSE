@@ -10,8 +10,12 @@ logger = logging.getLogger("finance-core-service.service")
 
 class FinanceService:
     @staticmethod
-    async def create_transaction(user_id: str, payload: dict) -> dict:
-        transaction, alerts = await FinanceRepository.create_transaction_atomic(user_id, payload)
+    async def create_transaction(
+        user_id: str, payload: dict, idempotency_key: str
+    ) -> dict:
+        transaction, alerts = await FinanceRepository.create_transaction_atomic(
+            user_id, payload, idempotency_key
+        )
         await FinanceService._dispatch_budget_alerts(alerts)
         return transaction
 
@@ -39,7 +43,9 @@ class FinanceService:
             raise AppError("TRANSACTION_NOT_FOUND", "Không tìm thấy giao dịch hoặc không có quyền thao tác", status_code=404)
 
     @staticmethod
-    async def create_transfer(user_id: str, payload: dict) -> dict:
+    async def create_transfer(
+        user_id: str, payload: dict, idempotency_key: str
+    ) -> dict:
         trans_date = payload.get("transaction_date") or datetime.datetime.now()
         amount = payload["amount"]
         return await FinanceRepository.create_transfer_atomic(
@@ -49,6 +55,10 @@ class FinanceService:
             amount=amount,
             note=payload.get("note", ""),
             trans_date=trans_date,
+            idempotency_key=idempotency_key,
+            request_hash=FinanceRepository.idempotency_request_hash(
+                {"operation": "transfer", "payload": payload}
+            ),
         )
 
     @staticmethod

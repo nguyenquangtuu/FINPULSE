@@ -1,6 +1,6 @@
 from typing import Optional
 from datetime import datetime
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Header, Query
 from app.finance.schemas import (
     TransactionCreate,
     TransactionUpdate,
@@ -23,11 +23,15 @@ router = APIRouter()
 @router.post("/transactions")
 async def create_transaction(
     payload: TransactionCreate,
+    idempotency_key: str = Header(
+        ..., alias="Idempotency-Key", min_length=16, max_length=128
+    ),
     claims: dict = Depends(get_current_user_claims),
 ):
     created = await FinanceService.create_transaction(
         user_id=claims["sub"],
         payload=payload.model_dump(),
+        idempotency_key=idempotency_key,
     )
     return success(data=created, message="Ghi nhận giao dịch thành công")
 
@@ -91,9 +95,14 @@ async def delete_transaction(
 @router.post("/transfers")
 async def create_transfer(
     payload: TransferCreate,
+    idempotency_key: str = Header(
+        ..., alias="Idempotency-Key", min_length=16, max_length=128
+    ),
     claims: dict = Depends(get_current_user_claims),
 ):
-    result = await FinanceService.create_transfer(claims["sub"], payload.model_dump())
+    result = await FinanceService.create_transfer(
+        claims["sub"], payload.model_dump(), idempotency_key
+    )
     return success(data=result, message="Chuyển tiền giữa các ví thành công")
 
 # --- WALLETS ---

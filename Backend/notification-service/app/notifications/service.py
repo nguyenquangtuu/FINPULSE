@@ -1,7 +1,7 @@
 import logging
 import httpx
 from datetime import datetime, timezone
-from zoneinfo import ZoneInfoNotFoundError
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from typing import Dict, Any, Optional
 from app.notifications.repository import NotificationRepository
 from app.notifications.scheduling import due_reminder_date
@@ -74,28 +74,24 @@ Hệ thống Cảnh báo Tài chính FINPULSE
         content: str,
         reminder_date: Optional[str] = None,
     ) -> Optional[Dict[str, Any]]:
-        if reminder_date:
-            record = await NotificationRepository.create_daily_reminder_once(
-                user_id=user_id,
-                reminder_date=reminder_date,
-                title=title,
-                content=content,
-            )
-            if record is None:
-                return None
-        else:
-            record = await NotificationRepository.create(
-                user_id=user_id,
-                notif_type="REMINDER",
-                title=title,
-                content=content,
-            )
+        prefs = await NotificationRepository.get_preferences(user_id)
+        if reminder_date is None:
+            local_timezone = ZoneInfo(prefs.get("timezone", "Asia/Ho_Chi_Minh"))
+            reminder_date = datetime.now(timezone.utc).astimezone(local_timezone).date().isoformat()
+
+        record = await NotificationRepository.create_daily_reminder_once(
+            user_id=user_id,
+            reminder_date=reminder_date,
+            title=title,
+            content=content,
+        )
+        if record is None:
+            return None
 
         # Push WebSocket
         await ws_manager.send_to_user(user_id, {"event": "DAILY_REMINDER", "notification": record})
 
         # Send email if enabled
-        prefs = await NotificationRepository.get_preferences(user_id)
         if prefs.get("email_alerts_enabled", True):
             user_email = await NotificationService._get_user_email(user_id)
             if user_email:

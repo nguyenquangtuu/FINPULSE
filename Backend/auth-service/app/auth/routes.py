@@ -81,3 +81,11 @@ async def get_user_internal(user_id: str):
     if not user:
         raise AppError("USER_NOT_FOUND", "Không tìm thấy người dùng", status_code=404)
     return success(data=user)
+
+@router.get(
+    "/internal/sessions/{session_id}/active",
+    dependencies=[Depends(verify_internal_key)],
+)
+async def check_session_active(session_id: str, user_id: str):
+    active = await AuthRepository.is_session_active(session_id, user_id)
+    return success(data={"active": active})

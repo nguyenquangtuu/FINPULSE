@@ -1,7 +1,9 @@
 import datetime
+import aiomysql
 import unittest
 from unittest.mock import AsyncMock, patch
 
+from app.core.errors import AppError
 from app.finance.repository import FinanceRepository
 from app.finance.service import FinanceService
 
@@ -52,7 +54,40 @@ class FakePool:
         return self
 
 
+class TransferCursor(FakeCursor):
+    def __init__(self):
+        super().__init__(None)
+        self.wallets = iter(
+            [
+                {"wallet_id": "wallet-a", "name": "A"},
+                {"wallet_id": "wallet-b", "name": "B"},
+            ]
+        )
+
+    async def execute(self, query, params=()):
+        self.statements.append((query, params))
+        if query.lstrip().startswith("INSERT INTO transaction_idempotency"):
+            raise aiomysql.IntegrityError(1062, "duplicate")
+
+    async def fetchone(self):
+        return next(self.wallets)
+
+
 class RecurringAndTransferSafetyTests(unittest.IsolatedAsyncioTestCase):
+    def test_idempotency_hash_is_stable_and_payload_sensitive(self):
+        first = FinanceRepository.idempotency_request_hash(
+            {"amount": 10, "wallet_id": "wallet-1"}
+        )
+        reordered = FinanceRepository.idempotency_request_hash(
+            {"wallet_id": "wallet-1", "amount": 10}
+        )
+        changed = FinanceRepository.idempotency_request_hash(
+            {"amount": 11, "wallet_id": "wallet-1"}
+        )
+
+        self.assertEqual(first, reordered)
+        self.assertNotEqual(first, changed)
+
     def test_next_recurring_date_handles_month_end_and_leap_year(self):
         self.assertEqual(
             FinanceRepository.get_next_recurring_date(
@@ -146,6 +181,89 @@ class RecurringAndTransferSafetyTests(unittest.IsolatedAsyncioTestCase):
         connection.commit.assert_awaited_once()
         connection.rollback.assert_not_awaited()
         self.assertEqual(result, [])
+
+    async def test_duplicate_idempotency_key_returns_original_transaction(self):
+        existing = {"transaction_id": "existing-transaction"}
+        connection = FakeConnection({})
+        with (
+            patch("app.finance.repository.db_pool", FakePool(connection)),
+            patch.object(
+                FinanceRepository,
+                "_create_transaction_in_connection",
+                new=AsyncMock(side_effect=aiomysql.IntegrityError(1062, "duplicate")),
+            ),
+            patch.object(
+                FinanceRepository,
+                "_get_idempotent_transaction",
+                new=AsyncMock(return_value=existing),
+            ) as get_existing,
+        ):
+            result = await FinanceRepository.create_transaction_atomic(
+                "user-1",
+                {"amount": 10, "type": "EXPENSE"},
+                "stable-request-key-1234",
+            )
+
+        self.assertEqual(result, (existing, []))
+        connection.rollback.assert_awaited_once()
+        connection.commit.assert_not_awaited()
+        get_existing.assert_awaited_once()
+
+    async def test_reused_idempotency_key_with_different_payload_is_conflict(self):
+        connection = FakeConnection({})
+        conflict = AppError(
+            "IDEMPOTENCY_KEY_REUSED",
+            "Idempotency-Key đã được dùng với nội dung yêu cầu khác",
+            status_code=409,
+        )
+        with (
+            patch("app.finance.repository.db_pool", FakePool(connection)),
+            patch.object(
+                FinanceRepository,
+                "_create_transaction_in_connection",
+                new=AsyncMock(side_effect=aiomysql.IntegrityError(1062, "duplicate")),
+            ),
+            patch.object(
+                FinanceRepository,
+                "_get_idempotent_transaction",
+                new=AsyncMock(side_effect=conflict),
+            ),
+        ):
+            with self.assertRaises(AppError) as raised:
+                await FinanceRepository.create_transaction_atomic(
+                    "user-1",
+                    {"amount": 20, "type": "EXPENSE"},
+                    "stable-request-key-1234",
+                )
+
+        self.assertEqual(raised.exception.status_code, 409)
+        connection.rollback.assert_awaited_once()
+
+    async def test_duplicate_transfer_key_rolls_back_balance_updates_and_returns_original(self):
+        existing = {"transaction_id": "existing-transfer"}
+        connection = FakeConnection({})
+        connection.cursor_instance = TransferCursor()
+        with (
+            patch("app.finance.repository.db_pool", FakePool(connection)),
+            patch.object(
+                FinanceRepository,
+                "_get_idempotent_transaction",
+                new=AsyncMock(return_value=existing),
+            ),
+        ):
+            result = await FinanceRepository.create_transfer_atomic(
+                "user-1",
+                "wallet-a",
+                "wallet-b",
+                25,
+                "Transfer",
+                datetime.datetime(2024, 1, 1),
+                "stable-transfer-key-1234",
+            )
+
+        self.assertEqual(result, existing)
+        connection.rollback.assert_awaited_once()
+        connection.commit.assert_not_awaited()
 
 
 if __name__ == "__main__":

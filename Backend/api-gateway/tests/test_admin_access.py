@@ -6,7 +6,7 @@ import jwt
 from fastapi import HTTPException, Request
 
 from app.config import settings
-from app.main import PUBLIC_PREFIXES, require_admin
+from app.main import PUBLIC_PREFIXES, require_admin, verify_active_session
 
 
 def build_request(token=None):
@@ -33,6 +33,7 @@ def build_token(role="ADMIN", token_type="access"):
     return jwt.encode(
         {
             "sub": "admin-user-id",
+            "sid": "session-id",
             "role": role,
             "type": token_type,
             "iat": now,
@@ -54,8 +55,9 @@ class FakeResponse:
 
 class FakeAsyncClient:
     def __init__(self, response):
-        self.response = response
+        self.responses = response if isinstance(response, list) else [response]
         self.request_args = None
+        self.requests = []
 
     async def __aenter__(self):
         return self
@@ -63,9 +65,10 @@ class FakeAsyncClient:
     async def __aexit__(self, exc_type, exc, traceback):
         return False
 
-    async def get(self, url, headers):
+    async def get(self, url, headers, params=None):
         self.request_args = (url, headers)
-        return self.response
+        self.requests.append((url, headers, params))
+        return self.responses.pop(0)
 
 
 class AdminAccessTests(unittest.IsolatedAsyncioTestCase):
@@ -90,12 +93,26 @@ class AdminAccessTests(unittest.IsolatedAsyncioTestCase):
 
         self.assertEqual(raised.exception.status_code, 403)
 
+    async def test_revoked_session_is_rejected_before_admin_lookup(self):
+        client = FakeAsyncClient(FakeResponse(200, {"data": {"active": False}}))
+        with patch("app.main.httpx.AsyncClient", return_value=client):
+            with self.assertRaises(HTTPException) as raised:
+                await require_admin(build_request(build_token()))
+
+        self.assertEqual(raised.exception.status_code, 401)
+        self.assertEqual(len(client.requests), 1)
+
+    async def test_legacy_token_without_session_id_is_rejected(self):
+        claims = {"sub": "admin-user-id"}
+
+        self.assertFalse(await verify_active_session(claims))
+
     async def test_database_role_and_status_must_still_allow_admin(self):
         client = FakeAsyncClient(
-            FakeResponse(
-                200,
-                {"data": {"role": "ADMIN", "status": "INACTIVE"}},
-            )
+            [
+                FakeResponse(200, {"data": {"active": True}}),
+                FakeResponse(200, {"data": {"role": "ADMIN", "status": "INACTIVE"}}),
+            ]
         )
         with patch("app.main.httpx.AsyncClient", return_value=client):
             with self.assertRaises(HTTPException) as raised:
@@ -105,10 +122,10 @@ class AdminAccessTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_current_database_role_must_still_be_admin(self):
         client = FakeAsyncClient(
-            FakeResponse(
-                200,
-                {"data": {"role": "USER", "status": "ACTIVE"}},
-            )
+            [
+                FakeResponse(200, {"data": {"active": True}}),
+                FakeResponse(200, {"data": {"role": "USER", "status": "ACTIVE"}}),
+            ]
         )
         with patch("app.main.httpx.AsyncClient", return_value=client):
             with self.assertRaises(HTTPException) as raised:
@@ -126,21 +143,29 @@ class AdminAccessTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_active_admin_is_allowed_and_looked_up_in_auth_service(self):
         client = FakeAsyncClient(
-            FakeResponse(
-                200,
-                {"data": {"role": "ADMIN", "status": "ACTIVE"}},
-            )
+            [
+                FakeResponse(200, {"data": {"active": True}}),
+                FakeResponse(200, {"data": {"role": "ADMIN", "status": "ACTIVE"}}),
+            ]
         )
         with patch("app.main.httpx.AsyncClient", return_value=client):
             claims = await require_admin(build_request(build_token()))
 
         self.assertEqual(claims["role"], "ADMIN")
         self.assertEqual(
-            client.request_args[0],
+            client.requests[0][0],
+            f"{settings.AUTH_SERVICE_URL}/api/auth/internal/sessions/session-id/active",
+        )
+        self.assertEqual(
+            client.requests[0][2],
+            {"user_id": "admin-user-id"},
+        )
+        self.assertEqual(
+            client.requests[1][0],
             f"{settings.AUTH_SERVICE_URL}/api/auth/internal/users/admin-user-id",
         )
         self.assertEqual(
-            client.request_args[1]["X-Internal-Service-Key"],
+            client.requests[0][1]["X-Internal-Service-Key"],
             settings.INTERNAL_SERVICE_KEY,
         )
 

@@ -3,6 +3,7 @@
 Vi dịch vụ quản lý danh tính và bảo mật:
 - Đăng ký và đăng nhập không mật khẩu thông qua Email OTP 6 chữ số (BR-01, BR-02).
 - Cấp phát và làm mới Access Token (1 giờ) / Refresh Token (7 ngày) ký chuẩn JWT (NFR-05).
+- Access Token gắn với session; gateway kiểm tra trạng thái phiên để thu hồi có hiệu lực ngay.
 - Quản lý phiên làm việc đa thiết bị và hỗ trợ đăng xuất từ xa (FR-06).
 - Cấu hình tùy chọn tiền tệ cá nhân mặc định (`VND`, `USD`) (FR-05).
 

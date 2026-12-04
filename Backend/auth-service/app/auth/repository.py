@@ -130,6 +130,21 @@ class AuthRepository:
                 return await cur.fetchone()
 
     @staticmethod
+    async def is_session_active(session_id: str, user_id: str) -> bool:
+        async with db_pool.acquire() as conn:
+            async with conn.cursor() as cur:
+                await cur.execute(
+                    """
+                    SELECT 1 FROM sessions
+                    WHERE session_id = %s AND user_id = %s
+                      AND status = 'ACTIVE' AND expires_at > NOW()
+                    LIMIT 1
+                    """,
+                    (session_id, user_id),
+                )
+                return await cur.fetchone() is not None
+
+    @staticmethod
     async def revoke_session(session_id: str, user_id: str):
         async with db_pool.acquire() as conn:
             async with conn.cursor() as cur:

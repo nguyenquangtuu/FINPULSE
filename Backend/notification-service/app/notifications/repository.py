@@ -31,18 +31,26 @@ class NotificationRepository:
         dedupe_key = f"daily-reminder:{user_id}:{reminder_date}"
         async with db_pool.acquire() as conn:
             async with conn.cursor() as cur:
-                await cur.execute(
-                    """
-                    INSERT INTO notifications (
-                        notification_id, user_id, type, title, content, is_read, dedupe_key
+                try:
+                    await cur.execute(
+                        """
+                        INSERT INTO notifications (
+                            notification_id, user_id, type, title, content, is_read, dedupe_key
+                        )
+                        VALUES (%s, %s, 'REMINDER', %s, %s, FALSE, %s)
+                        """,
+                        (notification_id, user_id, title, content, dedupe_key),
                     )
-                    VALUES (%s, %s, 'REMINDER', %s, %s, FALSE, %s)
-                    ON DUPLICATE KEY UPDATE dedupe_key = VALUES(dedupe_key)
-                    """,
-                    (notification_id, user_id, title, content, dedupe_key),
-                )
-                if cur.rowcount != 1:
-                    return None
+                except aiomysql.IntegrityError as exc:
+                    if not exc.args or exc.args[0] != 1062:
+                        raise
+                    await cur.execute(
+                        "SELECT notification_id FROM notifications WHERE dedupe_key = %s",
+                        (dedupe_key,),
+                    )
+                    if await cur.fetchone():
+                        return None
+                    raise
         return await NotificationRepository.get_by_id(notification_id)
 
     @staticmethod

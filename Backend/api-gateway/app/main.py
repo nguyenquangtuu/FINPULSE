@@ -55,7 +55,7 @@ def get_cors_headers(request: Request) -> dict:
     return {
         "Access-Control-Allow-Origin": origin if origin else "*",
         "Access-Control-Allow-Methods": "GET, POST, PUT, DELETE, PATCH, OPTIONS",
-        "Access-Control-Allow-Headers": "Authorization, Content-Type, Accept, Origin, User-Agent, X-Requested-With, X-Internal-Service-Key",
+        "Access-Control-Allow-Headers": "Authorization, Content-Type, Accept, Origin, User-Agent, X-Requested-With, X-Internal-Service-Key, Idempotency-Key",
         "Access-Control-Allow-Credentials": "true",
         "Access-Control-Max-Age": "86400",
     }
@@ -72,6 +72,47 @@ def decode_monitoring_session(token: str) -> dict:
         raise jwt.InvalidTokenError("Administrator monitoring session required")
     return claims
 
+async def verify_active_session(claims: dict) -> bool:
+    session_id = claims.get("sid")
+    user_id = claims.get("sub")
+    if not session_id or not user_id:
+        return False
+
+    try:
+        async with httpx.AsyncClient(timeout=3.0) as client:
+            response = await client.get(
+                f"{settings.AUTH_SERVICE_URL}/api/auth/internal/sessions/{session_id}/active",
+                params={"user_id": user_id},
+                headers={"X-Internal-Service-Key": settings.INTERNAL_SERVICE_KEY},
+            )
+    except httpx.RequestError as exc:
+        logger.error("Session validation failed: %s", exc)
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Unable to verify login session",
+        ) from exc
+
+    if response.status_code == status.HTTP_404_NOT_FOUND:
+        return False
+    if response.status_code != status.HTTP_200_OK:
+        logger.error("Session validation returned status %s", response.status_code)
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Unable to verify login session",
+        )
+
+    try:
+        body = response.json()
+    except ValueError as exc:
+        logger.error("Session validation returned invalid JSON")
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Unable to verify login session",
+        ) from exc
+
+    data = body.get("data") if isinstance(body, dict) else None
+    return isinstance(data, dict) and data.get("active") is True
+
 async def require_admin(request: Request) -> dict:
     auth_header = request.headers.get("Authorization", "")
     if not auth_header.startswith("Bearer "):
@@ -86,6 +127,9 @@ async def require_admin(request: Request) -> dict:
 
     if claims.get("role") != "ADMIN":
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Administrator role required")
+
+    if not await verify_active_session(claims):
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Login session is no longer active")
 
     try:
         async with httpx.AsyncClient(timeout=3.0) as client:
@@ -206,6 +250,21 @@ async def gateway_auth_and_proxy_middleware(request: Request, call_next):
                 headers=get_cors_headers(request),
             )
 
+        try:
+            session_active = await verify_active_session(claims)
+        except HTTPException as exc:
+            return JSONResponse(
+                status_code=exc.status_code,
+                content={"success": False, "error": {"code": "SESSION_VALIDATION_UNAVAILABLE", "message": exc.detail}},
+                headers=get_cors_headers(request),
+            )
+        if not session_active:
+            return JSONResponse(
+                status_code=401,
+                content={"success": False, "error": {"code": "SESSION_REVOKED", "message": "Phiên đăng nhập đã bị thu hồi"}},
+                headers=get_cors_headers(request),
+            )
+
     # Forward to target microservice
     target_url = f"{target_base}{path}"
     try:
@@ -320,9 +379,17 @@ async def websocket_proxy(client_ws: WebSocket):
 
     # Verify token
     try:
-        decode_access_token(token)
+        claims = decode_access_token(token)
     except Exception:
         await client_ws.close(code=1008)
+        return
+
+    try:
+        if not await verify_active_session(claims):
+            await client_ws.close(code=1008)
+            return
+    except HTTPException:
+        await client_ws.close(code=1013)
         return
 
     await client_ws.accept()

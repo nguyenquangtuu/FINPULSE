@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Modal } from '../../components/common/Modal';
 import { Button } from '../../components/common/Button';
 import { Input } from '../../components/common/Input';
@@ -9,6 +9,7 @@ import { TransferWalletFields } from '../../components/wallets/TransferWalletFie
 import { Upload, CheckCircle2, ArrowRightLeft, Plus } from 'lucide-react';
 import api from '../../services/api';
 import { formatCurrency } from '../../utils/formatters';
+import { getIdempotencyKey } from '../../utils/idempotency';
 
 const ADD_WALLET_OPTION = '__ADD_WALLET__';
 const ADD_CATEGORY_OPTION = '__ADD_CATEGORY__';
@@ -27,6 +28,7 @@ export const TransactionModal = ({ isOpen, onClose, onSuccess, initialData = nul
   const [attachmentId, setAttachmentId] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const createAttempt = useRef(null);
 
   // Quick-add wallet modal state
   const [walletModalOpen, setWalletModalOpen] = useState(false);
@@ -216,12 +218,17 @@ export const TransactionModal = ({ isOpen, onClose, onSuccess, initialData = nul
     setLoading(true);
     try {
       if (type === 'TRANSFER') {
-        await api.post('/api/finance/transfers', {
+        const payload = {
           from_wallet_id: walletId,
           to_wallet_id: toWalletId,
           amount: Number(amount),
           note: note.trim() || undefined,
           transaction_date: `${transactionDate}T12:00:00`,
+        };
+        await api.post('/api/finance/transfers', payload, {
+          headers: {
+            'Idempotency-Key': getIdempotencyKey(createAttempt, payload),
+          },
         });
       } else {
         const payload = {
@@ -237,10 +244,15 @@ export const TransactionModal = ({ isOpen, onClose, onSuccess, initialData = nul
         if (initialData?.transaction_id) {
           await api.put(`/api/finance/transactions/${initialData.transaction_id}`, payload);
         } else {
-          await api.post('/api/finance/transactions', payload);
+          await api.post('/api/finance/transactions', payload, {
+            headers: {
+              'Idempotency-Key': getIdempotencyKey(createAttempt, payload),
+            },
+          });
         }
       }
 
+      createAttempt.current = null;
       onSuccess?.();
       onClose();
     } catch (err) {

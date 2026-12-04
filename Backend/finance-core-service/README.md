@@ -10,7 +10,8 @@ Vi dịch vụ tài chính cốt lõi hợp nhất:
 
 ## API Endpoints
 
-- `POST /api/finance/transactions`: Tạo giao dịch thu/chi mới (+ cập nhật ngân sách)
+- `POST /api/finance/transactions`: Tạo giao dịch thu/chi mới (+ cập nhật ngân sách; bắt buộc header `Idempotency-Key`)
+- `POST /api/finance/transfers`: Chuyển tiền giữa hai ví (bắt buộc header `Idempotency-Key`)
 - `GET /api/finance/transactions`: Danh sách giao dịch phân trang, bộ lọc
 - `GET /api/finance/transactions/{id}`: Chi tiết giao dịch
 - `DELETE /api/finance/transactions/{id}`: Xóa giao dịch
@@ -20,3 +21,5 @@ Vi dịch vụ tài chính cốt lõi hợp nhất:
 - `POST /api/finance/internal/recurring/execute-due`: Endpoint nội bộ cho cron worker sinh giao dịch đến hạn
 - `GET /api/finance/internal/user-transactions`: Endpoint nội bộ cho analytics-service
 - `GET /health`: Kiểm tra trạng thái hoạt động của service
+
+Các request tạo giao dịch/chuyển ví phải gửi một `Idempotency-Key` ổn định (ít nhất 16 ký tự) cho cùng một thao tác retry. Dùng key khác sẽ được xem là thao tác mới. Với database đã tồn tại, chạy `db/migrations/002_transaction_idempotency.sql` một lần trước khi triển khai service mới.
