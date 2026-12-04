@@ -16,7 +16,6 @@ CREATE TABLE IF NOT EXISTS categories (
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     CONSTRAINT chk_category_name CHECK (CHAR_LENGTH(TRIM(name)) > 0),
-    CONSTRAINT chk_category_self_parent CHECK (parent_id IS NULL OR parent_id <> category_id),
     INDEX idx_category_active (user_id, is_archived),
     INDEX idx_category_parent (parent_id),
     CONSTRAINT fk_category_parent FOREIGN KEY (parent_id) REFERENCES categories (category_id) ON DELETE SET NULL

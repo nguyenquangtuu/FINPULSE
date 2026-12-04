@@ -58,7 +58,6 @@ CREATE TABLE IF NOT EXISTS transactions (
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     CONSTRAINT chk_transaction_amount CHECK (amount > 0),
-    CONSTRAINT chk_transaction_diff_wallets CHECK (wallet_id IS NULL OR to_wallet_id IS NULL OR wallet_id <> to_wallet_id),
     INDEX idx_trans_date (user_id, transaction_date),
     INDEX idx_trans_category (user_id, category_id),
     INDEX idx_trans_wallet (user_id, wallet_id),
