@@ -52,7 +52,9 @@ export const Settings = () => {
   const [profileSuccess, setProfileSuccess] = useState('');
 
   // Notification Preferences
+  const THRESHOLD_OPTIONS = [50, 70, 80, 90, 100];
   const [emailAlerts, setEmailAlerts] = useState(true);
+  const [alertThreshold, setAlertThreshold] = useState(80);
   const [dailyReminder, setDailyReminder] = useState(true);
   const [reminderTime, setReminderTime] = useState('20:00');
   const [savingPrefs, setSavingPrefs] = useState(false);
@@ -76,6 +78,9 @@ export const Settings = () => {
         ]);
         if (pRes.data) {
           setEmailAlerts(pRes.data.email_alerts_enabled);
+          if (typeof pRes.data.alert_threshold === 'number') {
+            setAlertThreshold(pRes.data.alert_threshold);
+          }
           setDailyReminder(pRes.data.daily_reminder_enabled);
           setReminderTime(pRes.data.daily_reminder_time || '20:00');
         }
@@ -114,6 +119,7 @@ export const Settings = () => {
     try {
       await api.put('/api/notifications/preferences', {
         email_alerts_enabled: emailAlerts,
+        alert_threshold: alertThreshold,
         daily_reminder_enabled: dailyReminder,
         daily_reminder_time: reminderTime,
       });
@@ -134,6 +140,18 @@ export const Settings = () => {
       } catch (err) {
         alert('Lỗi thu hồi phiên: ' + err.message);
       }
+    }
+  };
+
+  const handleLogoutAll = async () => {
+    try {
+      await Promise.all(
+        sessions.map((s) => api.post(`/api/auth/sessions/${s.session_id}/revoke`))
+      );
+    } catch (err) {
+      console.error('Error revoking all sessions:', err);
+    } finally {
+      logout();
     }
   };
 
@@ -197,9 +215,9 @@ export const Settings = () => {
       {tab === 'profile' && (
         <div className="bg-bg-surface border border-border-subtle rounded-lg p-5 max-w-2xl">
           <form onSubmit={handleSaveProfile} className="space-y-4">
-            <h3 className="text-sm font-semibold text-text-primary">
+            <h2 className="text-sm font-semibold text-text-primary">
               Thông tin cá nhân
-            </h3>
+            </h2>
             {profileSuccess && (
               <div className="p-3 rounded bg-status-positive/10 border border-status-positive/30 text-xs text-status-positive flex items-center gap-2">
                 <CheckCircle2 className="w-4 h-4 shrink-0" />
@@ -242,9 +260,9 @@ export const Settings = () => {
       {tab === 'appearance' && (
         <div className="bg-bg-surface border border-border-subtle rounded-lg p-5 max-w-2xl">
           <div>
-            <h3 className="text-sm font-semibold text-text-primary mb-3">
+            <h2 className="text-sm font-semibold text-text-primary mb-3">
               Chế độ hiển thị
-            </h3>
+            </h2>
             <div className="flex flex-col sm:flex-row gap-3">
               <button
                 type="button"
@@ -295,58 +313,127 @@ export const Settings = () => {
           )}
 
           <form onSubmit={handleSavePrefs} className="space-y-4">
-            <h3 className="text-sm font-semibold text-text-primary">
-              Cảnh báo qua email
-            </h3>
+            <h2 className="text-sm font-semibold text-text-primary">
+              Tùy chọn thông báo
+            </h2>
 
-            <label className="flex items-start gap-3 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={emailAlerts}
-                onChange={(e) => setEmailAlerts(e.target.checked)}
-                className="mt-0.5 rounded text-accent-primary focus:ring-accent-primary"
-              />
-              <div>
-                <div className="text-xs font-semibold text-text-primary">
-                  Nhận email cảnh báo khi chạm mốc 80%, 90%, 100% ngân sách
+            <div className="divide-y divide-border-subtle">
+              {/* Email budget alerts */}
+              <div className="py-4 first:pt-1 space-y-3">
+                <div className="flex items-center justify-between gap-4">
+                  <div className="text-xs font-semibold text-text-primary">
+                    Cảnh báo ngân sách qua email
+                  </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={emailAlerts}
+                    onClick={() => setEmailAlerts((v) => !v)}
+                    className={`relative inline-flex h-5 w-9 shrink-0 rounded-full transition-colors cursor-pointer ${
+                      emailAlerts ? 'bg-accent-primary' : 'bg-border-subtle'
+                    }`}
+                  >
+                    <span
+                      className={`inline-block h-4 w-4 transform rounded-full bg-white shadow-xs transition-transform mt-0.5 ${
+                        emailAlerts ? 'translate-x-4' : 'translate-x-0.5'
+                      }`}
+                    />
+                  </button>
                 </div>
-                <div className="text-[11px] text-text-secondary">
-                  Hệ thống tự động gửi email cảnh báo đến {user?.email}.
-                </div>
+
+                {emailAlerts && (
+                  <div className="pt-1">
+                    <div className="text-[11px] font-medium text-text-secondary mb-2">
+                      Mốc cảnh báo hạn mức
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      {THRESHOLD_OPTIONS.map((t) => {
+                        const active = alertThreshold === t;
+                        return (
+                          <button
+                            key={t}
+                            type="button"
+                            onClick={() => setAlertThreshold(t)}
+                            className={`px-3 py-1.5 rounded text-xs font-medium border transition-colors cursor-pointer tabular-nums ${
+                              active
+                                ? 'border-accent-primary bg-accent-primary/10 text-accent-primary font-semibold'
+                                : 'border-border-subtle bg-bg-elevated text-text-secondary hover:text-text-primary'
+                            }`}
+                          >
+                            {t}%
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
               </div>
-            </label>
 
-            <label className="flex items-start gap-3 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={dailyReminder}
-                onChange={(e) => setDailyReminder(e.target.checked)}
-                className="mt-0.5 rounded text-accent-primary focus:ring-accent-primary"
-              />
-              <div>
-                <div className="text-xs font-semibold text-text-primary">
-                  Nhắc nhở cập nhật sổ thu chi mỗi tối
+              {/* Daily reminder */}
+              <div className="py-4 last:pb-1 space-y-3">
+                <div className="flex items-center justify-between gap-4">
+                  <div className="text-xs font-semibold text-text-primary">
+                    Nhắc nhở ghi chép hàng ngày
+                  </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={dailyReminder}
+                    onClick={() => setDailyReminder((v) => !v)}
+                    className={`relative inline-flex h-5 w-9 shrink-0 rounded-full transition-colors cursor-pointer ${
+                      dailyReminder ? 'bg-accent-primary' : 'bg-border-subtle'
+                    }`}
+                  >
+                    <span
+                      className={`inline-block h-4 w-4 transform rounded-full bg-white shadow-xs transition-transform mt-0.5 ${
+                        dailyReminder ? 'translate-x-4' : 'translate-x-0.5'
+                      }`}
+                    />
+                  </button>
                 </div>
-                <div className="text-[11px] text-text-secondary">
-                  Gửi thông báo nhắc ghi chép chi tiêu trong ngày nếu bạn chưa nhập liệu.
-                </div>
-              </div>
-            </label>
 
-            {dailyReminder && (
-              <div className="pl-6 max-w-xs">
-                <Input
-                  label="Khung giờ nhắc nhở"
-                  type="time"
-                  value={reminderTime}
-                  onChange={(e) => setReminderTime(e.target.value)}
-                />
+                {dailyReminder && (
+                  <div className="pt-1">
+                    <div className="text-[11px] font-medium text-text-secondary mb-2">
+                      Giờ nhắc
+                    </div>
+                    <div className="flex items-center gap-2 max-w-[200px]">
+                      <Select
+                        value={(reminderTime || '20:00').split(':')[0]}
+                        onChange={(e) => {
+                          const mins = (reminderTime || '20:00').split(':')[1] || '00';
+                          setReminderTime(`${e.target.value}:${mins}`);
+                        }}
+                        containerClassName="flex-1"
+                      >
+                        {Array.from({ length: 24 }, (_, i) => String(i).padStart(2, '0')).map((h) => (
+                          <option key={h} value={h}>{h} giờ</option>
+                        ))}
+                      </Select>
+                      <span className="text-text-secondary font-semibold">:</span>
+                      <Select
+                        value={(reminderTime || '20:00').split(':')[1] || '00'}
+                        onChange={(e) => {
+                          const hrs = (reminderTime || '20:00').split(':')[0] || '20';
+                          setReminderTime(`${hrs}:${e.target.value}`);
+                        }}
+                        containerClassName="flex-1"
+                      >
+                        {Array.from({ length: 12 }, (_, i) => String(i * 5).padStart(2, '0')).map((m) => (
+                          <option key={m} value={m}>{m} phút</option>
+                        ))}
+                      </Select>
+                    </div>
+                  </div>
+                )}
               </div>
-            )}
+            </div>
 
-            <Button type="submit" variant="primary" loading={savingPrefs}>
-              Lưu cài đặt thông báo
-            </Button>
+            <div className="pt-1">
+              <Button type="submit" variant="primary" loading={savingPrefs}>
+                Lưu thay đổi
+              </Button>
+            </div>
           </form>
         </div>
       )}
@@ -354,18 +441,15 @@ export const Settings = () => {
       {/* Tab 4: Security & Active Sessions */}
       {tab === 'security' && (
         <div className="bg-bg-surface border border-border-subtle rounded-lg p-5 space-y-4 max-w-2xl">
-          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-            <div>
-              <h3 className="text-sm font-semibold text-text-primary">
-                Phiên đăng nhập đang hoạt động
-              </h3>
-              <p className="text-xs text-text-secondary mt-0.5">
-                Thu hồi quyền truy cập từ xa đối với các thiết bị bạn không còn sử dụng.
-              </p>
-            </div>
-            <Button variant="secondary" size="sm" icon={LogOut} onClick={logout} className="shrink-0">
-              Đăng xuất thiết bị này
-            </Button>
+          <div className="flex items-center justify-between gap-3">
+            <h2 className="text-sm font-semibold text-text-primary">
+              Phiên đăng nhập đang hoạt động
+            </h2>
+            {sessions.length > 0 && (
+              <Button variant="secondary" size="sm" icon={LogOut} onClick={handleLogoutAll} className="shrink-0">
+                Đăng xuất tất cả
+              </Button>
+            )}
           </div>
 
           {sessions.length === 0 ? (
@@ -373,14 +457,14 @@ export const Settings = () => {
               Không có phiên đăng nhập nào đang hoạt động.
             </div>
           ) : (
-            <div className="divide-y divide-border-subtle border border-border-subtle rounded">
+            <div className="divide-y divide-border-subtle">
               {sessions.map((s) => {
                 const { label, isMobile } = parseDeviceInfo(s.device_info);
                 const DeviceIcon = isMobile ? Smartphone : Laptop;
                 return (
                   <div
                     key={s.session_id}
-                    className="p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs hover:bg-bg-elevated/50 transition-colors"
+                    className="py-3.5 first:pt-1 last:pb-1 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs"
                   >
                     <div className="flex items-center gap-3 min-w-0">
                       <div className="p-2 rounded bg-bg-elevated text-text-secondary shrink-0">
@@ -389,7 +473,7 @@ export const Settings = () => {
                       <div className="min-w-0">
                         <div className="flex items-center gap-2">
                           <span className="font-semibold text-text-primary truncate">{label}</span>
-                          <span className="text-[10px] px-1.5 py-0.5 rounded bg-status-positive/10 text-status-positive font-medium shrink-0">
+                          <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/10 text-status-positive font-medium shrink-0">
                             Đang hoạt động
                           </span>
                         </div>
@@ -405,7 +489,7 @@ export const Settings = () => {
                       onClick={() => handleRevokeSession(s.session_id)}
                       className="shrink-0 self-end sm:self-center"
                     >
-                      Đăng xuất từ xa
+                      Thu hồi
                     </Button>
                   </div>
                 );

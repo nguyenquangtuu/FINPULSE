@@ -241,7 +241,7 @@ export const Wallets = () => {
       {/* Wallets Grid */}
       {loading ? (
         <div className="py-16 text-center text-xs text-text-secondary">
-          Đang tải dữ liệu ví tài chính...
+          Đang tải danh sách ví tiền...
         </div>
       ) : wallets.length === 0 ? (
         <div className="bg-bg-surface border border-border-subtle rounded-lg p-12 text-center">
@@ -250,7 +250,7 @@ export const Wallets = () => {
             Chưa có ví tiền hoặc tài khoản nào
           </h3>
           <p className="text-xs text-text-secondary mt-1 max-w-sm mx-auto">
-            Tạo các ví tiền mặt, tài khoản ngân hàng hoặc ví điện tử để bắt đầu quản lý nguồn tiền.
+            Tạo các ví tiền mặt, tài khoản ngân hàng hoặc ví điện tử để bắt đầu quản lý ví tiền.
           </p>
           <Button
             variant="primary"

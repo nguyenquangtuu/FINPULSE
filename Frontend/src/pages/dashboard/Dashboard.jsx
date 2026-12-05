@@ -96,7 +96,7 @@ export const Dashboard = () => {
         <div className="flex items-center gap-2">
           <Link to="/wallets">
             <Button variant="secondary" size="sm" icon={Wallet}>
-              Ví & Nguồn tiền
+              Ví tiền
             </Button>
           </Link>
           <Link to="/transactions">
@@ -174,7 +174,7 @@ export const Dashboard = () => {
         <div className="bg-bg-surface border border-border-subtle rounded-lg p-3.5 flex flex-wrap items-center justify-between gap-3 shadow-xs">
           <div className="flex items-center gap-2 text-xs font-semibold text-text-primary">
             <Wallet className="w-4 h-4 text-accent-primary" />
-            <span>Nguồn tiền:</span>
+            <span>Ví tiền:</span>
           </div>
           <div className="flex flex-wrap items-center gap-2">
             {wallets.map((w) => (

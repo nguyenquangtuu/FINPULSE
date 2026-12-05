@@ -327,7 +327,7 @@ export const Budgets = () => {
             <option value="">-- Toàn bộ chi tiêu --</option>
             {categories.map((c) => (
               <option key={c.category_id} value={c.category_id}>
-                {c.parent_id ? `↳ ${c.name}` : c.name}
+                {c.name}
               </option>
             ))}
           </Select>
@@ -368,7 +368,7 @@ export const Budgets = () => {
             />
           </div>
 
-          <div className="flex items-center justify-end gap-2 pt-3 border-t border-border-subtle">
+          <div className="flex items-center justify-end gap-2 pt-2">
             <Button type="button" variant="secondary" onClick={() => setModalOpen(false)}>
               Hủy
             </Button>

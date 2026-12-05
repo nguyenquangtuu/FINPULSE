@@ -3,13 +3,13 @@ import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
 import { Button } from '../../components/common/Button';
 import { Input } from '../../components/common/Input';
-import { Mail, ShieldCheck, ArrowRight, Sparkles, CheckCircle2 } from 'lucide-react';
+import { ArrowRight } from 'lucide-react';
 import { getDocumentTitle } from '../../components/layout/navConfig';
 import { useDocumentTitle } from '../../hooks/useDocumentTitle';
 
 export const Login = () => {
   const navigate = useNavigate();
-  const { requestLogin, requestRegister, verifyOtp, demoLogin, isAuthenticated } = useAuth();
+  const { requestLogin, requestRegister, verifyOtp, isAuthenticated } = useAuth();
   useDocumentTitle(getDocumentTitle('/login'));
 
   const [mode, setMode] = useState('login'); // 'login' | 'register'
@@ -99,35 +99,17 @@ export const Login = () => {
     }
   };
 
-  const handleQuickDemo = async () => {
-    setError('');
-    setLoading(true);
-    try {
-      await demoLogin();
-      navigate('/');
-    } catch (err) {
-      setError(err.message || 'Không thể đăng nhập tài khoản Demo');
-    } finally {
-      setLoading(false);
-    }
-  };
-
   return (
     <div className="min-h-screen w-screen flex items-center justify-center p-4 bg-bg-main text-text-primary">
       <div className="w-full max-w-md bg-bg-surface border border-border-subtle rounded-lg shadow-xl p-6 sm:p-8">
         {/* Brand */}
-        <div className="flex items-center gap-2.5 mb-6">
-          <div className="w-8 h-8 rounded bg-accent-primary text-white flex items-center justify-center font-bold text-sm shadow-xs">
+        <div className="flex flex-col items-center gap-2 mb-6 text-center">
+          <div className="w-10 h-10 rounded-lg bg-accent-primary text-white flex items-center justify-center font-bold text-base shadow-xs">
             FP
           </div>
-          <div>
-            <h1 className="text-base font-bold tracking-tight text-text-primary">
-              FINPULSE
-            </h1>
-            <p className="text-[11px] text-text-secondary">
-              Nền tảng Quản lý Thu Chi & Lập ngân sách
-            </p>
-          </div>
+          <h1 className="text-lg font-bold tracking-tight text-text-primary">
+            FINPULSE
+          </h1>
         </div>
 
         {/* Mode Switcher */}
@@ -144,7 +126,7 @@ export const Login = () => {
                   : 'border-transparent text-text-secondary hover:text-text-primary'
               }`}
             >
-              Đăng nhập không mật khẩu
+              Đăng nhập
             </button>
             <button
               onClick={() => {
@@ -157,7 +139,7 @@ export const Login = () => {
                   : 'border-transparent text-text-secondary hover:text-text-primary'
               }`}
             >
-              Đăng ký tài khoản
+              Đăng ký
             </button>
           </div>
         )}
@@ -182,7 +164,7 @@ export const Login = () => {
             )}
 
             <Input
-              label="Địa chỉ Email"
+              label="Email"
               type="email"
               placeholder="tenban@email.com"
               value={email}
@@ -196,29 +178,18 @@ export const Login = () => {
               loading={loading}
               icon={ArrowRight}
             >
-              {mode === 'login' ? 'Gửi mã xác thực đăng nhập' : 'Đăng ký & Nhận mã OTP'}
+              {mode === 'login' ? 'Gửi mã OTP' : 'Đăng ký & nhận mã OTP'}
             </Button>
-
-            <div className="pt-2">
-              <button
-                type="button"
-                onClick={handleQuickDemo}
-                className="w-full py-2 px-3 text-xs bg-bg-elevated hover:bg-border-subtle/50 text-text-secondary hover:text-text-primary rounded border border-border-subtle flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
-              >
-                <Sparkles className="w-3.5 h-3.5 text-accent-primary" />
-                <span>Dùng nhanh tài khoản Demo (demo@finpulse.local)</span>
-              </button>
-            </div>
           </form>
         ) : (
           /* Step 2: Input 6-Digit OTP Form */
           <form onSubmit={handleVerifyOtp} className="space-y-5">
             <div className="text-center">
               <h2 className="text-sm font-semibold text-text-primary">
-                Nhập mã OTP 6 chữ số
+                Nhập mã OTP
               </h2>
               <p className="text-xs text-text-secondary mt-1">
-                Mã xác thực đã được gửi tới{' '}
+                Mã xác thực đã gửi tới{' '}
                 <span className="font-semibold text-text-primary">{email}</span>
               </p>
             </div>
@@ -259,7 +230,7 @@ export const Login = () => {
             </div>
 
             <Button type="submit" className="w-full" loading={loading}>
-              Xác nhận & Vào ứng dụng
+              Xác nhận
             </Button>
 
             <button
@@ -271,16 +242,10 @@ export const Login = () => {
               }}
               className="w-full text-center text-xs text-text-secondary hover:text-text-primary cursor-pointer"
             >
-              &larr; Đổi địa chỉ email khác
+              &larr; Đổi email khác
             </button>
           </form>
         )}
-
-        {/* Security Footer Notice */}
-        <div className="mt-8 pt-4 border-t border-border-subtle flex items-center justify-center gap-1.5 text-[11px] text-text-secondary">
-          <ShieldCheck className="w-3.5 h-3.5 text-accent-primary" />
-          <span>Bảo mật không mật khẩu dựa trên Email OTP (Zero-Password Auth)</span>
-        </div>
       </div>
     </div>
   );

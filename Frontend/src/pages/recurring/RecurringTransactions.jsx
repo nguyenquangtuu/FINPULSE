@@ -304,7 +304,7 @@ export const RecurringTransactions = () => {
               .filter((c) => c.type === type)
               .map((c) => (
                 <option key={c.category_id} value={c.category_id}>
-                  {c.parent_id ? `↳ ${c.name}` : c.name}
+                  {c.name}
                 </option>
               ))}
           </Select>

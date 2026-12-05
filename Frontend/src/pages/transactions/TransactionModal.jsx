@@ -287,7 +287,7 @@ export const TransactionModal = ({ isOpen, onClose, onSuccess, initialData = nul
             className="w-full"
             value={value}
             required={isRequired}
-            emptyText="Chưa có ví tài chính nào"
+            emptyText="Chưa có ví tiền nào"
             onChange={(e) => {
               if (e.target.value === ADD_WALLET_OPTION) {
                 openQuickWalletModal(target);
@@ -303,7 +303,7 @@ export const TransactionModal = ({ isOpen, onClose, onSuccess, initialData = nul
               type="button"
               onClick={() => openQuickWalletModal(target)}
               className="h-9 px-3 shrink-0 inline-flex items-center gap-1.5 text-xs font-medium rounded border border-dashed border-accent-primary/60 bg-accent-primary/10 text-accent-primary hover:bg-accent-primary/15 transition-colors cursor-pointer"
-              title="Thêm ví mới để dễ quản lý nguồn tiền"
+              title="Thêm ví tiền mới"
             >
               <Plus className="w-3.5 h-3.5" />
               Thêm Ví
@@ -458,7 +458,7 @@ export const TransactionModal = ({ isOpen, onClose, onSuccess, initialData = nul
                   </option>
                   {filteredCategories.map((c) => (
                     <option key={c.category_id} value={c.category_id}>
-                      {c.parent_id ? `↳ ${c.name}` : c.name}
+                      {c.name}
                     </option>
                   ))}
                   <option value={ADD_CATEGORY_OPTION}>+ Thêm danh mục mới...</option>

@@ -136,7 +136,7 @@ export const Transactions = () => {
         <div className="flex flex-wrap items-center gap-2">
           <Link to="/wallets">
             <Button variant="secondary" size="sm" icon={Wallet}>
-              Quản lý ví & nguồn tiền
+              Quản lý ví tiền
             </Button>
           </Link>
           <Button
@@ -199,7 +199,7 @@ export const Transactions = () => {
             <option value="">Tất cả danh mục</option>
             {categories.map((c) => (
               <option key={c.category_id} value={c.category_id}>
-                {c.parent_id ? `↳ ${c.name}` : c.name}
+                {c.name}
               </option>
             ))}
           </Select>
@@ -474,33 +474,30 @@ export const Transactions = () => {
         </div>
 
         {/* Pagination Bar */}
-        <div className="p-3.5 border-t border-border-subtle flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs text-text-secondary">
-          <span>
-            Hiển thị <span className="font-semibold text-text-primary">{transactions.length}</span> / {total} giao dịch
+        <div className="p-3 border-t border-border-subtle flex items-center justify-end gap-2 text-xs text-text-secondary">
+          <button
+            type="button"
+            disabled={page <= 1}
+            onClick={() => setPage((p) => Math.max(1, p - 1))}
+            title="Trang trước"
+            aria-label="Trang trước"
+            className="p-1.5 rounded border border-border-subtle bg-bg-surface text-text-secondary hover:text-text-primary hover:bg-bg-elevated disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
+          >
+            <ChevronLeft className="w-4 h-4" />
+          </button>
+          <span className="font-semibold text-text-primary tabular-nums px-1">
+            {page} / {totalPages}
           </span>
-
-          <div className="flex items-center gap-2">
-            <Button
-              variant="secondary"
-              size="sm"
-              disabled={page <= 1}
-              onClick={() => setPage((p) => Math.max(1, p - 1))}
-              icon={ChevronLeft}
-            >
-              Trang trước
-            </Button>
-            <span className="font-semibold text-text-primary">
-              {page} / {totalPages}
-            </span>
-            <Button
-              variant="secondary"
-              size="sm"
-              disabled={page >= totalPages}
-              onClick={() => setPage((p) => p + 1)}
-            >
-              Trang sau <ChevronRight className="w-4 h-4 ml-1" />
-            </Button>
-          </div>
+          <button
+            type="button"
+            disabled={page >= totalPages}
+            onClick={() => setPage((p) => p + 1)}
+            title="Trang sau"
+            aria-label="Trang sau"
+            className="p-1.5 rounded border border-border-subtle bg-bg-surface text-text-secondary hover:text-text-primary hover:bg-bg-elevated disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
+          >
+            <ChevronRight className="w-4 h-4" />
+          </button>
         </div>
       </div>
 

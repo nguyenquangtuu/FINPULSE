@@ -36,6 +36,9 @@ export const Categories = () => {
   const [activeTab, setActiveTab] = useState('ALL'); // 'ALL' | 'EXPENSE' | 'INCOME' | 'ARCHIVED'
   const [modalOpen, setModalOpen] = useState(false);
   const [editingCategory, setEditingCategory] = useState(null);
+  const [archiveTarget, setArchiveTarget] = useState(null);
+  const [archiving, setArchiving] = useState(false);
+  const [archiveError, setArchiveError] = useState('');
 
   // Form states
   const [name, setName] = useState('');
@@ -127,18 +130,23 @@ export const Categories = () => {
     }
   };
 
-  const handleArchive = async (cat) => {
-    if (
-      window.confirm(
-        `Bạn có chắc chắn muốn ẩn danh mục "${cat.name}"? Danh mục này sẽ tạm ẩn khỏi biểu mẫu nhập giao dịch, lịch sử giao dịch cũ vẫn được giữ nguyên.`
-      )
-    ) {
-      try {
-        await api.delete(`/api/categories/${cat.category_id}`);
-        loadCategories();
-      } catch (err) {
-        alert('Lỗi: ' + (err.message || 'Thất bại'));
-      }
+  const handleArchive = (cat) => {
+    setArchiveError('');
+    setArchiveTarget(cat);
+  };
+
+  const confirmArchive = async () => {
+    if (!archiveTarget || archiving) return;
+    setArchiving(true);
+    setArchiveError('');
+    try {
+      await api.delete(`/api/categories/${archiveTarget.category_id}`);
+      setArchiveTarget(null);
+      loadCategories();
+    } catch (err) {
+      setArchiveError(err.message || 'Không thể ẩn danh mục này');
+    } finally {
+      setArchiving(false);
     }
   };
 
@@ -529,14 +537,14 @@ export const Categories = () => {
                 setParentId('');
               }}
             >
-              <option value="EXPENSE">Khoản Chi Tiêu (-)</option>
-              <option value="INCOME">Khoản Thu Nhập (+)</option>
+              <option value="EXPENSE">Chi tiêu</option>
+              <option value="INCOME">Thu nhập</option>
             </Select>
           )}
 
           <Input
             label="Tên danh mục"
-            placeholder="Ví dụ: Đồ công nghệ, Thú cưng, Học thêm..."
+            placeholder="Nhập tên danh mục"
             value={name}
             onChange={(e) => setName(e.target.value)}
             required
@@ -547,7 +555,7 @@ export const Categories = () => {
             value={parentId}
             onChange={(e) => setParentId(e.target.value)}
           >
-            <option value="">-- Không (Danh mục gốc) --</option>
+            <option value="">Không có</option>
             {activeCategories
               .filter(
                 (c) =>
@@ -556,7 +564,7 @@ export const Categories = () => {
               )
               .map((c) => (
                 <option key={c.category_id} value={c.category_id}>
-                  Trực thuộc: {c.name}
+                  {c.name}
                 </option>
               ))}
           </Select>
@@ -564,7 +572,7 @@ export const Categories = () => {
           {/* Color Picker with Preset Palettes */}
           <div>
             <label className="text-xs font-medium text-text-secondary block mb-1.5">
-              Màu sắc nhận diện
+              Màu sắc
             </label>
             <div className="flex flex-wrap items-center gap-2 mb-2">
               {PRESET_COLORS.map((preset) => (
@@ -596,19 +604,7 @@ export const Categories = () => {
             </div>
           </div>
 
-          {user?.role === 'ADMIN' && !editingCategory && (
-            <label className="flex items-center gap-2 text-xs text-text-primary cursor-pointer pt-1">
-              <input
-                type="checkbox"
-                checked={isSystem}
-                onChange={(e) => setIsSystem(e.target.checked)}
-                className="rounded border-border-subtle text-accent-primary focus:ring-accent-primary"
-              />
-              <span>Tạo làm danh mục mặc định hệ thống (dùng chung cho tất cả người dùng)</span>
-            </label>
-          )}
-
-          <div className="flex items-center justify-end gap-2 pt-3 border-t border-border-subtle">
+          <div className="flex items-center justify-end gap-2 pt-2">
             <Button type="button" variant="secondary" onClick={() => setModalOpen(false)}>
               Hủy
             </Button>
@@ -617,6 +613,49 @@ export const Categories = () => {
             </Button>
           </div>
         </form>
+      </Modal>
+
+      {/* Archive Confirmation Modal */}
+      <Modal
+        isOpen={Boolean(archiveTarget)}
+        onClose={() => {
+          if (!archiving) setArchiveTarget(null);
+        }}
+        title="Ẩn danh mục"
+        maxWidth="max-w-sm"
+      >
+        <div className="space-y-4">
+          <p className="text-xs text-text-secondary leading-relaxed">
+            Bạn có chắc muốn ẩn danh mục{' '}
+            <span className="font-semibold text-text-primary">{archiveTarget?.name}</span>?
+            Danh mục sẽ tạm ẩn khỏi biểu mẫu nhập giao dịch, lịch sử giao dịch cũ vẫn được giữ nguyên.
+          </p>
+
+          {archiveError && (
+            <div className="p-2.5 rounded bg-status-negative/10 border border-status-negative/30 text-xs text-status-negative">
+              {archiveError}
+            </div>
+          )}
+
+          <div className="flex items-center justify-end gap-2 pt-1">
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() => setArchiveTarget(null)}
+              disabled={archiving}
+            >
+              Hủy
+            </Button>
+            <Button
+              type="button"
+              variant="primary"
+              loading={archiving}
+              onClick={confirmArchive}
+            >
+              Ẩn danh mục
+            </Button>
+          </div>
+        </div>
       </Modal>
     </div>
   );
