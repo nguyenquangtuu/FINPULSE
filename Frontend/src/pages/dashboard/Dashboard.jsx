@@ -1,16 +1,12 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
-  TrendingUp,
-  TrendingDown,
   Wallet,
   AlertTriangle,
   ArrowUpRight,
   ArrowDownLeft,
   Plus,
   ArrowRight,
-  Clock,
-  Sparkles,
 } from 'lucide-react';
 import {
   BarChart,
@@ -91,10 +87,10 @@ export const Dashboard = () => {
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div>
           <h1 className="text-xl font-bold tracking-tight text-text-primary">
-            Tổng quan tài chính
+            Tổng quan
           </h1>
           <p className="text-xs text-text-secondary mt-0.5">
-            Theo dõi dòng tiền thu chi, hạn mức ngân sách và biến động tài chính thời gian thực.
+            Thu chi, số dư và tiến độ ngân sách trong kỳ.
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -116,7 +112,7 @@ export const Dashboard = () => {
         {/* Metric 1: Total Net Worth */}
         <div className="bg-bg-surface border border-border-subtle rounded-lg p-4">
           <div className="flex items-center justify-between text-xs text-text-secondary font-medium">
-            <span>Tổng tài sản (Net Worth)</span>
+            <span>Tổng tài sản</span>
             <Wallet className="w-4 h-4 text-accent-primary" />
           </div>
           <div className="mt-2 text-xl font-bold text-text-primary tabular-nums">
@@ -140,7 +136,7 @@ export const Dashboard = () => {
             +{formatCurrency(summary.total_income, user?.currency)}
           </div>
           <div className="mt-1 text-xs text-text-secondary">
-            Khoản thu thực tế đã ghi nhận
+            Đã ghi nhận trong kỳ
           </div>
         </div>
 
@@ -154,7 +150,7 @@ export const Dashboard = () => {
             -{formatCurrency(summary.total_expense, user?.currency)}
           </div>
           <div className="mt-1 text-xs text-text-secondary">
-            Tổng chi tiêu các danh mục
+            Đã chi trong kỳ
           </div>
         </div>
 
@@ -211,14 +207,9 @@ export const Dashboard = () => {
         {/* Income vs Expense Trends Chart (2 Columns) */}
         <div className="lg:col-span-2 bg-bg-surface border border-border-subtle rounded-lg p-5">
           <div className="flex items-center justify-between mb-4">
-            <div>
-              <h2 className="text-sm font-semibold text-text-primary">
-                Biến động Thu - Chi theo ngày
-              </h2>
-              <p className="text-xs text-text-secondary">
-                So sánh dòng tiền phát sinh thực tế
-              </p>
-            </div>
+            <h2 className="text-sm font-semibold text-text-primary">
+              Biến động Thu - Chi theo ngày
+            </h2>
             <div className="flex items-center gap-3 text-xs">
               <span className="flex items-center gap-1.5 text-text-secondary">
                 <span className="w-2.5 h-2.5 rounded-xs bg-status-positive" /> Thu
@@ -272,11 +263,8 @@ export const Dashboard = () => {
         <div className="bg-bg-surface border border-border-subtle rounded-lg p-5 flex flex-col">
           <div className="mb-2">
             <h2 className="text-sm font-semibold text-text-primary">
-              Cơ cấu chi tiêu danh mục
+              Cơ cấu chi tiêu theo danh mục
             </h2>
-            <p className="text-xs text-text-secondary">
-              Tỷ trọng tiêu dùng trong kỳ
-            </p>
           </div>
 
           <div className="h-48 w-full relative flex items-center justify-center">
@@ -341,14 +329,9 @@ export const Dashboard = () => {
         {/* Recent Transactions List */}
         <div className="bg-bg-surface border border-border-subtle rounded-lg p-5">
           <div className="flex items-center justify-between mb-4">
-            <div>
-              <h2 className="text-sm font-semibold text-text-primary">
-                Giao dịch gần đây
-              </h2>
-              <p className="text-xs text-text-secondary">
-                5 khoản thu chi ghi nhận mới nhất
-              </p>
-            </div>
+            <h2 className="text-sm font-semibold text-text-primary">
+              Giao dịch gần đây
+            </h2>
             <Link
               to="/transactions"
               className="text-xs text-accent-primary hover:underline flex items-center gap-1 font-medium"
@@ -404,14 +387,9 @@ export const Dashboard = () => {
         {/* Budget Health Progress */}
         <div className="bg-bg-surface border border-border-subtle rounded-lg p-5">
           <div className="flex items-center justify-between mb-4">
-            <div>
-              <h2 className="text-sm font-semibold text-text-primary">
-                Tiến độ ngân sách
-              </h2>
-              <p className="text-xs text-text-secondary">
-                Giám sát kiểm soát chi tiêu theo hạn mức
-              </p>
-            </div>
+            <h2 className="text-sm font-semibold text-text-primary">
+              Tiến độ ngân sách
+            </h2>
             <Link
               to="/budgets"
               className="text-xs text-accent-primary hover:underline flex items-center gap-1 font-medium"

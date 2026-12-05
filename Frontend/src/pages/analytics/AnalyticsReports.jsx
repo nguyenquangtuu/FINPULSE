@@ -1,13 +1,9 @@
 import React, { useState, useEffect } from 'react';
 import {
-  BarChart3,
   Download,
-  Calendar,
-  Sparkles,
   TrendingUp,
   FileSpreadsheet,
   FileText,
-  AlertCircle,
 } from 'lucide-react';
 import {
   AreaChart,
@@ -101,10 +97,10 @@ export const AnalyticsReports = () => {
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div>
           <h1 className="text-xl font-bold tracking-tight text-text-primary">
-            Phân tích Tài chính & Kết xuất Báo cáo
+            Báo cáo & Phân tích
           </h1>
           <p className="text-xs text-text-secondary mt-0.5">
-            Tổng hợp dòng tiền ròng, phân tích thói quen tiêu dùng và xuất bảng kê PDF, Excel (.xlsx), CSV.
+            Thống kê dòng tiền, cơ cấu chi tiêu và xuất tệp PDF, Excel, CSV.
           </p>
         </div>
 
@@ -117,7 +113,7 @@ export const AnalyticsReports = () => {
             loading={exporting === 'xlsx'}
             onClick={() => handleExport('xlsx')}
           >
-            Xuất Excel (.xlsx)
+            Xuất Excel
           </Button>
           <Button
             variant="secondary"
@@ -135,7 +131,7 @@ export const AnalyticsReports = () => {
             loading={exporting === 'pdf'}
             onClick={() => handleExport('pdf')}
           >
-            Xuất PDF (.pdf)
+            Xuất PDF
           </Button>
         </div>
       </div>
@@ -157,7 +153,7 @@ export const AnalyticsReports = () => {
         </div>
 
         <div className="bg-bg-surface border border-border-subtle rounded-lg p-4">
-          <div className="text-xs text-text-secondary font-medium">Dòng Tiền Ròng (Surplus)</div>
+          <div className="text-xs text-text-secondary font-medium">Dòng tiền ròng</div>
           <div className="mt-2 text-xl font-bold text-text-primary tabular-nums">
             {formatCurrency(summary.net_cashflow, user?.currency)}
           </div>
@@ -175,15 +171,15 @@ export const AnalyticsReports = () => {
       {insights && (
         <div className="bg-bg-surface border border-border-subtle rounded-lg p-5">
           <div className="flex items-center gap-2 text-xs font-semibold text-accent-primary mb-3">
-            <Sparkles className="w-4 h-4" />
-            <span>Hiểu biết tài chính thông minh (Financial Insights)</span>
+            <TrendingUp className="w-4 h-4" />
+            <span>Điểm nổi bật trong kỳ</span>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
             {insights.top_category && (
               <div className="p-3 bg-bg-elevated rounded border border-border-subtle flex items-start gap-3">
                 <div className="w-8 h-8 rounded bg-status-negative/15 text-status-negative flex items-center justify-center font-bold text-xs shrink-0">
-                  TOP
+                  #1
                 </div>
                 <div>
                   <div className="text-text-secondary">Danh mục chiếm tỷ trọng cao nhất</div>
@@ -200,7 +196,7 @@ export const AnalyticsReports = () => {
             {insights.peak_day && (
               <div className="p-3 bg-bg-elevated rounded border border-border-subtle flex items-start gap-3">
                 <div className="w-8 h-8 rounded bg-status-warning/15 text-status-warning flex items-center justify-center font-bold text-xs shrink-0">
-                  PEAK
+                  ĐỈNH
                 </div>
                 <div>
                   <div className="text-text-secondary">Ngày chi tiêu đột biến nhiều nhất</div>
@@ -219,12 +215,9 @@ export const AnalyticsReports = () => {
 
       {/* Area Trends Chart */}
       <div className="bg-bg-surface border border-border-subtle rounded-lg p-5">
-        <h2 className="text-sm font-semibold text-text-primary mb-1">
-          Xu hướng Dòng tiền theo Thời gian
+        <h2 className="text-sm font-semibold text-text-primary mb-4">
+          Xu hướng thu chi theo thời gian
         </h2>
-        <p className="text-xs text-text-secondary mb-4">
-          Biểu đồ biến động giữa Thu nhập, Chi tiêu và Thặng dư
-        </p>
 
         <div className="h-72 w-full">
           {trends.length === 0 ? (

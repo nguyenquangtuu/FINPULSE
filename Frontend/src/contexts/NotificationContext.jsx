@@ -150,7 +150,7 @@ export const NotificationProvider = ({ children }) => {
       // Fallback local test
       const testNotif = {
         notification_id: Date.now().toString(),
-        title: '⚠️ Cảnh báo ngân sách thử nghiệm (85%)',
+        title: 'Cảnh báo ngân sách thử nghiệm (85%)',
         content: 'Bạn đã tiêu dùng 2.550.000 ₫ / 3.000.000 ₫ (85%) cho danh mục Ăn uống!',
         type: 'BUDGET_WARNING',
         is_read: false,

@@ -6,9 +6,7 @@ import {
   CheckCircle2,
   Trash2,
   Send,
-  Shield,
   Smartphone,
-  Sparkles,
 } from 'lucide-react';
 import { useNotifications } from '../../contexts/NotificationContext';
 import { formatDate } from '../../utils/formatters';
@@ -46,12 +44,11 @@ export const NotificationCenter = () => {
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div>
-          <h1 className="text-xl font-bold tracking-tight text-text-primary flex items-center gap-2">
-            <Bell className="w-5 h-5 text-accent-primary" />
-            Trung tâm thông báo thời gian thực
+          <h1 className="text-xl font-bold tracking-tight text-text-primary">
+            Thông báo
           </h1>
           <p className="text-xs text-text-secondary mt-0.5">
-            Tiếp nhận cảnh báo vượt ngưỡng ngân sách (80%, 90%, 100%), nhắc nhở thu chi và tin nhắn hệ thống.
+            Cảnh báo ngân sách, nhắc nhở ghi chép và thông báo hệ thống.
           </p>
         </div>
 
@@ -59,12 +56,12 @@ export const NotificationCenter = () => {
           <Button
             variant="secondary"
             size="sm"
-            icon={Sparkles}
+            icon={Send}
             loading={testing}
             onClick={handleTest}
-            title="Bắn thử nghiệm 1 cảnh báo ngân sách để kiểm tra WebSocket & Web Push"
+            title="Gửi thử 1 cảnh báo ngân sách để kiểm tra thông báo tức thời"
           >
-            Bắn thông báo thử nghiệm
+            Gửi thông báo thử nghiệm
           </Button>
 
           {unreadCount > 0 && (
@@ -89,7 +86,7 @@ export const NotificationCenter = () => {
             </div>
             <div>
               <h3 className="text-xs font-semibold text-text-primary">
-                Kích hoạt thông báo trình duyệt (Browser Push Notification)
+                Kích hoạt thông báo trình duyệt
               </h3>
               <p className="text-[11px] text-text-secondary mt-0.5">
                 Nhận cảnh báo hệ điều hành ngay cả khi bạn đang chuyển sang tab khác hoặc thu nhỏ trình duyệt.

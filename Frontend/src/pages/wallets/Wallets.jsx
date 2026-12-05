@@ -182,10 +182,10 @@ export const Wallets = () => {
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
           <h1 className="text-xl font-bold tracking-tight text-text-primary">
-            Quản lý Ví & Nguồn tiền
+            Ví tiền
           </h1>
           <p className="text-xs text-text-secondary mt-0.5">
-            Theo dõi số dư khả dụng trên từng ví tiền mặt, thẻ ngân hàng, ví điện tử và luân chuyển dòng tiền.
+            Quản lý số dư ví tiền mặt, ngân hàng và ví điện tử.
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -218,7 +218,7 @@ export const Wallets = () => {
               <Coins className="w-6 h-6" />
             </div>
             <div>
-              <span className="text-xs text-text-secondary font-medium">Tổng tài sản khả dụng (Net Worth)</span>
+              <span className="text-xs text-text-secondary font-medium">Tổng tài sản khả dụng</span>
               <div className="text-2xl font-bold text-text-primary tabular-nums tracking-tight">
                 {formatCurrency(totalBalance, user?.currency || 'VND')}
               </div>

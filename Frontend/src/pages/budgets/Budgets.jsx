@@ -4,10 +4,8 @@ import {
   Plus,
   AlertTriangle,
   Calendar,
-  CheckCircle2,
   Trash2,
   Edit2,
-  TrendingDown,
 } from 'lucide-react';
 import api from '../../services/api';
 import { formatCurrency, formatDate } from '../../utils/formatters';
@@ -87,7 +85,7 @@ export const Budgets = () => {
   const handleSaveBudget = async (e) => {
     e.preventDefault();
     if (!amountLimit || Number(amountLimit) <= 0) {
-      setError('Hạn mức ngân sách phải lớn hơn 0');
+      setError('Ngân sách phải lớn hơn 0');
       return;
     }
 
@@ -120,7 +118,7 @@ export const Budgets = () => {
 
   const handleDeleteBudget = async (b) => {
     const cat = categories.find((c) => c.category_id === b.category_id);
-    const name = cat ? cat.name : 'Tổng chi tiêu toàn hệ thống';
+    const name = cat ? cat.name : 'Tổng chi tiêu';
     if (window.confirm(`Bạn có chắc chắn muốn xóa ngân sách "${name}"?`)) {
       try {
         await api.delete(`/api/finance/budgets/${b.budget_id}`);
@@ -142,10 +140,10 @@ export const Budgets = () => {
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div>
           <h1 className="text-xl font-bold tracking-tight text-text-primary">
-            Hạn mức ngân sách
+            Ngân sách
           </h1>
           <p className="text-xs text-text-secondary mt-0.5">
-            Thiết lập hạn mức chi tiêu định kỳ và theo dõi tỷ lệ tiêu dùng thời gian thực (Cảnh báo 80%, 90%, 100%).
+            Đặt hạn mức chi tiêu và theo dõi mức sử dụng theo kỳ.
           </p>
         </div>
         <Button
@@ -209,7 +207,7 @@ export const Budgets = () => {
                           className="w-2.5 h-2.5 rounded-full shrink-0"
                           style={{ backgroundColor: cat?.color || '#3B82F6' }}
                         />
-                        <span className="truncate">{cat ? cat.name : 'Tổng chi tiêu toàn hệ thống'}</span>
+                        <span className="truncate">{cat ? cat.name : 'Tổng chi tiêu'}</span>
                       </h3>
                       <div className="text-[11px] text-text-secondary mt-1 flex items-center gap-1">
                         <Calendar className="w-3 h-3 shrink-0" />
@@ -326,7 +324,7 @@ export const Budgets = () => {
             value={categoryId}
             onChange={(e) => setCategoryId(e.target.value)}
           >
-            <option value="">-- Toàn bộ chi tiêu (Tổng thể) --</option>
+            <option value="">-- Toàn bộ chi tiêu --</option>
             {categories.map((c) => (
               <option key={c.category_id} value={c.category_id}>
                 {c.parent_id ? `↳ ${c.name}` : c.name}
@@ -348,7 +346,7 @@ export const Budgets = () => {
             value={period}
             onChange={(e) => setPeriod(e.target.value)}
           >
-            <option value="MONTH">Hàng tháng (Tháng này)</option>
+            <option value="MONTH">Hàng tháng</option>
             <option value="WEEK">Hàng tuần</option>
             <option value="YEAR">Hàng năm</option>
           </Select>

@@ -165,7 +165,7 @@ export const TransactionModal = ({ isOpen, onClose, onSuccess, initialData = nul
     if (!file) return;
 
     if (file.size > 10 * 1024 * 1024) {
-      setError('Tệp đính kèm không được vượt quá 10MB (BR-08)');
+      setError('Tệp đính kèm không được vượt quá 10MB');
       return;
     }
 
@@ -193,7 +193,7 @@ export const TransactionModal = ({ isOpen, onClose, onSuccess, initialData = nul
     setError('');
 
     if (!amount || Number(amount) <= 0) {
-      setError('Số tiền phát sinh bắt buộc phải lớn hơn 0 (BR-04)');
+      setError('Số tiền phát sinh bắt buộc phải lớn hơn 0');
       return;
     }
 
@@ -522,7 +522,7 @@ export const TransactionModal = ({ isOpen, onClose, onSuccess, initialData = nul
                   />
                 </label>
                 {attachmentId && (
-                  <span className="p-2 text-status-positive" title="Đã tải lên MinIO S3 an toàn">
+                  <span className="p-2 text-status-positive" title="Đã tải lên an toàn">
                     <CheckCircle2 className="w-5 h-5" />
                   </span>
                 )}

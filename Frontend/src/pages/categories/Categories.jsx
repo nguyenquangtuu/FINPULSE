@@ -1,16 +1,12 @@
 import React, { useState, useEffect } from 'react';
 import {
-  FolderTree,
   Plus,
-  Trash2,
   Edit2,
   Archive,
   RotateCcw,
   ChevronRight,
-  Folder,
   EyeOff,
   Check,
-  Tag,
 } from 'lucide-react';
 import api from '../../services/api';
 import { useAuth } from '../../contexts/AuthContext';
@@ -134,7 +130,7 @@ export const Categories = () => {
   const handleArchive = async (cat) => {
     if (
       window.confirm(
-        `Bạn có chắc chắn muốn ẩn danh mục "${cat.name}"? Danh mục này sẽ tạm ẩn khỏi bảng nhập giao dịch nhưng lịch sử thu chi cũ vẫn được bảo lưu toàn vẹn.`
+        `Bạn có chắc chắn muốn ẩn danh mục "${cat.name}"? Danh mục này sẽ tạm ẩn khỏi biểu mẫu nhập giao dịch, lịch sử giao dịch cũ vẫn được giữ nguyên.`
       )
     ) {
       try {
@@ -168,10 +164,10 @@ export const Categories = () => {
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div>
           <h1 className="text-xl font-bold tracking-tight text-text-primary">
-            Phân loại & Quản trị Danh mục
+            Danh mục
           </h1>
           <p className="text-xs text-text-secondary mt-0.5">
-            Tự do thêm mới, đổi tên, phân cấp Cha - Con, đổi màu sắc và ẩn/khôi phục danh mục theo nhu cầu tài chính cá nhân.
+            Quản lý danh mục thu chi và phân cấp nhóm.
           </p>
         </div>
         <Button
@@ -194,7 +190,7 @@ export const Categories = () => {
               : 'text-text-secondary hover:text-text-primary hover:bg-bg-elevated'
           }`}
         >
-          Tất cả danh mục ({activeCategories.length})
+          Tất cả ({activeCategories.length})
         </button>
         <button
           onClick={() => setActiveTab('EXPENSE')}
@@ -204,7 +200,7 @@ export const Categories = () => {
               : 'text-text-secondary hover:text-text-primary hover:bg-bg-elevated'
           }`}
         >
-          Khoản Chi Tiêu (-) ({activeExpense.length})
+          Chi tiêu ({activeExpense.length})
         </button>
         <button
           onClick={() => setActiveTab('INCOME')}
@@ -214,7 +210,7 @@ export const Categories = () => {
               : 'text-text-secondary hover:text-text-primary hover:bg-bg-elevated'
           }`}
         >
-          Khoản Thu Nhập (+) ({activeIncome.length})
+          Thu nhập ({activeIncome.length})
         </button>
         <button
           onClick={() => setActiveTab('ARCHIVED')}
@@ -225,7 +221,7 @@ export const Categories = () => {
           }`}
         >
           <Archive className="w-3.5 h-3.5" />
-          Đã lưu trữ / Ẩn ({archivedCategories.length})
+          Đã lưu trữ ({archivedCategories.length})
         </button>
       </div>
 
@@ -238,15 +234,10 @@ export const Categories = () => {
         /* Archived Categories View */
         <div className="bg-bg-surface border border-border-subtle rounded-lg p-5 space-y-4">
           <div className="flex items-center justify-between border-b border-border-subtle pb-3">
-            <div>
-              <h2 className="text-sm font-semibold text-text-primary flex items-center gap-2">
-                <Archive className="w-4 h-4 text-text-secondary" />
-                Danh mục đã lưu trữ (Tạm ẩn)
-              </h2>
-              <p className="text-[11px] text-text-secondary mt-0.5">
-                Các danh mục này không xuất hiện khi bạn ghi chép giao dịch mới. Bạn có thể khôi phục lại bất kỳ lúc nào.
-              </p>
-            </div>
+            <h2 className="text-sm font-semibold text-text-primary flex items-center gap-2">
+              <Archive className="w-4 h-4 text-text-secondary" />
+              Danh mục đã lưu trữ
+            </h2>
             <Badge variant="neutral">{archivedCategories.length} danh mục</Badge>
           </div>
 
@@ -298,7 +289,7 @@ export const Categories = () => {
               <div className="flex items-center justify-between mb-4 pb-3 border-b border-border-subtle">
                 <h2 className="text-sm font-semibold text-text-primary flex items-center gap-2">
                   <span className="w-2.5 h-2.5 rounded-full bg-status-negative" />
-                  Danh mục Chi Tiêu (Expense)
+                  Danh mục Chi Tiêu
                 </h2>
                 <div className="flex items-center gap-2">
                   <Badge variant="negative">{activeExpense.length} danh mục</Badge>
@@ -409,7 +400,7 @@ export const Categories = () => {
               <div className="flex items-center justify-between mb-4 pb-3 border-b border-border-subtle">
                 <h2 className="text-sm font-semibold text-text-primary flex items-center gap-2">
                   <span className="w-2.5 h-2.5 rounded-full bg-status-positive" />
-                  Danh mục Thu Nhập (Income)
+                  Danh mục Thu Nhập
                 </h2>
                 <div className="flex items-center gap-2">
                   <Badge variant="positive">{activeIncome.length} danh mục</Badge>
@@ -552,11 +543,11 @@ export const Categories = () => {
           />
 
           <Select
-            label="Danh mục cha (Cấu trúc phân tầng Cha - Con)"
+            label="Danh mục cha"
             value={parentId}
             onChange={(e) => setParentId(e.target.value)}
           >
-            <option value="">-- Là danh mục gốc (Cấp cao nhất) --</option>
+            <option value="">-- Không (Danh mục gốc) --</option>
             {activeCategories
               .filter(
                 (c) =>

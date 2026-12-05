@@ -1,15 +1,11 @@
 import React, { useState, useEffect } from 'react';
 import {
-  ArrowDownLeft,
-  ArrowUpRight,
   Plus,
   Wallet,
   Search,
-  Filter,
   Edit2,
   Trash2,
   FileText,
-  ExternalLink,
   ChevronLeft,
   ChevronRight,
 } from 'lucide-react';
@@ -131,10 +127,10 @@ export const Transactions = () => {
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div>
           <h1 className="text-xl font-bold tracking-tight text-text-primary">
-            Sổ ghi chép giao dịch
+            Giao dịch
           </h1>
           <p className="text-xs text-text-secondary mt-0.5">
-            Quản lý toàn bộ danh sách khoản thu, chi tiêu, hóa đơn đính kèm và phân loại.
+            Ghi nhận và tra cứu các khoản thu, chi và chuyển khoản.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -337,7 +333,7 @@ export const Transactions = () => {
               <tr>
                 <th className="py-3 px-4">Ngày giao dịch</th>
                 <th className="py-3 px-4">Loại</th>
-                <th className="py-3 px-4">Ví / Nguồn tiền</th>
+                <th className="py-3 px-4">Ví tiền</th>
                 <th className="py-3 px-4">Danh mục</th>
                 <th className="py-3 px-4">Ghi chú</th>
                 <th className="py-3 px-4">Chứng từ</th>
@@ -394,8 +390,7 @@ export const Transactions = () => {
                             {fromW?.name || 'Ví'} ➔ {toW?.name || 'Ví'}
                           </span>
                         ) : (
-                          <span className="text-text-secondary flex items-center gap-1.5">
-                            <Wallet className="w-3.5 h-3.5" />
+                          <span className="text-text-secondary">
                             {fromW?.name || 'Ví mặc định'}
                           </span>
                         )}
