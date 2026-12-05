@@ -7,7 +7,6 @@ import {
   CheckCircle2,
   Trash2,
   Settings,
-  Smartphone,
 } from 'lucide-react';
 import { useNotifications } from '../../contexts/NotificationContext';
 import { formatDate } from '../../utils/formatters';
@@ -23,8 +22,6 @@ export const NotificationCenter = () => {
     markAllAsRead,
     deleteNotification,
     showToast,
-    browserPermission,
-    requestBrowserPermission,
   } = useNotifications();
 
   const [filter, setFilter] = useState('all'); // 'all' | 'unread' | 'BUDGET_WARNING' | 'REMINDER'
@@ -97,33 +94,6 @@ export const NotificationCenter = () => {
           </Link>
         </div>
       </div>
-
-      {/* Browser Native Push Permission Card */}
-      {browserPermission !== 'granted' && (
-        <div className="p-4 bg-accent-primary/10 border border-accent-primary/30 rounded-lg flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="flex items-start gap-3">
-            <div className="p-2 rounded bg-accent-primary text-white shrink-0">
-              <Smartphone className="w-5 h-5" />
-            </div>
-            <div>
-              <h3 className="text-xs font-semibold text-text-primary">
-                Bật thông báo trình duyệt
-              </h3>
-              <p className="text-[11px] text-text-secondary mt-0.5">
-                Hiển thị thông báo ngay cả khi bạn chuyển sang tab khác.
-              </p>
-            </div>
-          </div>
-          <Button
-            variant="primary"
-            size="sm"
-            onClick={requestBrowserPermission}
-            className="shrink-0"
-          >
-            Cho phép
-          </Button>
-        </div>
-      )}
 
       {/* Filter Tabs */}
       <div className="flex border-b border-border-subtle text-xs gap-5 overflow-x-auto">

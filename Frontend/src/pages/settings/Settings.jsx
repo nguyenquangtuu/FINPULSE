@@ -46,7 +46,7 @@ const parseDeviceInfo = (ua = '') => {
 export const Settings = () => {
   const { user, updateProfile, logout } = useAuth();
   const { theme, setTheme } = useTheme();
-  const { showToast } = useNotifications();
+  const { showToast, browserPermission, requestBrowserPermission } = useNotifications();
 
   const [tab, setTab] = useState('profile'); // 'profile' | 'appearance' | 'notifications' | 'security'
   const [fullName, setFullName] = useState(user?.full_name || '');
@@ -430,6 +430,45 @@ export const Settings = () => {
                       </Select>
                     </div>
                   </div>
+                )}
+              </div>
+
+              {/* Browser notification permission */}
+              <div className="py-4 last:pb-1 flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <div className="text-xs font-semibold text-text-primary">
+                    Thông báo trình duyệt
+                  </div>
+                  <p className="text-[11px] text-text-secondary mt-0.5">
+                    Hiển thị thông báo ngay cả khi bạn chuyển sang tab khác.
+                  </p>
+                </div>
+                {browserPermission === 'granted' ? (
+                  <span className="inline-flex items-center gap-1.5 text-xs font-medium text-status-positive">
+                    <CheckCircle2 className="w-3.5 h-3.5" />
+                    Đã bật
+                  </span>
+                ) : browserPermission === 'denied' ? (
+                  <span className="text-xs text-text-secondary">
+                    Đang bị chặn trên trình duyệt
+                  </span>
+                ) : (
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    onClick={async () => {
+                      const perm = await requestBrowserPermission();
+                      if (perm === 'granted') {
+                        showToast('Đã bật thông báo trình duyệt');
+                      } else if (perm === 'denied') {
+                        showToast('Trình duyệt đang chặn thông báo', 'Vui lòng cấp quyền trong cài đặt trình duyệt hoặc mở qua HTTPS.', 'ERROR');
+                      }
+                    }}
+                    className="shrink-0"
+                  >
+                    Cho phép
+                  </Button>
                 )}
               </div>
             </div>
