@@ -107,7 +107,7 @@ export const CurrencyInput = forwardRef(
             </label>
             {wordHelper && (
               <span className="text-[11px] font-medium text-accent-primary animate-fadeIn">
-                ≈ {wordHelper}
+                {wordHelper}
               </span>
             )}
           </div>

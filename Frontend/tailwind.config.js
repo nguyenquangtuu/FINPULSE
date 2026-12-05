@@ -5,17 +5,17 @@ export default {
   theme: {
     extend: {
       colors: {
-        'bg-main': 'var(--bg-main)',
-        'bg-surface': 'var(--bg-surface)',
-        'bg-elevated': 'var(--bg-elevated)',
-        'text-primary': 'var(--text-primary)',
-        'text-secondary': 'var(--text-secondary)',
-        'accent-primary': 'var(--accent-primary)',
-        'accent-hover': 'var(--accent-hover)',
-        'border-subtle': 'var(--border-color)',
-        'status-positive': 'var(--status-positive)',
-        'status-negative': 'var(--status-negative)',
-        'status-warning': 'var(--status-warning)',
+        'bg-main': 'rgb(var(--bg-main-rgb) / <alpha-value>)',
+        'bg-surface': 'rgb(var(--bg-surface-rgb) / <alpha-value>)',
+        'bg-elevated': 'rgb(var(--bg-elevated-rgb) / <alpha-value>)',
+        'text-primary': 'rgb(var(--text-primary-rgb) / <alpha-value>)',
+        'text-secondary': 'rgb(var(--text-secondary-rgb) / <alpha-value>)',
+        'accent-primary': 'rgb(var(--accent-primary-rgb) / <alpha-value>)',
+        'accent-hover': 'rgb(var(--accent-hover-rgb) / <alpha-value>)',
+        'border-subtle': 'rgb(var(--border-color-rgb) / <alpha-value>)',
+        'status-positive': 'rgb(var(--status-positive-rgb) / <alpha-value>)',
+        'status-negative': 'rgb(var(--status-negative-rgb) / <alpha-value>)',
+        'status-warning': 'rgb(var(--status-warning-rgb) / <alpha-value>)',
       },
       borderRadius: {
         sm: '5px',
@@ -25,7 +25,7 @@ export default {
       },
       fontFamily: {
         sans: [
-          'Inter',
+          '"Plus Jakarta Sans"',
           '-apple-system',
           'BlinkMacSystemFont',
           '"Segoe UI"',

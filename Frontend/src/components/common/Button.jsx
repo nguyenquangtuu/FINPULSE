@@ -17,7 +17,7 @@ export const Button = ({
   const variants = {
     primary: 'bg-accent-primary hover:bg-accent-hover text-white shadow-sm border border-transparent',
     secondary: 'bg-bg-surface hover:bg-bg-elevated text-text-primary border border-border-subtle shadow-sm',
-    destructive: 'bg-status-negative/10 hover:bg-status-negative/20 text-status-negative border border-status-negative/30',
+    destructive: 'bg-status-negative hover:bg-status-negative/90 text-white shadow-sm border border-transparent',
     ghost: 'hover:bg-bg-elevated text-text-secondary hover:text-text-primary border border-transparent',
     outline: 'border border-border-subtle hover:bg-bg-surface text-text-primary',
   };

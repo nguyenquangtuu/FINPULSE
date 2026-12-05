@@ -64,16 +64,6 @@ export const AuthProvider = ({ children }) => {
     return userData;
   };
 
-  const demoLogin = async () => {
-    const res = await api.post('/api/auth/demo-login');
-    const { access_token, refresh_token, user: userData } = res.data;
-    localStorage.setItem('finpulse_access_token', access_token);
-    localStorage.setItem('finpulse_refresh_token', refresh_token);
-    localStorage.setItem('finpulse_user', JSON.stringify(userData));
-    setUser(userData);
-    return userData;
-  };
-
   const logout = () => {
     localStorage.removeItem('finpulse_access_token');
     localStorage.removeItem('finpulse_refresh_token');
@@ -99,7 +89,6 @@ export const AuthProvider = ({ children }) => {
         requestLogin,
         requestRegister,
         verifyOtp,
-        demoLogin,
         logout,
         updateProfile,
       }}
