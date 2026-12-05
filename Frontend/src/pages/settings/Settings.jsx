@@ -1,13 +1,9 @@
 import React, { useState, useEffect } from 'react';
 import {
-  User,
-  Shield,
-  Bell,
   Sun,
   Moon,
   Laptop,
   CheckCircle2,
-  Trash2,
   Smartphone,
   LogOut,
 } from 'lucide-react';
@@ -19,11 +15,37 @@ import { Select } from '../../components/common/Select';
 import { formatDate } from '../../utils/formatters';
 import api from '../../services/api';
 
+const parseDeviceInfo = (ua = '') => {
+  if (!ua) return { label: 'Trình duyệt web', isMobile: false };
+  const s = String(ua);
+  const isMobile = /Android|iPhone|iPad|iPod|Mobile/i.test(s);
+
+  let browser = 'Trình duyệt web';
+  if (/Edg\//i.test(s)) browser = 'Microsoft Edge';
+  else if (/OPR\/|Opera/i.test(s)) browser = 'Opera';
+  else if (/Chrome\//i.test(s)) browser = 'Chrome';
+  else if (/Firefox\//i.test(s)) browser = 'Firefox';
+  else if (/Safari\//i.test(s)) browser = 'Safari';
+
+  let os = '';
+  if (/Windows NT/i.test(s)) os = 'Windows';
+  else if (/iPhone/i.test(s)) os = 'iPhone';
+  else if (/iPad/i.test(s)) os = 'iPad';
+  else if (/Android/i.test(s)) os = 'Android';
+  else if (/Mac OS X|Macintosh/i.test(s)) os = 'macOS';
+  else if (/Linux/i.test(s)) os = 'Linux';
+
+  return {
+    label: os ? `${browser} trên ${os}` : browser,
+    isMobile,
+  };
+};
+
 export const Settings = () => {
   const { user, updateProfile, logout } = useAuth();
   const { theme, setTheme } = useTheme();
 
-  const [tab, setTab] = useState('profile'); // 'profile' | 'preferences' | 'sessions'
+  const [tab, setTab] = useState('profile'); // 'profile' | 'appearance' | 'notifications' | 'security'
   const [fullName, setFullName] = useState(user?.full_name || '');
   const [currency, setCurrency] = useState(user?.currency || 'VND');
   const [savingProfile, setSavingProfile] = useState(false);
@@ -120,51 +142,64 @@ export const Settings = () => {
       {/* Header */}
       <div>
         <h1 className="text-xl font-bold tracking-tight text-text-primary">
-          Cài đặt & Bảo mật
+          Cài đặt
         </h1>
         <p className="text-xs text-text-secondary mt-0.5">
-          Tùy chỉnh hồ sơ người dùng, đơn vị tiền tệ, giao diện và giám sát bảo mật phiên đăng nhập.
+          Quản lý hồ sơ, tiền tệ, giao diện và phiên đăng nhập.
         </p>
       </div>
 
       {/* Tabs */}
-      <div className="flex border-b border-border-subtle text-xs gap-4">
+      <div className="flex border-b border-border-subtle text-xs gap-5 overflow-x-auto">
         <button
           onClick={() => setTab('profile')}
-          className={`pb-2.5 font-medium border-b-2 transition-colors cursor-pointer ${
+          className={`pb-2.5 font-medium border-b-2 transition-colors cursor-pointer whitespace-nowrap ${
             tab === 'profile'
               ? 'border-accent-primary text-accent-primary font-semibold'
               : 'border-transparent text-text-secondary hover:text-text-primary'
           }`}
         >
-          Hồ sơ & Tiền tệ
+          Hồ sơ
         </button>
         <button
-          onClick={() => setTab('preferences')}
-          className={`pb-2.5 font-medium border-b-2 transition-colors cursor-pointer ${
-            tab === 'preferences'
+          onClick={() => setTab('appearance')}
+          className={`pb-2.5 font-medium border-b-2 transition-colors cursor-pointer whitespace-nowrap ${
+            tab === 'appearance'
               ? 'border-accent-primary text-accent-primary font-semibold'
               : 'border-transparent text-text-secondary hover:text-text-primary'
           }`}
         >
-          Giao diện & Thông báo
+          Giao diện
         </button>
         <button
-          onClick={() => setTab('sessions')}
-          className={`pb-2.5 font-medium border-b-2 transition-colors cursor-pointer ${
-            tab === 'sessions'
+          onClick={() => setTab('notifications')}
+          className={`pb-2.5 font-medium border-b-2 transition-colors cursor-pointer whitespace-nowrap ${
+            tab === 'notifications'
               ? 'border-accent-primary text-accent-primary font-semibold'
               : 'border-transparent text-text-secondary hover:text-text-primary'
           }`}
         >
-          Bảo mật & Phiên hoạt động
+          Thông báo
+        </button>
+        <button
+          onClick={() => setTab('security')}
+          className={`pb-2.5 font-medium border-b-2 transition-colors cursor-pointer whitespace-nowrap ${
+            tab === 'security'
+              ? 'border-accent-primary text-accent-primary font-semibold'
+              : 'border-transparent text-text-secondary hover:text-text-primary'
+          }`}
+        >
+          Bảo mật
         </button>
       </div>
 
       {/* Tab 1: Profile & Currency */}
       {tab === 'profile' && (
-        <div className="bg-bg-surface border border-border-subtle rounded-lg p-5">
-          <form onSubmit={handleSaveProfile} className="space-y-4 max-w-lg">
+        <div className="bg-bg-surface border border-border-subtle rounded-lg p-5 max-w-2xl">
+          <form onSubmit={handleSaveProfile} className="space-y-4">
+            <h3 className="text-sm font-semibold text-text-primary">
+              Thông tin cá nhân
+            </h3>
             {profileSuccess && (
               <div className="p-3 rounded bg-status-positive/10 border border-status-positive/30 text-xs text-status-positive flex items-center gap-2">
                 <CheckCircle2 className="w-4 h-4 shrink-0" />
@@ -173,10 +208,9 @@ export const Settings = () => {
             )}
 
             <Input
-              label="Địa chỉ Email (Định danh hệ thống)"
+              label="Email"
               value={user?.email || ''}
               disabled
-              helperText="Email là khóa định danh duy nhất (BR-01) và không thể thay đổi."
             />
 
             <Input
@@ -187,42 +221,31 @@ export const Settings = () => {
             />
 
             <Select
-              label="Đơn vị tiền tệ hiển thị mặc định"
+              label="Đơn vị tiền tệ"
               value={currency}
               onChange={(e) => setCurrency(e.target.value)}
             >
-              <option value="VND">VND (Việt Nam Đồng - ₫)</option>
-              <option value="USD">USD (Đô la Mỹ - $)</option>
+              <option value="VND">VND (₫)</option>
+              <option value="USD">USD ($)</option>
             </Select>
 
             <div className="pt-2">
               <Button type="submit" variant="primary" loading={savingProfile}>
-                Lưu thay đổi hồ sơ
+                Lưu thay đổi
               </Button>
             </div>
           </form>
         </div>
       )}
 
-      {/* Tab 2: Preferences & Theme */}
-      {tab === 'preferences' && (
-        <div className="bg-bg-surface border border-border-subtle rounded-lg p-5 space-y-6">
-          {prefsSuccess && (
-            <div className="p-3 rounded bg-status-positive/10 border border-status-positive/30 text-xs text-status-positive flex items-center gap-2">
-              <CheckCircle2 className="w-4 h-4 shrink-0" />
-              <span>{prefsSuccess}</span>
-            </div>
-          )}
-
-          {/* Theme switcher */}
+      {/* Tab 2: Appearance */}
+      {tab === 'appearance' && (
+        <div className="bg-bg-surface border border-border-subtle rounded-lg p-5 max-w-2xl">
           <div>
-            <h3 className="text-sm font-semibold text-text-primary mb-1">
-              Giao diện ứng dụng (Theme Mode)
+            <h3 className="text-sm font-semibold text-text-primary mb-3">
+              Chế độ hiển thị
             </h3>
-            <p className="text-xs text-text-secondary mb-3">
-              Lựa chọn chế độ hiển thị phù hợp với thị giác của bạn.
-            </p>
-            <div className="flex gap-3">
+            <div className="flex flex-col sm:flex-row gap-3">
               <button
                 type="button"
                 onClick={() => setTheme('light')}
@@ -232,7 +255,7 @@ export const Settings = () => {
                     : 'border-border-subtle bg-bg-elevated text-text-secondary hover:text-text-primary'
                 }`}
               >
-                <Sun className="w-4 h-4" /> Chế độ Sáng (Light)
+                <Sun className="w-4 h-4" /> Sáng
               </button>
               <button
                 type="button"
@@ -243,7 +266,7 @@ export const Settings = () => {
                     : 'border-border-subtle bg-bg-elevated text-text-secondary hover:text-text-primary'
                 }`}
               >
-                <Moon className="w-4 h-4" /> Chế độ Tối (Dark)
+                <Moon className="w-4 h-4" /> Tối
               </button>
               <button
                 type="button"
@@ -254,15 +277,26 @@ export const Settings = () => {
                     : 'border-border-subtle bg-bg-elevated text-text-secondary hover:text-text-primary'
                 }`}
               >
-                <Laptop className="w-4 h-4" /> Theo Hệ Thống
+                <Laptop className="w-4 h-4" /> Hệ thống
               </button>
             </div>
           </div>
+        </div>
+      )}
 
-          {/* Email notifications settings */}
-          <form onSubmit={handleSavePrefs} className="border-t border-border-subtle pt-5 space-y-4">
+      {/* Tab 3: Notifications */}
+      {tab === 'notifications' && (
+        <div className="bg-bg-surface border border-border-subtle rounded-lg p-5 space-y-4 max-w-2xl">
+          {prefsSuccess && (
+            <div className="p-3 rounded bg-status-positive/10 border border-status-positive/30 text-xs text-status-positive flex items-center gap-2">
+              <CheckCircle2 className="w-4 h-4 shrink-0" />
+              <span>{prefsSuccess}</span>
+            </div>
+          )}
+
+          <form onSubmit={handleSavePrefs} className="space-y-4">
             <h3 className="text-sm font-semibold text-text-primary">
-              Cài đặt Kênh Email Cảnh báo (SMTP)
+              Cảnh báo qua email
             </h3>
 
             <label className="flex items-start gap-3 cursor-pointer">
@@ -277,7 +311,7 @@ export const Settings = () => {
                   Nhận email cảnh báo khi chạm mốc 80%, 90%, 100% ngân sách
                 </div>
                 <div className="text-[11px] text-text-secondary">
-                  Hệ thống tự động dispatch email đến {user?.email} qua máy chủ SMTP.
+                  Hệ thống tự động gửi email cảnh báo đến {user?.email}.
                 </div>
               </div>
             </label>
@@ -317,54 +351,67 @@ export const Settings = () => {
         </div>
       )}
 
-      {/* Tab 3: Security & Active Sessions */}
-      {tab === 'sessions' && (
-        <div className="bg-bg-surface border border-border-subtle rounded-lg p-5 space-y-4">
-          <div>
-            <h3 className="text-sm font-semibold text-text-primary">
-              Phiên đăng nhập đang hoạt động (FR-06)
-            </h3>
-            <p className="text-xs text-text-secondary mt-0.5">
-              Danh sách các thiết bị đang đăng nhập tài khoản. Bạn có thể thu hồi phiên và đăng xuất từ xa bất cứ lúc nào.
-            </p>
-          </div>
-
-          <div className="divide-y divide-border-subtle border border-border-subtle rounded">
-            {sessions.map((s) => (
-              <div
-                key={s.session_id}
-                className="p-3.5 flex items-center justify-between text-xs hover:bg-bg-elevated/50 transition-colors"
-              >
-                <div className="flex items-center gap-3">
-                  <div className="p-2 rounded bg-bg-elevated text-text-secondary">
-                    <Smartphone className="w-4 h-4" />
-                  </div>
-                  <div>
-                    <div className="font-semibold text-text-primary">
-                      {s.device_info || 'Trình duyệt Web'}
-                    </div>
-                    <div className="text-[11px] text-text-secondary mt-0.5">
-                      IP: {s.ip_address || '127.0.0.1'} &bull; Đăng nhập lúc: {formatDate(s.created_at, true)}
-                    </div>
-                  </div>
-                </div>
-
-                <Button
-                  variant="destructive"
-                  size="sm"
-                  onClick={() => handleRevokeSession(s.session_id)}
-                >
-                  Đăng xuất từ xa
-                </Button>
-              </div>
-            ))}
-          </div>
-
-          <div className="pt-3 border-t border-border-subtle flex justify-end">
-            <Button variant="secondary" size="sm" icon={LogOut} onClick={logout}>
-              Đăng xuất khỏi thiết bị này
+      {/* Tab 4: Security & Active Sessions */}
+      {tab === 'security' && (
+        <div className="bg-bg-surface border border-border-subtle rounded-lg p-5 space-y-4 max-w-2xl">
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+            <div>
+              <h3 className="text-sm font-semibold text-text-primary">
+                Phiên đăng nhập đang hoạt động
+              </h3>
+              <p className="text-xs text-text-secondary mt-0.5">
+                Thu hồi quyền truy cập từ xa đối với các thiết bị bạn không còn sử dụng.
+              </p>
+            </div>
+            <Button variant="secondary" size="sm" icon={LogOut} onClick={logout} className="shrink-0">
+              Đăng xuất thiết bị này
             </Button>
           </div>
+
+          {sessions.length === 0 ? (
+            <div className="py-8 text-center text-xs text-text-secondary border border-border-subtle rounded">
+              Không có phiên đăng nhập nào đang hoạt động.
+            </div>
+          ) : (
+            <div className="divide-y divide-border-subtle border border-border-subtle rounded">
+              {sessions.map((s) => {
+                const { label, isMobile } = parseDeviceInfo(s.device_info);
+                const DeviceIcon = isMobile ? Smartphone : Laptop;
+                return (
+                  <div
+                    key={s.session_id}
+                    className="p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs hover:bg-bg-elevated/50 transition-colors"
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="p-2 rounded bg-bg-elevated text-text-secondary shrink-0">
+                        <DeviceIcon className="w-4 h-4" />
+                      </div>
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2">
+                          <span className="font-semibold text-text-primary truncate">{label}</span>
+                          <span className="text-[10px] px-1.5 py-0.5 rounded bg-status-positive/10 text-status-positive font-medium shrink-0">
+                            Đang hoạt động
+                          </span>
+                        </div>
+                        <div className="text-[11px] text-text-secondary mt-0.5">
+                          IP: {s.ip_address || '127.0.0.1'} &bull; Đăng nhập lúc {formatDate(s.created_at, true)}
+                        </div>
+                      </div>
+                    </div>
+
+                    <Button
+                      variant="destructive"
+                      size="sm"
+                      onClick={() => handleRevokeSession(s.session_id)}
+                      className="shrink-0 self-end sm:self-center"
+                    >
+                      Đăng xuất từ xa
+                    </Button>
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </div>
       )}
     </div>
