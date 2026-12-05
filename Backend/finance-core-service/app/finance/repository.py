@@ -144,7 +144,7 @@ class FinanceRepository:
                             )
 
                     # 3. In-DB Budget Recalculation if it is an EXPENSE
-                    if trans_type == "EXPENSE" and category_id:
+                    if trans_type == "EXPENSE":
                         alerts_to_trigger = await FinanceRepository._check_and_update_budgets_atomic(
                             conn, user_id, category_id, trans_date
                         )
@@ -204,10 +204,10 @@ class FinanceRepository:
                             )
 
                     # Compute new fields
-                    new_type = payload.get("type", old_type)
+                    new_type = payload.get("type") if payload.get("type") is not None else old_type
                     new_amount = Decimal(str(payload["amount"])) if "amount" in payload and payload["amount"] is not None else old_amount
-                    new_wallet_id = payload.get("wallet_id", old_wallet_id)
-                    new_to_wallet_id = payload.get("to_wallet_id", old_to_wallet_id)
+                    new_wallet_id = payload["wallet_id"] if payload.get("wallet_id") is not None else old_wallet_id
+                    new_to_wallet_id = payload["to_wallet_id"] if payload.get("to_wallet_id") is not None else old_to_wallet_id
 
                     # Apply new balance
                     if new_type == "INCOME" and new_wallet_id:
@@ -245,9 +245,9 @@ class FinanceRepository:
                         await cur.execute(sql, tuple(params))
 
                     # Re-check budget if updated transaction is expense
-                    final_cat = payload.get("category_id", trans["category_id"])
-                    final_date = payload.get("transaction_date", trans["transaction_date"])
-                    if new_type == "EXPENSE" and final_cat:
+                    final_cat = payload.get("category_id") if payload.get("category_id") is not None else trans["category_id"]
+                    final_date = payload.get("transaction_date") if payload.get("transaction_date") is not None else trans["transaction_date"]
+                    if new_type == "EXPENSE":
                         alerts_to_trigger = await FinanceRepository._check_and_update_budgets_atomic(
                             conn, user_id, final_cat, final_date
                         )
@@ -365,40 +365,55 @@ class FinanceRepository:
     # --- BUDGETS ---
     @staticmethod
     async def fetch_user_alert_threshold(user_id: str) -> int:
-        async with httpx.AsyncClient(timeout=2.0) as client:
-            resp = await client.get(
-                f"{settings.NOTIFICATION_SERVICE_URL}/api/notifications/internal/preferences/{user_id}",
-                headers={"X-Internal-Service-Key": settings.INTERNAL_SERVICE_KEY},
-            )
-            if resp.status_code == 200:
-                val = resp.json().get("data", {}).get("alert_threshold")
-                if isinstance(val, int) and 1 <= val <= 100:
-                    return val
+        try:
+            async with httpx.AsyncClient(timeout=2.0) as client:
+                resp = await client.get(
+                    f"{settings.NOTIFICATION_SERVICE_URL}/api/notifications/internal/preferences/{user_id}",
+                    headers={"X-Internal-Service-Key": settings.INTERNAL_SERVICE_KEY},
+                )
+                if resp.status_code == 200:
+                    val = resp.json().get("data", {}).get("alert_threshold")
+                    if isinstance(val, int) and 1 <= val <= 100:
+                        return val
+        except Exception:
+            pass
         return 80
 
     @staticmethod
     async def _check_and_update_budgets_atomic(
-        conn, user_id: str, category_id: str, trans_date: datetime.datetime
+        conn, user_id: str, category_id: Optional[str], trans_date: datetime.datetime
     ) -> List[Dict[str, Any]]:
         alerts = []
         date_str = trans_date.strftime("%Y-%m-%d") if isinstance(trans_date, (datetime.datetime, datetime.date)) else str(trans_date)[:10]
 
         children_map, parent_map = await FinanceRepository.fetch_category_hierarchy()
         alert_threshold = await FinanceRepository.fetch_user_alert_threshold(user_id)
-        related_cat_ids = [category_id]
-        if category_id in parent_map:
-            related_cat_ids.append(parent_map[category_id])
+        related_cat_ids = []
+        if category_id:
+            related_cat_ids.append(category_id)
+            if category_id in parent_map:
+                related_cat_ids.append(parent_map[category_id])
 
         async with conn.cursor(aiomysql.DictCursor) as cur:
-            fmt = ",".join(["%s"] * len(related_cat_ids))
-            sql = f"""
-            SELECT * FROM budgets 
-            WHERE user_id = %s 
-              AND start_date <= %s AND end_date >= %s
-              AND (category_id IN ({fmt}) OR category_id IS NULL)
-            FOR UPDATE
-            """
-            params = [user_id, date_str, date_str] + related_cat_ids
+            if related_cat_ids:
+                fmt = ",".join(["%s"] * len(related_cat_ids))
+                sql = f"""
+                SELECT * FROM budgets 
+                WHERE user_id = %s 
+                  AND start_date <= %s AND end_date >= %s
+                  AND (category_id IN ({fmt}) OR category_id IS NULL)
+                FOR UPDATE
+                """
+                params = [user_id, date_str, date_str] + related_cat_ids
+            else:
+                sql = """
+                SELECT * FROM budgets 
+                WHERE user_id = %s 
+                  AND start_date <= %s AND end_date >= %s
+                  AND category_id IS NULL
+                FOR UPDATE
+                """
+                params = [user_id, date_str, date_str]
             await cur.execute(sql, tuple(params))
             budgets = await cur.fetchall()
 
@@ -798,21 +813,21 @@ class FinanceRepository:
                 async with conn.cursor(aiomysql.DictCursor) as cur:
                     # Lock and check from_wallet
                     await cur.execute(
-                        "SELECT * FROM wallets WHERE wallet_id = %s AND user_id = %s FOR UPDATE",
+                        "SELECT * FROM wallets WHERE wallet_id = %s AND user_id = %s AND status = 'ACTIVE' FOR UPDATE",
                         (from_wallet_id, user_id),
                     )
                     from_w = await cur.fetchone()
                     if not from_w:
-                        raise AppError("WALLET_NOT_FOUND", "Không tìm thấy ví nguồn", status_code=404)
+                        raise AppError("WALLET_NOT_FOUND", "Không tìm thấy ví nguồn đang hoạt động", status_code=404)
 
                     # Lock and check to_wallet
                     await cur.execute(
-                        "SELECT * FROM wallets WHERE wallet_id = %s AND user_id = %s FOR UPDATE",
+                        "SELECT * FROM wallets WHERE wallet_id = %s AND user_id = %s AND status = 'ACTIVE' FOR UPDATE",
                         (to_wallet_id, user_id),
                     )
                     to_w = await cur.fetchone()
                     if not to_w:
-                        raise AppError("WALLET_NOT_FOUND", "Không tìm thấy ví đích", status_code=404)
+                        raise AppError("WALLET_NOT_FOUND", "Không tìm thấy ví đích đang hoạt động", status_code=404)
 
                     # Deduct from from_wallet, add to to_wallet
                     await cur.execute(

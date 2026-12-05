@@ -1,5 +1,6 @@
 import random
 import string
+import uuid
 import datetime
 import jwt
 from typing import Optional
@@ -29,6 +30,7 @@ def create_refresh_token(user_id: str) -> str:
     payload = {
         "sub": user_id,
         "type": "refresh",
+        "jti": str(uuid.uuid4()),
         "iat": now,
         "exp": expire,
     }

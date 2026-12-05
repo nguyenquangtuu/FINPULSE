@@ -33,7 +33,6 @@ PUBLIC_PREFIXES = (
     "/api/auth/login-request",
     "/api/auth/verify-otp",
     "/api/auth/refresh-token",
-    "/api/auth/demo-login",
     "/health",
     "/metrics",
     "/docs",
@@ -111,6 +110,12 @@ async def gateway_auth_and_proxy_middleware(request: Request, call_next):
         token = auth_header.split(" ")[1]
         try:
             claims = jwt.decode(token, settings.JWT_SECRET, algorithms=[settings.JWT_ALGORITHM])
+            if claims.get("type") != "access":
+                return JSONResponse(
+                    status_code=401,
+                    content={"success": False, "error": {"code": "INVALID_TOKEN", "message": "Token không phải Access Token"}},
+                    headers=get_cors_headers(request),
+                )
             injected_headers["X-User-Id"] = claims["sub"]
             injected_headers["X-User-Role"] = claims.get("role", "USER")
             injected_headers["X-User-Email"] = claims.get("email", "")

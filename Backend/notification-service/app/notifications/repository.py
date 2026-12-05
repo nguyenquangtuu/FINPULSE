@@ -95,6 +95,13 @@ class NotificationRepository:
 
     @staticmethod
     async def update_preferences(user_id: str, payload: dict) -> Dict[str, Any]:
+        current = await NotificationRepository.get_preferences(user_id)
+        merged = {
+            "email_alerts_enabled": payload.get("email_alerts_enabled", current.get("email_alerts_enabled", True)),
+            "alert_threshold": payload.get("alert_threshold", current.get("alert_threshold", 80)),
+            "daily_reminder_enabled": payload.get("daily_reminder_enabled", current.get("daily_reminder_enabled", True)),
+            "daily_reminder_time": payload.get("daily_reminder_time", current.get("daily_reminder_time", "20:00")),
+        }
         async with db_pool.acquire() as conn:
             async with conn.cursor() as cur:
                 await cur.execute(
@@ -109,10 +116,10 @@ class NotificationRepository:
                     """,
                     (
                         user_id,
-                        payload.get("email_alerts_enabled", True),
-                        payload.get("alert_threshold", 80),
-                        payload.get("daily_reminder_enabled", True),
-                        payload.get("daily_reminder_time", "20:00"),
+                        merged["email_alerts_enabled"],
+                        merged["alert_threshold"],
+                        merged["daily_reminder_enabled"],
+                        merged["daily_reminder_time"],
                     ),
                 )
         return await NotificationRepository.get_preferences(user_id)

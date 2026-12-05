@@ -1,6 +1,7 @@
 import logging
 from typing import Dict, List
 from fastapi import WebSocket
+from fastapi.encoders import jsonable_encoder
 
 logger = logging.getLogger("notification-service.websocket")
 
@@ -26,10 +27,11 @@ class ConnectionManager:
 
     async def send_to_user(self, user_id: str, message: dict):
         if user_id in self.active_connections:
+            encoded = jsonable_encoder(message)
             dead_connections = []
             for ws in self.active_connections[user_id]:
                 try:
-                    await ws.send_json(message)
+                    await ws.send_json(encoded)
                 except Exception as e:
                     logger.warning(f"Error sending message to user {user_id} via WebSocket: {e}")
                     dead_connections.append(ws)

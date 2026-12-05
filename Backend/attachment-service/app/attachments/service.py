@@ -18,8 +18,10 @@ class AttachmentService:
             raise AppError("INVALID_FILE_TYPE", "Chỉ hỗ trợ tệp ảnh (JPEG, PNG) hoặc tài liệu PDF (BR-08)", status_code=400)
         
         file_size = len(file_bytes)
+        if file_size == 0:
+            raise AppError("EMPTY_FILE", "Tệp đính kèm rỗng (0 byte)", status_code=400)
         if file_size > MAX_FILE_SIZE:
-            raise AppError("FILE_TOO_LARGE", "Dung lượng tệp vượt quá giới hạn cho phép (tối đa 10MB - BR-08)", status_code=400)
+            raise AppError("FILE_TOO_LARGE", "Dung lượng tệp vượt quá giới hạn cho phép (tối đa 10MB)", status_code=400)
 
         # Generate storage key
         file_ext = file_name.split(".")[-1] if "." in file_name else "bin"

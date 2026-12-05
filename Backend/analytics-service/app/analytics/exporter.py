@@ -39,10 +39,12 @@ class FinancialExporter:
         
         for t in transactions:
             cat_name = cat_map.get(t.get("category_id"), {}).get("name", "Chưa phân loại")
+            t_type = t.get("type")
+            type_label = "Thu" if t_type == "INCOME" else ("Chuyển khoản" if t_type == "TRANSFER" else "Chi")
             writer.writerow([
                 t.get("transaction_id", ""),
                 str(t.get("transaction_date", ""))[:19],
-                "Thu" if t.get("type") == "INCOME" else "Chi",
+                type_label,
                 cat_name,
                 f"{float(t.get('amount', 0)):,.0f}",
                 t.get("note", ""),
@@ -74,7 +76,8 @@ class FinancialExporter:
         # Rows
         for t in transactions:
             cat_name = cat_map.get(t.get("category_id"), {}).get("name", "Chưa phân loại")
-            trans_type = "Khoản Thu" if t.get("type") == "INCOME" else "Khoản Chi"
+            t_type = t.get("type")
+            trans_type = "Khoản Thu" if t_type == "INCOME" else ("Chuyển khoản" if t_type == "TRANSFER" else "Khoản Chi")
             ws.append([
                 t.get("transaction_id", ""),
                 str(t.get("transaction_date", ""))[:19],
@@ -153,7 +156,8 @@ class FinancialExporter:
         table_rows = [["Ngày", "Loại", "Danh Mục", "Số Tiền (VND)", "Ghi Chú"]]
         for t in transactions[:100]: # top 100 for PDF layout
             cat_name = cat_map.get(t.get("category_id"), {}).get("name", "Chưa phân loại")
-            t_type = "Thu" if t.get("type") == "INCOME" else "Chi"
+            raw_type = t.get("type")
+            t_type = "Thu" if raw_type == "INCOME" else ("Chuyển" if raw_type == "TRANSFER" else "Chi")
             table_rows.append([
                 str(t.get("transaction_date", ""))[:10],
                 t_type,

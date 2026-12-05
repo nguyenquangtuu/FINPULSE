@@ -19,7 +19,7 @@ class CategoryRepository:
                         COALESCE(uco.color, c.color) AS color,
                         c.parent_id,
                         CASE 
-                            WHEN c.user_id IS NULL THEN COALESCE(uco.is_archived, FALSE)
+                            WHEN c.user_id IS NULL THEN (c.is_archived OR COALESCE(uco.is_archived, FALSE))
                             ELSE c.is_archived 
                         END AS is_archived,
                         c.created_at,
@@ -46,7 +46,7 @@ class CategoryRepository:
             COALESCE(uco.color, c.color) AS color,
             c.parent_id,
             CASE 
-                WHEN c.user_id IS NULL THEN COALESCE(uco.is_archived, FALSE)
+                WHEN c.user_id IS NULL THEN (c.is_archived OR COALESCE(uco.is_archived, FALSE))
                 ELSE c.is_archived 
             END AS is_archived,
             c.created_at,
@@ -60,10 +60,8 @@ class CategoryRepository:
         
         if not include_archived:
             sql += """
-            AND (
-                (c.user_id IS NOT NULL AND c.is_archived = FALSE) OR
-                (c.user_id IS NULL AND (uco.is_archived IS NULL OR uco.is_archived = FALSE))
-            )
+            AND c.is_archived = FALSE
+            AND COALESCE(uco.is_archived, FALSE) = FALSE
             """
         if category_type:
             sql += " AND c.type = %s"
