@@ -20,9 +20,11 @@ CREATE TABLE IF NOT EXISTS notifications (
 CREATE TABLE IF NOT EXISTS notification_preferences (
     user_id CHAR(36) PRIMARY KEY,
     email_alerts_enabled BOOLEAN NOT NULL DEFAULT TRUE,
+    alert_threshold TINYINT UNSIGNED NOT NULL DEFAULT 80,
     daily_reminder_enabled BOOLEAN NOT NULL DEFAULT TRUE,
     daily_reminder_time CHAR(5) NOT NULL DEFAULT '20:00',
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    CONSTRAINT chk_alert_threshold CHECK (alert_threshold > 0 AND alert_threshold <= 100),
     CONSTRAINT chk_reminder_time CHECK (REGEXP_LIKE(daily_reminder_time, '^([01][0-9]|2[0-3]):[0-5][0-9]$'))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 

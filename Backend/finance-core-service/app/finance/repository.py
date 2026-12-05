@@ -364,6 +364,19 @@ class FinanceRepository:
 
     # --- BUDGETS ---
     @staticmethod
+    async def fetch_user_alert_threshold(user_id: str) -> int:
+        async with httpx.AsyncClient(timeout=2.0) as client:
+            resp = await client.get(
+                f"{settings.NOTIFICATION_SERVICE_URL}/api/notifications/internal/preferences/{user_id}",
+                headers={"X-Internal-Service-Key": settings.INTERNAL_SERVICE_KEY},
+            )
+            if resp.status_code == 200:
+                val = resp.json().get("data", {}).get("alert_threshold")
+                if isinstance(val, int) and 1 <= val <= 100:
+                    return val
+        return 80
+
+    @staticmethod
     async def _check_and_update_budgets_atomic(
         conn, user_id: str, category_id: str, trans_date: datetime.datetime
     ) -> List[Dict[str, Any]]:
@@ -371,6 +384,7 @@ class FinanceRepository:
         date_str = trans_date.strftime("%Y-%m-%d") if isinstance(trans_date, (datetime.datetime, datetime.date)) else str(trans_date)[:10]
 
         children_map, parent_map = await FinanceRepository.fetch_category_hierarchy()
+        alert_threshold = await FinanceRepository.fetch_user_alert_threshold(user_id)
         related_cat_ids = [category_id]
         if category_id in parent_map:
             related_cat_ids.append(parent_map[category_id])
@@ -398,7 +412,7 @@ class FinanceRepository:
                 limit = Decimal(str(b["amount_limit"]))
                 pct = float((spent / limit) * 100) if limit > 0 else 0.0
 
-                # Check thresholds (80%, 90%, 100%) using normalized budget_alerts table
+                # Check user-configured alert threshold using normalized budget_alerts table
                 await cur.execute(
                     "SELECT threshold_percent FROM budget_alerts WHERE budget_id = %s",
                     (b["budget_id"],),
@@ -406,18 +420,12 @@ class FinanceRepository:
                 triggered = {r["threshold_percent"] for r in await cur.fetchall()}
 
                 threshold_to_alert = None
-                for t in (100, 90, 80):
-                    if pct >= t and t not in triggered:
-                        threshold_to_alert = t
-                        break
-
-                if threshold_to_alert:
-                    for t in (80, 90, 100):
-                        if t <= threshold_to_alert and t not in triggered:
-                            await cur.execute(
-                                "INSERT IGNORE INTO budget_alerts (budget_id, threshold_percent) VALUES (%s, %s)",
-                                (b["budget_id"], t),
-                            )
+                if pct >= alert_threshold and alert_threshold not in triggered:
+                    threshold_to_alert = alert_threshold
+                    await cur.execute(
+                        "INSERT IGNORE INTO budget_alerts (budget_id, threshold_percent) VALUES (%s, %s)",
+                        (b["budget_id"], alert_threshold),
+                    )
 
                 if threshold_to_alert:
                     alerts.append({

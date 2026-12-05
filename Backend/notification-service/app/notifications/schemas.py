@@ -1,4 +1,4 @@
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from typing import Optional, Any
 from datetime import datetime
 
@@ -28,5 +28,6 @@ class NotificationResponse(BaseModel):
 
 class NotificationPreferenceUpdate(BaseModel):
     email_alerts_enabled: Optional[bool] = None
+    alert_threshold: Optional[int] = Field(default=None, ge=1, le=100)
     daily_reminder_enabled: Optional[bool] = None
     daily_reminder_time: Optional[str] = None

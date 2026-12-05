@@ -1,8 +1,11 @@
 import asyncio
+import datetime
 import logging
 import os
 import httpx
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
+
+VN_TZ = datetime.timezone(datetime.timedelta(hours=7))
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] [cron-worker] %(message)s")
 logger = logging.getLogger("cron-worker")
@@ -28,38 +31,35 @@ async def run_recurring_transactions_job():
         logger.warning(f"Could not connect to finance-core-service: {e}")
 
 async def run_daily_reminders_job():
-    logger.info("Executing scheduled job: check daily expense logging reminders...")
+    now_hhmm = datetime.datetime.now(VN_TZ).strftime("%H:%M")
     try:
-        payload = {
-            "user_id": "22222222-2222-2222-2222-222222222222", # Demo user reminder
-            "title": "Nhắc nhở ghi sổ thu chi hôm nay",
-            "content": "Đừng quên dành 1 phút cập nhật các khoản chi tiêu trong ngày trên FINPULSE nhé!",
-        }
         async with httpx.AsyncClient(timeout=10.0) as client:
             resp = await client.post(
-                f"{NOTIFICATION_SERVICE_URL}/api/notifications/internal/remind-daily",
-                json=payload,
+                f"{NOTIFICATION_SERVICE_URL}/api/notifications/internal/remind-daily/dispatch",
+                params={"time_hhmm": now_hhmm},
                 headers={"X-Internal-Service-Key": INTERNAL_SERVICE_KEY},
             )
             if resp.status_code == 200:
-                logger.info("Daily reminder sent successfully")
+                sent = resp.json().get("data", {}).get("sent_count", 0)
+                if sent > 0:
+                    logger.info(f"Daily reminders dispatched at {now_hhmm}: {sent} user(s)")
             else:
-                logger.warning(f"Reminder job returned status {resp.status_code}")
+                logger.warning(f"Reminder dispatch returned status {resp.status_code}")
     except Exception as e:
         logger.warning(f"Could not connect to notification-service: {e}")
 
 async def main():
     logger.info("Starting Automated Task Worker (Cron Job Scheduler)...")
-    
+
     # Run once at startup
     await asyncio.sleep(5)
     await run_recurring_transactions_job()
 
     scheduler = AsyncIOScheduler()
-    # Check recurring transactions every 2 minutes in background
+    # Check recurring transactions every 2 minutes
     scheduler.add_job(run_recurring_transactions_job, "interval", minutes=2)
-    # Check reminders daily (simulated interval of 30 minutes for demo)
-    scheduler.add_job(run_daily_reminders_job, "interval", minutes=30)
+    # Check due daily reminders every minute against each user's daily_reminder_time
+    scheduler.add_job(run_daily_reminders_job, "interval", minutes=1)
     scheduler.start()
 
     try:

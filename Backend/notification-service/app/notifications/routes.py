@@ -69,6 +69,11 @@ async def trigger_test_notification(claims: dict = Depends(get_current_user_clai
     return success(data=record, message="Đã gửi thông báo thử nghiệm thành công")
 
 # --- INTERNAL INTER-SERVICE CALLS ---
+@router.get("/internal/preferences/{user_id}", dependencies=[Depends(verify_internal_key)])
+async def get_preferences_internal(user_id: str):
+    prefs = await NotificationRepository.get_preferences(user_id)
+    return success(data=prefs)
+
 @router.post("/internal/budget-alert", dependencies=[Depends(verify_internal_key)])
 async def trigger_budget_alert_internal(payload: BudgetAlertPayload):
     record = await NotificationService.process_budget_alert(payload.model_dump())
@@ -81,6 +86,19 @@ async def trigger_daily_reminder_internal(payload: ReminderPayload):
         return success(data=record, message="Gửi nhắc nhở thành công")
     count = await NotificationService.broadcast_daily_reminder(payload.title, payload.content)
     return success(data={"sent_count": count}, message=f"Đã gửi nhắc nhở tới {count} người dùng")
+
+@router.post("/internal/remind-daily/dispatch", dependencies=[Depends(verify_internal_key)])
+async def dispatch_due_daily_reminders(time_hhmm: str = Query(..., pattern=r"^([01][0-9]|2[0-3]):[0-5][0-9]$")):
+    user_ids = await NotificationRepository.list_due_reminder_users(time_hhmm)
+    sent_count = 0
+    for uid in user_ids:
+        await NotificationService.process_daily_reminder(
+            uid,
+            "Nhắc nhở ghi sổ thu chi hôm nay",
+            "Đừng quên dành 1 phút cập nhật các khoản chi tiêu trong ngày trên FINPULSE nhé!",
+        )
+        sent_count += 1
+    return success(data={"time": time_hhmm, "sent_count": sent_count}, message="Đã quét và gửi nhắc nhở đến hạn")
 
 # --- WEBSOCKET REAL-TIME ENDPOINT ---
 @router.websocket("/ws")

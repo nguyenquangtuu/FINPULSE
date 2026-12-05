@@ -87,6 +87,7 @@ class NotificationRepository:
                     return {
                         "user_id": user_id,
                         "email_alerts_enabled": True,
+                        "alert_threshold": 80,
                         "daily_reminder_enabled": True,
                         "daily_reminder_time": "20:00",
                     }
@@ -98,18 +99,34 @@ class NotificationRepository:
             async with conn.cursor() as cur:
                 await cur.execute(
                     """
-                    INSERT INTO notification_preferences (user_id, email_alerts_enabled, daily_reminder_enabled, daily_reminder_time)
-                    VALUES (%s, %s, %s, %s)
+                    INSERT INTO notification_preferences (user_id, email_alerts_enabled, alert_threshold, daily_reminder_enabled, daily_reminder_time)
+                    VALUES (%s, %s, %s, %s, %s)
                     ON DUPLICATE KEY UPDATE
                         email_alerts_enabled = VALUES(email_alerts_enabled),
+                        alert_threshold = VALUES(alert_threshold),
                         daily_reminder_enabled = VALUES(daily_reminder_enabled),
                         daily_reminder_time = VALUES(daily_reminder_time)
                     """,
                     (
                         user_id,
                         payload.get("email_alerts_enabled", True),
+                        payload.get("alert_threshold", 80),
                         payload.get("daily_reminder_enabled", True),
                         payload.get("daily_reminder_time", "20:00"),
                     ),
                 )
         return await NotificationRepository.get_preferences(user_id)
+
+    @staticmethod
+    async def list_due_reminder_users(current_hhmm: str) -> List[str]:
+        async with db_pool.acquire() as conn:
+            async with conn.cursor(aiomysql.DictCursor) as cur:
+                await cur.execute(
+                    """
+                    SELECT user_id FROM notification_preferences
+                    WHERE daily_reminder_enabled = TRUE AND daily_reminder_time = %s
+                    """,
+                    (current_hhmm,),
+                )
+                rows = await cur.fetchall()
+                return [r["user_id"] for r in rows]
