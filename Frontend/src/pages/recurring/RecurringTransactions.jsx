@@ -1,14 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import {
-  Repeat,
   Plus,
-  Calendar,
-  Clock,
   Play,
   CheckCircle2,
-  AlertCircle,
-  ArrowDownLeft,
-  ArrowUpRight,
 } from 'lucide-react';
 import api from '../../services/api';
 import { formatCurrency, formatDate } from '../../utils/formatters';
@@ -37,50 +31,27 @@ export const RecurringTransactions = () => {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
 
-  // Sample recurring rules state
-  const [rules, setRules] = useState([
-    {
-      recurring_id: 'r1',
-      type: 'EXPENSE',
-      category_name: 'Nhà cửa & Hóa đơn',
-      amount: 3500000,
-      frequency: 'MONTHLY',
-      next_run_date: '2026-12-01',
-      note: 'Tiền thuê phòng trọ',
-      is_active: true,
-    },
-    {
-      recurring_id: 'r2',
-      type: 'EXPENSE',
-      category_name: 'Nhà cửa & Hóa đơn',
-      amount: 250000,
-      frequency: 'MONTHLY',
-      next_run_date: '2026-12-05',
-      note: 'Gói cước Internet cáp quang',
-      is_active: true,
-    },
-    {
-      recurring_id: 'r3',
-      type: 'INCOME',
-      category_name: 'Tiền lương',
-      amount: 15000000,
-      frequency: 'MONTHLY',
-      next_run_date: '2026-12-05',
-      note: 'Nhận lương công ty hàng tháng',
-      is_active: true,
-    },
-  ]);
+  const [rules, setRules] = useState([]);
+  const [loading, setLoading] = useState(true);
+
+  const loadData = async () => {
+    setLoading(true);
+    try {
+      const [cRes, rRes] = await Promise.all([
+        api.get('/api/categories?format=flat'),
+        api.get('/api/finance/recurring'),
+      ]);
+      setCategories(cRes.data || []);
+      setRules(rRes.data || []);
+    } catch (err) {
+      console.error(err);
+    } finally {
+      setLoading(false);
+    }
+  };
 
   useEffect(() => {
-    const loadCategories = async () => {
-      try {
-        const res = await api.get('/api/categories?format=flat');
-        setCategories(res.data || []);
-      } catch (err) {
-        console.error(err);
-      }
-    };
-    loadCategories();
+    loadData();
   }, []);
 
   const handleCreate = async (e) => {
@@ -107,18 +78,7 @@ export const RecurringTransactions = () => {
         note,
       });
 
-      const cat = categories.find((c) => c.category_id === categoryId);
-      const newRule = {
-        recurring_id: Date.now().toString(),
-        type,
-        category_name: cat ? cat.name : 'Danh mục',
-        amount: Number(amount),
-        frequency,
-        next_run_date: nextRunDate,
-        note,
-        is_active: true,
-      };
-      setRules((prev) => [newRule, ...prev]);
+      await loadData();
       setModalOpen(false);
       setStatusMessage('Thêm quy tắc giao dịch định kỳ thành công!');
       setTimeout(() => setStatusMessage(''), 3000);
@@ -134,7 +94,7 @@ export const RecurringTransactions = () => {
     setStatusMessage('');
     try {
       const res = await api.post('/api/finance/recurring/execute-due');
-      setStatusMessage(`Tiến trình Automated Task Worker đã quét thành công: ${res.data?.executed_count || 0} giao dịch đến hạn được tự động sinh!`);
+      setStatusMessage(`Tiến trình quét tự động đã hoàn tất: ${res.data?.executed_count || 0} giao dịch đến hạn được tạo tự động!`);
     } catch (err) {
       setStatusMessage('Không thể thực thi quét định kỳ lúc này: ' + (err.message || 'Thất bại'));
     } finally {
@@ -154,10 +114,10 @@ export const RecurringTransactions = () => {
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div>
           <h1 className="text-xl font-bold tracking-tight text-text-primary">
-            Giao dịch lặp định kỳ (Recurring)
+            Giao dịch định kỳ
           </h1>
           <p className="text-xs text-text-secondary mt-0.5">
-            Cấu hình các khoản chi cố định (tiền nhà, internet, điện nước, lương) để tiến trình tự động (Automated Task Worker) sinh bản ghi đúng chu kỳ.
+            Lập lịch tự động cho các khoản thu chi cố định theo chu kỳ.
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -199,7 +159,7 @@ export const RecurringTransactions = () => {
           <table className="w-full text-left text-xs">
             <thead className="bg-bg-elevated border-b border-border-subtle text-text-secondary uppercase text-[11px] font-semibold tracking-wider">
               <tr>
-                <th className="py-3 px-4">Tên khoản / Ghi chú</th>
+                <th className="py-3 px-4">Ghi chú</th>
                 <th className="py-3 px-4">Loại</th>
                 <th className="py-3 px-4">Danh mục</th>
                 <th className="py-3 px-4">Tần suất</th>
@@ -209,45 +169,60 @@ export const RecurringTransactions = () => {
               </tr>
             </thead>
             <tbody className="divide-y divide-border-subtle">
-              {rules.map((rule) => {
-                const isIncome = rule.type === 'INCOME';
-                return (
-                  <tr key={rule.recurring_id} className="hover:bg-bg-elevated/60 transition-colors">
-                    <td className="py-3 px-4 font-medium text-text-primary">
-                      {rule.note}
-                    </td>
-                    <td className="py-3 px-4">
-                      <Badge variant={isIncome ? 'positive' : 'negative'}>
-                        {isIncome ? 'Thu nhập' : 'Chi tiêu'}
-                      </Badge>
-                    </td>
-                    <td className="py-3 px-4 text-text-secondary">
-                      {rule.category_name}
-                    </td>
-                    <td className="py-3 px-4">
-                      <span className="inline-flex items-center gap-1 font-medium text-text-primary">
-                        <Clock className="w-3.5 h-3.5 text-text-secondary" />
+              {loading ? (
+                <tr>
+                  <td colSpan={7} className="py-12 text-center text-text-secondary">
+                    Đang tải danh sách giao dịch định kỳ...
+                  </td>
+                </tr>
+              ) : rules.length === 0 ? (
+                <tr>
+                  <td colSpan={7} className="py-12 text-center text-text-secondary">
+                    Chưa có quy tắc giao dịch định kỳ nào. Nhấn &ldquo;Tạo quy tắc mới&rdquo; để bắt đầu.
+                  </td>
+                </tr>
+              ) : (
+                rules.map((rule) => {
+                  const isIncome = rule.type === 'INCOME';
+                  const catName =
+                    rule.category_name ||
+                    categories.find((c) => c.category_id === rule.category_id)?.name ||
+                    'Chưa phân loại';
+                  return (
+                    <tr key={rule.recurring_id} className="hover:bg-bg-elevated/60 transition-colors">
+                      <td className="py-3 px-4 font-medium text-text-primary">
+                        {rule.note || '—'}
+                      </td>
+                      <td className="py-3 px-4">
+                        <Badge variant={isIncome ? 'positive' : 'negative'}>
+                          {isIncome ? 'Thu nhập' : 'Chi tiêu'}
+                        </Badge>
+                      </td>
+                      <td className="py-3 px-4 text-text-secondary">
+                        {catName}
+                      </td>
+                      <td className="py-3 px-4 font-medium text-text-primary">
                         {frequencyLabel[rule.frequency] || rule.frequency}
-                      </span>
-                    </td>
-                    <td className="py-3 px-4 text-text-secondary tabular-nums">
-                      {formatDate(rule.next_run_date)}
-                    </td>
-                    <td
-                      className={`py-3 px-4 text-right font-semibold tabular-nums ${
-                        isIncome ? 'text-status-positive' : 'text-status-negative'
-                      }`}
-                    >
-                      {isIncome ? '+' : '-'}{formatCurrency(rule.amount, user?.currency)}
-                    </td>
-                    <td className="py-3 px-4 text-right">
-                      <Badge variant={rule.is_active ? 'positive' : 'neutral'}>
-                        {rule.is_active ? 'Đang hoạt động' : 'Tạm dừng'}
-                      </Badge>
-                    </td>
-                  </tr>
-                );
-              })}
+                      </td>
+                      <td className="py-3 px-4 text-text-secondary tabular-nums">
+                        {formatDate(rule.next_run_date)}
+                      </td>
+                      <td
+                        className={`py-3 px-4 text-right font-semibold tabular-nums ${
+                          isIncome ? 'text-status-positive' : 'text-status-negative'
+                        }`}
+                      >
+                        {isIncome ? '+' : '-'}{formatCurrency(rule.amount, user?.currency)}
+                      </td>
+                      <td className="py-3 px-4 text-right">
+                        <Badge variant={rule.is_active ? 'positive' : 'neutral'}>
+                          {rule.is_active ? 'Đang hoạt động' : 'Tạm dừng'}
+                        </Badge>
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
             </tbody>
           </table>
         </div>
@@ -297,7 +272,7 @@ export const RecurringTransactions = () => {
           </div>
 
           <Input
-            label="Tên khoản / Mô tả"
+            label="Ghi chú"
             placeholder="Ví dụ: Tiền thuê nhà, Tiền mạng, Lương..."
             value={note}
             onChange={(e) => setNote(e.target.value)}
@@ -339,9 +314,9 @@ export const RecurringTransactions = () => {
             value={frequency}
             onChange={(e) => setFrequency(e.target.value)}
           >
-            <option value="MONTHLY">Hàng tháng (Monthly)</option>
-            <option value="WEEKLY">Hàng tuần (Weekly)</option>
-            <option value="DAILY">Hàng ngày (Daily)</option>
+            <option value="MONTHLY">Hàng tháng</option>
+            <option value="WEEKLY">Hàng tuần</option>
+            <option value="DAILY">Hàng ngày</option>
           </Select>
 
           <Input
