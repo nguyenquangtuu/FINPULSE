@@ -4,6 +4,7 @@ import {
   TrendingUp,
   FileSpreadsheet,
   FileText,
+  Calendar,
 } from 'lucide-react';
 import {
   AreaChart,
@@ -15,14 +16,17 @@ import {
   ResponsiveContainer,
 } from 'recharts';
 import api from '../../services/api';
+import { useNotifications } from '../../contexts/NotificationContext';
 import { formatCurrency, formatDate } from '../../utils/formatters';
 import { useAuth } from '../../contexts/AuthContext';
 import { Button } from '../../components/common/Button';
 import { Select } from '../../components/common/Select';
+import { DateRangePicker } from '../../components/common/DateRangePicker';
 import { Badge } from '../../components/common/Badge';
 
 export const AnalyticsReports = () => {
   const { user } = useAuth();
+  const { showToast } = useNotifications();
   const [summary, setSummary] = useState({
     total_income: 0,
     total_expense: 0,
@@ -34,15 +38,56 @@ export const AnalyticsReports = () => {
   const [insights, setInsights] = useState(null);
   const [loading, setLoading] = useState(true);
   const [exporting, setExporting] = useState('');
+  const [period, setPeriod] = useState('ALL'); // 'ALL' | 'THIS_MONTH' | 'LAST_MONTH' | 'LAST_3_MONTHS' | 'THIS_YEAR' | 'CUSTOM'
+  const [customFrom, setCustomFrom] = useState('');
+  const [customTo, setCustomTo] = useState('');
+
+  const getDateRange = (p) => {
+    const toLocalYMD = (d) =>
+      `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    const now = new Date();
+    if (p === 'THIS_MONTH') {
+      return {
+        from_date: `${toLocalYMD(new Date(now.getFullYear(), now.getMonth(), 1))}T00:00:00`,
+        to_date: `${toLocalYMD(new Date(now.getFullYear(), now.getMonth() + 1, 0))}T23:59:59`,
+      };
+    }
+    if (p === 'LAST_MONTH') {
+      return {
+        from_date: `${toLocalYMD(new Date(now.getFullYear(), now.getMonth() - 1, 1))}T00:00:00`,
+        to_date: `${toLocalYMD(new Date(now.getFullYear(), now.getMonth(), 0))}T23:59:59`,
+      };
+    }
+    if (p === 'LAST_3_MONTHS') {
+      return {
+        from_date: `${toLocalYMD(new Date(now.getFullYear(), now.getMonth() - 2, 1))}T00:00:00`,
+        to_date: `${toLocalYMD(new Date(now.getFullYear(), now.getMonth() + 1, 0))}T23:59:59`,
+      };
+    }
+    if (p === 'THIS_YEAR') {
+      return {
+        from_date: `${now.getFullYear()}-01-01T00:00:00`,
+        to_date: `${now.getFullYear()}-12-31T23:59:59`,
+      };
+    }
+    if (p === 'CUSTOM') {
+      const range = {};
+      if (customFrom) range.from_date = `${customFrom}T00:00:00`;
+      if (customTo) range.to_date = `${customTo}T23:59:59`;
+      return range;
+    }
+    return {};
+  };
 
   const loadAnalytics = async () => {
     setLoading(true);
     try {
+      const params = getDateRange(period);
       const [sumRes, trendRes, breakRes, insightRes] = await Promise.all([
-        api.get('/api/analytics/cashflow'),
-        api.get('/api/analytics/trends'),
-        api.get('/api/analytics/breakdown'),
-        api.get('/api/analytics/insights'),
+        api.get('/api/analytics/cashflow', { params }),
+        api.get('/api/analytics/trends', { params }),
+        api.get('/api/analytics/breakdown', { params }),
+        api.get('/api/analytics/insights', { params }),
       ]);
 
       setSummary(sumRes.data || {});
@@ -58,12 +103,14 @@ export const AnalyticsReports = () => {
 
   useEffect(() => {
     loadAnalytics();
-  }, []);
+  }, [period, customFrom, customTo]);
 
   const handleExport = async (format) => {
     setExporting(format);
     try {
-      const response = await api.get(`/api/analytics/export?format=${format}`, {
+      const params = { format, ...getDateRange(period) };
+      const response = await api.get('/api/analytics/export', {
+        params,
         responseType: 'blob',
       });
 
@@ -85,7 +132,7 @@ export const AnalyticsReports = () => {
       document.body.removeChild(link);
       window.URL.revokeObjectURL(url);
     } catch (err) {
-      alert('Lỗi xuất báo cáo: ' + (err.message || 'Thất bại'));
+      showToast('Không thể xuất báo cáo', err.message || 'Thất bại', 'ERROR');
     } finally {
       setExporting('');
     }
@@ -104,8 +151,18 @@ export const AnalyticsReports = () => {
           </p>
         </div>
 
-        {/* 1-Click Export Actions */}
-        <div className="flex items-center gap-2">
+        {/* Period & Export Actions */}
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <DateRangePicker
+            mode="dashboard"
+            fromDate={customFrom}
+            toDate={customTo}
+            onChange={(from, to) => {
+              setPeriod('CUSTOM');
+              setCustomFrom(from);
+              setCustomTo(to);
+            }}
+          />
           <Button
             variant="secondary"
             size="sm"
@@ -167,49 +224,50 @@ export const AnalyticsReports = () => {
         </div>
       </div>
 
-      {/* Financial Insights Card */}
-      {insights && (
-        <div className="bg-bg-surface border border-border-subtle rounded-lg p-5">
-          <div className="flex items-center gap-2 text-xs font-semibold text-accent-primary mb-3">
-            <TrendingUp className="w-4 h-4" />
-            <span>Điểm nổi bật trong kỳ</span>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
-            {insights.top_category && (
-              <div className="p-3 bg-bg-elevated rounded border border-border-subtle flex items-start gap-3">
-                <div className="w-8 h-8 rounded bg-status-negative/15 text-status-negative flex items-center justify-center font-bold text-xs shrink-0">
-                  #1
+      {/* Financial Insights */}
+      {insights && (insights.top_category || insights.peak_day) && (
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 text-xs">
+          {insights.top_category && (
+            <div className="bg-bg-surface border border-border-subtle rounded-lg p-4 flex items-center justify-between gap-4">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-9 h-9 rounded-lg bg-rose-500/15 text-rose-600 flex items-center justify-center shrink-0">
+                  <TrendingUp className="w-4 h-4" />
                 </div>
-                <div>
-                  <div className="text-text-secondary">Danh mục chiếm tỷ trọng cao nhất</div>
-                  <div className="font-bold text-text-primary text-sm mt-0.5">
+                <div className="min-w-0">
+                  <div className="text-text-secondary">Danh mục chi nhiều nhất</div>
+                  <div className="font-semibold text-text-primary text-sm mt-0.5 truncate">
                     {insights.top_category.category_name}
                   </div>
-                  <div className="text-status-negative font-semibold mt-0.5 tabular-nums">
-                    {formatCurrency(insights.top_category.amount, user?.currency)}
-                  </div>
                 </div>
               </div>
-            )}
-
-            {insights.peak_day && (
-              <div className="p-3 bg-bg-elevated rounded border border-border-subtle flex items-start gap-3">
-                <div className="w-8 h-8 rounded bg-status-warning/15 text-status-warning flex items-center justify-center font-bold text-xs shrink-0">
-                  ĐỈNH
+              <div className="text-right shrink-0">
+                <div className="text-sm font-bold text-status-negative tabular-nums">
+                  {formatCurrency(insights.top_category.amount, user?.currency)}
                 </div>
-                <div>
-                  <div className="text-text-secondary">Ngày chi tiêu đột biến nhiều nhất</div>
-                  <div className="font-bold text-text-primary text-sm mt-0.5">
+              </div>
+            </div>
+          )}
+
+          {insights.peak_day && (
+            <div className="bg-bg-surface border border-border-subtle rounded-lg p-4 flex items-center justify-between gap-4">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-9 h-9 rounded-lg bg-amber-500/15 text-amber-600 flex items-center justify-center shrink-0">
+                  <Calendar className="w-4 h-4" />
+                </div>
+                <div className="min-w-0">
+                  <div className="text-text-secondary">Ngày chi tiêu cao nhất</div>
+                  <div className="font-semibold text-text-primary text-sm mt-0.5 tabular-nums">
                     {formatDate(insights.peak_day.date)}
                   </div>
-                  <div className="text-text-secondary mt-0.5">
-                    Tổng chi: <strong className="text-text-primary tabular-nums">{formatCurrency(insights.peak_day.amount, user?.currency)}</strong>
-                  </div>
                 </div>
               </div>
-            )}
-          </div>
+              <div className="text-right shrink-0">
+                <div className="text-sm font-bold text-text-primary tabular-nums">
+                  {formatCurrency(insights.peak_day.amount, user?.currency)}
+                </div>
+              </div>
+            </div>
+          )}
         </div>
       )}
 
@@ -226,7 +284,7 @@ export const AnalyticsReports = () => {
             </div>
           ) : (
             <ResponsiveContainer width="100%" height="100%">
-              <AreaChart data={trends} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
+              <AreaChart data={trends} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
                 <defs>
                   <linearGradient id="incomeGrad" x1="0" y1="0" x2="0" y2="1">
                     <stop offset="5%" stopColor="var(--status-positive)" stopOpacity={0.3} />
@@ -249,7 +307,15 @@ export const AnalyticsReports = () => {
                   stroke="var(--text-secondary)"
                   fontSize={11}
                   tickLine={false}
-                  tickFormatter={(val) => `${(val / 1000).toFixed(0)}k`}
+                  axisLine={false}
+                  width={48}
+                  tickFormatter={(val) =>
+                    val >= 1000000
+                      ? `${+(val / 1000000).toFixed(1)}tr`
+                      : val >= 1000
+                      ? `${Math.round(val / 1000)}k`
+                      : `${val}`
+                  }
                 />
                 <Tooltip
                   formatter={(val) => formatCurrency(val, user?.currency)}

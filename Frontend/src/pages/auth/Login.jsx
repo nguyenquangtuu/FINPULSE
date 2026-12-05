@@ -100,7 +100,7 @@ export const Login = () => {
   };
 
   return (
-    <div className="min-h-screen w-screen flex items-center justify-center p-4 bg-bg-main text-text-primary">
+    <div className="min-h-screen supports-[height:100dvh]:min-h-dvh w-full flex items-center justify-center p-4 bg-bg-main text-text-primary">
       <div className="w-full max-w-md bg-bg-surface border border-border-subtle rounded-lg shadow-xl p-6 sm:p-8">
         {/* Brand */}
         <div className="flex flex-col items-center gap-2 mb-6 text-center">

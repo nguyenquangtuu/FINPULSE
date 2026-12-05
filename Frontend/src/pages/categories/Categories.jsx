@@ -2,7 +2,6 @@ import React, { useState, useEffect } from 'react';
 import {
   Plus,
   Edit2,
-  Archive,
   RotateCcw,
   EyeOff,
   Check,
@@ -202,7 +201,7 @@ export const Categories = () => {
       </div>
 
       {/* Filter Tabs */}
-      <div className="flex items-center gap-2 border-b border-border-subtle pb-2 text-xs">
+      <div className="flex flex-wrap items-center gap-2 text-xs">
         <button
           onClick={() => setActiveTab('ALL')}
           className={`px-3 py-1.5 rounded font-medium transition-colors cursor-pointer ${
@@ -217,7 +216,7 @@ export const Categories = () => {
           onClick={() => setActiveTab('EXPENSE')}
           className={`px-3 py-1.5 rounded font-medium transition-colors cursor-pointer ${
             activeTab === 'EXPENSE'
-              ? 'bg-status-negative text-white font-semibold'
+              ? 'bg-accent-primary text-white font-semibold'
               : 'text-text-secondary hover:text-text-primary hover:bg-bg-elevated'
           }`}
         >
@@ -227,7 +226,7 @@ export const Categories = () => {
           onClick={() => setActiveTab('INCOME')}
           className={`px-3 py-1.5 rounded font-medium transition-colors cursor-pointer ${
             activeTab === 'INCOME'
-              ? 'bg-status-positive text-white font-semibold'
+              ? 'bg-accent-primary text-white font-semibold'
               : 'text-text-secondary hover:text-text-primary hover:bg-bg-elevated'
           }`}
         >
@@ -237,12 +236,11 @@ export const Categories = () => {
           onClick={() => setActiveTab('ARCHIVED')}
           className={`px-3 py-1.5 rounded font-medium transition-colors cursor-pointer flex items-center gap-1.5 ${
             activeTab === 'ARCHIVED'
-              ? 'bg-text-secondary text-white font-semibold'
+              ? 'bg-accent-primary text-white font-semibold'
               : 'text-text-secondary hover:text-text-primary hover:bg-bg-elevated'
           }`}
         >
-          <Archive className="w-3.5 h-3.5" />
-          Đã lưu trữ ({archivedCategories.length})
+          Đã ẩn ({archivedCategories.length})
         </button>
       </div>
 
@@ -254,10 +252,10 @@ export const Categories = () => {
       ) : activeTab === 'ARCHIVED' ? (
         /* Archived Categories View */
         <div className="bg-bg-surface border border-border-subtle rounded-lg p-5 space-y-4">
-          <div className="flex items-center justify-between border-b border-border-subtle pb-3">
+          <div className="flex items-center justify-between">
             <h2 className="text-sm font-semibold text-text-primary flex items-center gap-2">
-              <Archive className="w-4 h-4 text-text-secondary" />
-              Danh mục đã lưu trữ
+              <EyeOff className="w-4 h-4 text-text-secondary" />
+              Danh mục đã ẩn
             </h2>
           </div>
 
@@ -270,31 +268,31 @@ export const Categories = () => {
               {archivedCategories.map((cat) => (
                 <div
                   key={cat.category_id}
-                  className="flex items-center justify-between p-3 rounded border border-border-subtle bg-bg-elevated/40"
+                  className="flex items-center justify-between gap-3 p-3.5 rounded-lg border border-border-subtle bg-bg-main/40 hover:bg-bg-elevated/50 transition-colors"
                 >
                   <div className="flex items-center gap-2.5 min-w-0">
                     <span
-                      className="w-3 h-3 rounded-full shrink-0 opacity-50"
+                      className="w-2.5 h-2.5 rounded-full shrink-0 opacity-60"
                       style={{ backgroundColor: cat.color }}
                     />
                     <div className="truncate">
-                      <span className="text-xs font-medium text-text-secondary line-through">
+                      <span className="text-xs font-medium text-text-primary/80">
                         {cat.name}
                       </span>
-                      <span className="block text-[10px] text-text-secondary/70">
+                      <span className="block text-[11px] text-text-secondary">
                         {cat.type === 'INCOME' ? 'Khoản thu' : 'Khoản chi'}
                       </span>
                     </div>
                   </div>
-                  <Button
-                    variant="secondary"
-                    size="xs"
-                    icon={RotateCcw}
+                  <button
+                    type="button"
                     onClick={() => handleRestore(cat)}
                     title="Khôi phục danh mục này"
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border border-border-subtle bg-bg-surface hover:bg-bg-elevated text-xs font-medium text-text-primary transition-colors shrink-0 cursor-pointer"
                   >
-                    Khôi phục
-                  </Button>
+                    <RotateCcw className="w-3.5 h-3.5 text-accent-primary" />
+                    <span>Khôi phục</span>
+                  </button>
                 </div>
               ))}
             </div>
@@ -302,11 +300,11 @@ export const Categories = () => {
         </div>
       ) : (
         /* Active Categories Grid */
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+        <div className={`grid grid-cols-1 ${activeTab === 'ALL' ? 'md:grid-cols-2' : ''} gap-6 items-start`}>
           {/* Expenses Column */}
           {(activeTab === 'ALL' || activeTab === 'EXPENSE') && (
             <div className="bg-bg-surface border border-border-subtle rounded-lg p-5">
-              <div className="flex items-center justify-between mb-4 pb-3 border-b border-border-subtle">
+              <div className="flex items-center justify-between mb-3">
                 <h2 className="text-sm font-semibold text-text-primary flex items-center gap-2">
                   <span className="w-2.5 h-2.5 rounded-full bg-status-negative" />
                   Danh mục Chi Tiêu
@@ -356,7 +354,7 @@ export const Categories = () => {
                         <button
                           onClick={() => handleArchive(cat)}
                           className="text-text-secondary hover:text-status-negative p-1 rounded hover:bg-bg-surface cursor-pointer transition-colors"
-                          title="Ẩn / Lưu trữ danh mục này"
+                          title="Ẩn danh mục này"
                         >
                           <EyeOff className="w-3.5 h-3.5" />
                         </button>
@@ -365,7 +363,7 @@ export const Categories = () => {
 
                     {/* Subcategories (Children) */}
                     {cat.children && cat.children.length > 0 && (
-                      <div className="mt-2.5 pl-3.5 border-l-2 border-border-subtle space-y-1.5 pt-1">
+                      <div className="mt-2 ml-1.5 pl-4 border-l border-border-subtle space-y-1">
                         {cat.children.map((sub) => (
                           <div
                             key={sub.category_id}
@@ -390,7 +388,7 @@ export const Categories = () => {
                               <button
                                 onClick={() => handleArchive(sub)}
                                 className="text-text-secondary hover:text-status-negative p-0.5 rounded hover:bg-bg-elevated cursor-pointer"
-                                title="Ẩn / Lưu trữ"
+                                title="Ẩn danh mục"
                               >
                                 <EyeOff className="w-3 h-3" />
                               </button>
@@ -408,7 +406,7 @@ export const Categories = () => {
           {/* Income Column */}
           {(activeTab === 'ALL' || activeTab === 'INCOME') && (
             <div className="bg-bg-surface border border-border-subtle rounded-lg p-5">
-              <div className="flex items-center justify-between mb-4 pb-3 border-b border-border-subtle">
+              <div className="flex items-center justify-between mb-3">
                 <h2 className="text-sm font-semibold text-text-primary flex items-center gap-2">
                   <span className="w-2.5 h-2.5 rounded-full bg-status-positive" />
                   Danh mục Thu Nhập
@@ -458,7 +456,7 @@ export const Categories = () => {
                         <button
                           onClick={() => handleArchive(cat)}
                           className="text-text-secondary hover:text-status-negative p-1 rounded hover:bg-bg-surface cursor-pointer transition-colors"
-                          title="Ẩn / Lưu trữ"
+                          title="Ẩn danh mục"
                         >
                           <EyeOff className="w-3.5 h-3.5" />
                         </button>
@@ -467,7 +465,7 @@ export const Categories = () => {
 
                     {/* Subcategories (Children) */}
                     {cat.children && cat.children.length > 0 && (
-                      <div className="mt-2.5 pl-3.5 border-l-2 border-border-subtle space-y-1.5 pt-1">
+                      <div className="mt-2 ml-1.5 pl-4 border-l border-border-subtle space-y-1">
                         {cat.children.map((sub) => (
                           <div
                             key={sub.category_id}
@@ -492,7 +490,7 @@ export const Categories = () => {
                               <button
                                 onClick={() => handleArchive(sub)}
                                 className="text-text-secondary hover:text-status-negative p-0.5 rounded hover:bg-bg-elevated cursor-pointer"
-                                title="Ẩn / Lưu trữ"
+                                title="Ẩn danh mục"
                               >
                                 <EyeOff className="w-3 h-3" />
                               </button>

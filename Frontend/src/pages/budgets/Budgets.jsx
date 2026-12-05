@@ -374,7 +374,7 @@ export const Budgets = () => {
             <option value="YEAR">Hàng năm</option>
           </Select>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <Input
               label="Từ ngày"
               type="date"

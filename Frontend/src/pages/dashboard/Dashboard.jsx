@@ -26,6 +26,8 @@ import api from '../../services/api';
 import { formatCurrency, formatDate } from '../../utils/formatters';
 import { useAuth } from '../../contexts/AuthContext';
 import { Button } from '../../components/common/Button';
+import { Select } from '../../components/common/Select';
+import { DateRangePicker } from '../../components/common/DateRangePicker';
 import { Badge } from '../../components/common/Badge';
 
 export const Dashboard = () => {
@@ -43,16 +45,57 @@ export const Dashboard = () => {
   const [trends, setTrends] = useState([]);
   const [wallets, setWallets] = useState([]);
   const [netWorth, setNetWorth] = useState(0);
+  const [period, setPeriod] = useState('THIS_MONTH'); // 'THIS_MONTH' | 'LAST_MONTH' | 'LAST_3_MONTHS' | 'THIS_YEAR' | 'ALL' | 'CUSTOM'
+  const [customFrom, setCustomFrom] = useState('');
+  const [customTo, setCustomTo] = useState('');
+
+  const getDateRange = (p) => {
+    const toLocalYMD = (d) =>
+      `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    const now = new Date();
+    if (p === 'THIS_MONTH') {
+      return {
+        from_date: `${toLocalYMD(new Date(now.getFullYear(), now.getMonth(), 1))}T00:00:00`,
+        to_date: `${toLocalYMD(new Date(now.getFullYear(), now.getMonth() + 1, 0))}T23:59:59`,
+      };
+    }
+    if (p === 'LAST_MONTH') {
+      return {
+        from_date: `${toLocalYMD(new Date(now.getFullYear(), now.getMonth() - 1, 1))}T00:00:00`,
+        to_date: `${toLocalYMD(new Date(now.getFullYear(), now.getMonth(), 0))}T23:59:59`,
+      };
+    }
+    if (p === 'LAST_3_MONTHS') {
+      return {
+        from_date: `${toLocalYMD(new Date(now.getFullYear(), now.getMonth() - 2, 1))}T00:00:00`,
+        to_date: `${toLocalYMD(new Date(now.getFullYear(), now.getMonth() + 1, 0))}T23:59:59`,
+      };
+    }
+    if (p === 'THIS_YEAR') {
+      return {
+        from_date: `${now.getFullYear()}-01-01T00:00:00`,
+        to_date: `${now.getFullYear()}-12-31T23:59:59`,
+      };
+    }
+    if (p === 'CUSTOM') {
+      const range = {};
+      if (customFrom) range.from_date = `${customFrom}T00:00:00`;
+      if (customTo) range.to_date = `${customTo}T23:59:59`;
+      return range;
+    }
+    return {};
+  };
 
   useEffect(() => {
     const fetchDashboardData = async () => {
       try {
+        const params = getDateRange(period);
         const [cashflowRes, transRes, budgetRes, breakdownRes, trendRes, walletRes] = await Promise.allSettled([
-          api.get('/api/analytics/cashflow'),
-          api.get('/api/finance/transactions?limit=6'),
+          api.get('/api/analytics/cashflow', { params }),
+          api.get('/api/finance/transactions', { params: { limit: 6, ...params } }),
           api.get('/api/finance/budgets'),
-          api.get('/api/analytics/breakdown'),
-          api.get('/api/analytics/trends'),
+          api.get('/api/analytics/breakdown', { params }),
+          api.get('/api/analytics/trends', { params }),
           api.get('/api/finance/wallets'),
         ]);
 
@@ -74,7 +117,7 @@ export const Dashboard = () => {
     };
 
     fetchDashboardData();
-  }, []);
+  }, [period, customFrom, customTo]);
 
   // Compute remaining budget (avoid double-counting global + category budgets)
   const overallBudgets = budgets.filter((b) => !b.category_id);
@@ -97,7 +140,17 @@ export const Dashboard = () => {
             Thu chi, số dư và tiến độ ngân sách trong kỳ.
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <DateRangePicker
+            mode="dashboard"
+            fromDate={customFrom}
+            toDate={customTo}
+            onChange={(from, to) => {
+              setPeriod('CUSTOM');
+              setCustomFrom(from);
+              setCustomTo(to);
+            }}
+          />
           <Link to="/wallets">
             <Button variant="secondary" size="sm" icon={Wallet}>
               Ví tiền
@@ -231,7 +284,7 @@ export const Dashboard = () => {
               </div>
             ) : (
               <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={trends} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
+                <BarChart data={trends} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
                   <CartesianGrid strokeDasharray="3 3" vertical={false} opacity={0.3} />
                   <XAxis
                     dataKey="date"
@@ -241,10 +294,18 @@ export const Dashboard = () => {
                     tickLine={false}
                   />
                   <YAxis
+                    width={48}
                     stroke="var(--text-secondary)"
                     fontSize={11}
                     tickLine={false}
-                    tickFormatter={(val) => `${(val / 1000).toFixed(0)}k`}
+                    axisLine={false}
+                    tickFormatter={(val) =>
+                      val >= 1000000
+                        ? `${+(val / 1000000).toFixed(1)}tr`
+                        : val >= 1000
+                        ? `${(val / 1000).toFixed(0)}k`
+                        : `${val}`
+                    }
                   />
                   <Tooltip
                     formatter={(val) => formatCurrency(val, user?.currency)}

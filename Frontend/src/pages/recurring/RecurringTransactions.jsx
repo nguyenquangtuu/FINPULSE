@@ -2,7 +2,8 @@ import React, { useState, useEffect } from 'react';
 import {
   Plus,
   Play,
-  CheckCircle2,
+  Pause,
+  Edit2,
   Trash2,
 } from 'lucide-react';
 import api from '../../services/api';
@@ -21,7 +22,9 @@ export const RecurringTransactions = () => {
   const { user } = useAuth();
   const { showToast } = useNotifications();
   const [categories, setCategories] = useState([]);
+  const [wallets, setWallets] = useState([]);
   const [modalOpen, setModalOpen] = useState(false);
+  const [editingRule, setEditingRule] = useState(null);
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [deleting, setDeleting] = useState(false);
   const [runningManual, setRunningManual] = useState(false);
@@ -35,6 +38,7 @@ export const RecurringTransactions = () => {
   // Form
   const [type, setType] = useState('EXPENSE');
   const [categoryId, setCategoryId] = useState('');
+  const [walletId, setWalletId] = useState('');
   const [amount, setAmount] = useState('');
   const [frequency, setFrequency] = useState('MONTHLY');
   const [nextRunDate, setNextRunDate] = useState(getTodayLocalYMD);
@@ -48,12 +52,14 @@ export const RecurringTransactions = () => {
   const loadData = async () => {
     setLoading(true);
     try {
-      const [cRes, rRes] = await Promise.all([
+      const [cRes, rRes, wRes] = await Promise.all([
         api.get('/api/categories?format=flat'),
         api.get('/api/finance/recurring'),
+        api.get('/api/finance/wallets'),
       ]);
       setCategories(cRes.data || []);
       setRules(rRes.data || []);
+      setWallets(wRes.data?.wallets || []);
     } catch (err) {
       console.error(err);
     } finally {
@@ -64,6 +70,45 @@ export const RecurringTransactions = () => {
   useEffect(() => {
     loadData();
   }, []);
+
+  const openCreateModal = () => {
+    setEditingRule(null);
+    setType('EXPENSE');
+    setCategoryId('');
+    const defaultW = wallets.find((w) => w.is_default) || wallets[0];
+    setWalletId(defaultW ? defaultW.wallet_id : '');
+    setAmount('');
+    setFrequency('MONTHLY');
+    setNextRunDate(getTodayLocalYMD());
+    setNote('');
+    setError('');
+    setModalOpen(true);
+  };
+
+  const openEditModal = (rule) => {
+    setEditingRule(rule);
+    setType(rule.type || 'EXPENSE');
+    setCategoryId(rule.category_id || '');
+    setWalletId(rule.wallet_id || '');
+    setAmount(String(Math.round(Number(rule.amount) || 0)));
+    setFrequency(rule.frequency || 'MONTHLY');
+    setNextRunDate(rule.next_run_date ? String(rule.next_run_date).slice(0, 10) : getTodayLocalYMD());
+    setNote(rule.note || '');
+    setError('');
+    setModalOpen(true);
+  };
+
+  const handleToggleActive = async (rule) => {
+    try {
+      await api.put(`/api/finance/recurring/${rule.recurring_id}`, {
+        is_active: !rule.is_active,
+      });
+      showToast(rule.is_active ? 'Đã tạm dừng giao dịch định kỳ' : 'Đã kích hoạt lại giao dịch định kỳ');
+      await loadData();
+    } catch (err) {
+      showToast('Không thể cập nhật trạng thái', err.message || 'Thất bại', 'ERROR');
+    }
+  };
 
   const handleCreate = async (e) => {
     e.preventDefault();
@@ -79,21 +124,30 @@ export const RecurringTransactions = () => {
     setSubmitting(true);
     setError('');
 
+    const payload = {
+      category_id: categoryId,
+      wallet_id: walletId || undefined,
+      amount: Number(amount),
+      type,
+      frequency,
+      next_run_date: nextRunDate,
+      note,
+    };
+
     try {
-      await api.post('/api/finance/recurring', {
-        category_id: categoryId,
-        amount: Number(amount),
-        type,
-        frequency,
-        next_run_date: nextRunDate,
-        note,
-      });
+      if (editingRule) {
+        await api.put(`/api/finance/recurring/${editingRule.recurring_id}`, payload);
+        showToast('Đã cập nhật giao dịch định kỳ');
+      } else {
+        await api.post('/api/finance/recurring', payload);
+        showToast('Đã tạo giao dịch định kỳ');
+      }
 
       await loadData();
       setModalOpen(false);
-      showToast('Đã tạo giao dịch định kỳ');
+      setEditingRule(null);
     } catch (err) {
-      setError(err.message || 'Lỗi tạo lịch lặp');
+      setError(err.message || 'Lỗi lưu lịch lặp');
     } finally {
       setSubmitting(false);
     }
@@ -152,38 +206,99 @@ export const RecurringTransactions = () => {
         </div>
         <div className="flex items-center gap-2">
           <Button
-            variant="secondary"
-            size="sm"
-            icon={Play}
-            loading={runningManual}
-            onClick={handleTriggerManualCron}
-            title="Kích hoạt kiểm tra tác vụ tự động ngay lập tức"
-          >
-            Chạy quét định kỳ thủ công
-          </Button>
-          <Button
             variant="primary"
             size="sm"
             icon={Plus}
-            onClick={() => {
-              setType('EXPENSE');
-              setCategoryId('');
-              setAmount('');
-              setFrequency('MONTHLY');
-              setNextRunDate(getTodayLocalYMD());
-              setNote('');
-              setError('');
-              setModalOpen(true);
-            }}
+            onClick={openCreateModal}
           >
             Tạo quy tắc mới
           </Button>
         </div>
       </div>
 
-      {/* Rules Table */}
+      {/* Rules List (Mobile Cards + Desktop Table) */}
       <div className="bg-bg-surface border border-border-subtle rounded-lg overflow-hidden shadow-xs">
-        <div className="overflow-x-auto">
+        {/* Mobile Card View */}
+        <div className="md:hidden divide-y divide-border-subtle">
+          {loading ? (
+            <div className="py-12 px-4 text-center text-xs text-text-secondary">
+              Đang tải danh sách giao dịch định kỳ...
+            </div>
+          ) : rules.length === 0 ? (
+            <div className="py-12 px-4 text-center text-xs text-text-secondary">
+              Chưa có quy tắc giao dịch định kỳ nào. Nhấn &ldquo;Tạo quy tắc mới&rdquo; để bắt đầu.
+            </div>
+          ) : (
+            rules.map((rule) => {
+              const isIncome = rule.type === 'INCOME';
+              const catName =
+                rule.category_name ||
+                categories.find((c) => c.category_id === rule.category_id)?.name ||
+                'Chưa phân loại';
+              return (
+                <div key={rule.recurring_id} className="p-3.5 space-y-2">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <Badge variant={isIncome ? 'positive' : 'negative'}>
+                          {isIncome ? 'Thu nhập' : 'Chi tiêu'}
+                        </Badge>
+                        <Badge variant={rule.is_active ? 'positive' : 'neutral'}>
+                          {rule.is_active ? 'Đang hoạt động' : 'Tạm dừng'}
+                        </Badge>
+                      </div>
+                      <div className="mt-1.5 text-xs font-semibold text-text-primary truncate">
+                        {rule.note || catName}
+                      </div>
+                      <div className="text-[11px] text-text-secondary mt-0.5">
+                        {catName} &bull; {frequencyLabel[rule.frequency] || rule.frequency}
+                      </div>
+                    </div>
+                    <div
+                      className={`text-sm font-bold tabular-nums whitespace-nowrap ${
+                        isIncome ? 'text-status-positive' : 'text-status-negative'
+                      }`}
+                    >
+                      {isIncome ? '+' : '-'}{formatCurrency(rule.amount, user?.currency)}
+                    </div>
+                  </div>
+                  <div className="flex items-center justify-between pt-1 text-[11px] text-text-secondary">
+                    <span className="tabular-nums">Kỳ tới: {formatDate(rule.next_run_date)}</span>
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => handleToggleActive(rule)}
+                        className="p-1.5 rounded text-text-secondary hover:text-accent-primary hover:bg-accent-primary/10 transition-colors cursor-pointer"
+                        title={rule.is_active ? 'Tạm dừng' : 'Kích hoạt lại'}
+                      >
+                        {rule.is_active ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => openEditModal(rule)}
+                        className="p-1.5 rounded text-text-secondary hover:text-accent-primary hover:bg-accent-primary/10 transition-colors cursor-pointer"
+                        title="Chỉnh sửa"
+                      >
+                        <Edit2 className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteRule(rule)}
+                        className="p-1.5 rounded text-text-secondary hover:text-status-negative hover:bg-status-negative/10 transition-colors cursor-pointer"
+                        title="Xóa quy tắc"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              );
+            })
+          )}
+        </div>
+
+        {/* Desktop Table View */}
+        <div className="hidden md:block overflow-x-auto">
           <table className="w-full text-left text-xs">
             <thead className="bg-bg-elevated border-b border-border-subtle text-text-secondary uppercase text-[11px] font-semibold tracking-wider">
               <tr>
@@ -248,7 +363,23 @@ export const RecurringTransactions = () => {
                           {rule.is_active ? 'Đang hoạt động' : 'Tạm dừng'}
                         </Badge>
                       </td>
-                      <td className="py-3 px-4 text-right">
+                      <td className="py-3 px-4 text-right whitespace-nowrap">
+                        <button
+                          type="button"
+                          onClick={() => handleToggleActive(rule)}
+                          className="p-1 rounded text-text-secondary hover:text-accent-primary hover:bg-accent-primary/10 transition-colors cursor-pointer mr-1"
+                          title={rule.is_active ? 'Tạm dừng' : 'Kích hoạt lại'}
+                        >
+                          {rule.is_active ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4" />}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => openEditModal(rule)}
+                          className="p-1 rounded text-text-secondary hover:text-accent-primary hover:bg-accent-primary/10 transition-colors cursor-pointer mr-1"
+                          title="Chỉnh sửa"
+                        >
+                          <Edit2 className="w-4 h-4" />
+                        </button>
                         <button
                           type="button"
                           onClick={() => handleDeleteRule(rule)}
@@ -267,11 +398,11 @@ export const RecurringTransactions = () => {
         </div>
       </div>
 
-      {/* Create Modal */}
+      {/* Create / Edit Modal */}
       <Modal
         isOpen={modalOpen}
         onClose={() => setModalOpen(false)}
-        title="Thêm giao dịch định kỳ"
+        title={editingRule ? 'Chỉnh sửa giao dịch định kỳ' : 'Thêm giao dịch định kỳ'}
       >
         <form onSubmit={handleCreate} className="space-y-4">
           {error && (
@@ -334,6 +465,19 @@ export const RecurringTransactions = () => {
           />
 
           <Select
+            label="Ví tiền"
+            value={walletId}
+            onChange={(e) => setWalletId(e.target.value)}
+          >
+            <option value="">Ví mặc định</option>
+            {wallets.map((w) => (
+              <option key={w.wallet_id} value={w.wallet_id}>
+                {w.name}
+              </option>
+            ))}
+          </Select>
+
+          <Select
             label="Danh mục"
             value={categoryId}
             emptyText="Chưa có danh mục nào"
@@ -377,7 +521,7 @@ export const RecurringTransactions = () => {
               Hủy
             </Button>
             <Button type="submit" variant="primary" loading={submitting}>
-              Lưu quy tắc
+              {editingRule ? 'Lưu thay đổi' : 'Lưu quy tắc'}
             </Button>
           </div>
         </form>

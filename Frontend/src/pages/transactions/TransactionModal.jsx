@@ -523,11 +523,6 @@ export const TransactionModal = ({ isOpen, onClose, onSuccess, initialData = nul
                     onChange={handleFileUpload}
                   />
                 </label>
-                {attachmentId && (
-                  <span className="p-2 text-status-positive" title="Đã tải lên an toàn">
-                    <CheckCircle2 className="w-5 h-5" />
-                  </span>
-                )}
               </div>
             </div>
           )}

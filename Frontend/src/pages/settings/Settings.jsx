@@ -402,7 +402,7 @@ export const Settings = () => {
                     <div className="text-[11px] font-medium text-text-secondary mb-2">
                       Giờ nhắc
                     </div>
-                    <div className="flex items-center gap-2 max-w-[200px]">
+                    <div className="flex items-center gap-2 max-w-[240px]">
                       <Select
                         value={(reminderTime || '20:00').split(':')[0]}
                         onChange={(e) => {
@@ -446,7 +446,7 @@ export const Settings = () => {
       {/* Tab 4: Security & Active Sessions */}
       {tab === 'security' && (
         <div className="bg-bg-surface border border-border-subtle rounded-lg p-5 space-y-4 max-w-2xl">
-          <div className="flex items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center justify-between gap-3">
             <h2 className="text-sm font-semibold text-text-primary">
               Phiên đăng nhập đang hoạt động
             </h2>

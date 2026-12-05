@@ -18,6 +18,7 @@ import { Input } from '../../components/common/Input';
 import { Select } from '../../components/common/Select';
 import { Badge } from '../../components/common/Badge';
 import { ConfirmModal } from '../../components/common/ConfirmModal';
+import { DateRangePicker } from '../../components/common/DateRangePicker';
 import { TransactionModal } from './TransactionModal';
 import { Link } from 'react-router-dom';
 
@@ -33,7 +34,11 @@ export const Transactions = () => {
 
   const [typeFilter, setTypeFilter] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('');
+  const [walletFilter, setWalletFilter] = useState('');
+  const [fromDate, setFromDate] = useState('');
+  const [toDate, setToDate] = useState('');
   const [keyword, setKeyword] = useState('');
+  const [debouncedKeyword, setDebouncedKeyword] = useState('');
   const [loading, setLoading] = useState(true);
 
   const [modalOpen, setModalOpen] = useState(false);
@@ -63,7 +68,10 @@ export const Transactions = () => {
       };
       if (typeFilter) params.type = typeFilter;
       if (categoryFilter) params.category_id = categoryFilter;
-      if (keyword.trim()) params.keyword = keyword.trim();
+      if (walletFilter) params.wallet_id = walletFilter;
+      if (fromDate) params.from_date = `${fromDate}T00:00:00`;
+      if (toDate) params.to_date = `${toDate}T23:59:59`;
+      if (debouncedKeyword.trim()) params.keyword = debouncedKeyword.trim();
 
       const res = await api.get('/api/finance/transactions', { params });
       setTransactions(res.data.items || []);
@@ -80,8 +88,16 @@ export const Transactions = () => {
   }, []);
 
   useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedKeyword(keyword);
+      setPage(1);
+    }, 350);
+    return () => clearTimeout(timer);
+  }, [keyword]);
+
+  useEffect(() => {
     loadTransactions();
-  }, [page, typeFilter, categoryFilter]);
+  }, [page, typeFilter, categoryFilter, walletFilter, fromDate, toDate, debouncedKeyword]);
 
   const handleSearch = (e) => {
     e.preventDefault();
@@ -170,55 +186,97 @@ export const Transactions = () => {
       </div>
 
       {/* Filter & Search Bar */}
-      <div className="bg-bg-surface border border-border-subtle rounded-lg p-3.5 flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3 text-xs">
-        <form onSubmit={handleSearch} className="flex-1 flex items-center gap-2">
-          <div className="relative flex-1">
+      <div className="bg-bg-surface border border-border-subtle rounded-lg p-3.5 space-y-2.5 text-xs">
+        <div className="flex flex-col md:flex-row items-stretch md:items-center gap-2.5">
+          <div className="relative w-full md:w-80 shrink-0">
             <Search className="w-4 h-4 text-text-secondary absolute left-2.5 top-2.5" />
             <input
               type="text"
-              placeholder="Tìm kiếm theo từ khóa ghi chú..."
+              placeholder="Tìm kiếm theo ghi chú..."
               value={keyword}
               onChange={(e) => setKeyword(e.target.value)}
               className="w-full h-9 pl-8 pr-3 text-xs bg-bg-surface text-text-primary border border-border-subtle rounded transition-colors focus:outline-none focus:border-accent-primary focus:ring-2 focus:ring-accent-primary/20"
             />
           </div>
-          <Button type="submit" variant="secondary" size="sm">
-            Tìm kiếm
-          </Button>
-        </form>
 
-        <div className="flex items-center gap-2">
-          <Select
-            value={typeFilter}
-            onChange={(e) => {
-              setTypeFilter(e.target.value);
-              setPage(1);
-            }}
-            containerClassName="flex-1 md:flex-none md:w-40"
-            className="w-full h-9 text-xs"
-          >
-            <option value="">Tất cả loại</option>
-            <option value="EXPENSE">Chi tiêu</option>
-            <option value="INCOME">Thu nhập</option>
-            <option value="TRANSFER">Chuyển tiền</option>
-          </Select>
+          <div className="grid grid-cols-2 sm:flex sm:flex-wrap sm:items-center gap-2">
+            <Select
+              value={typeFilter}
+              onChange={(e) => {
+                setTypeFilter(e.target.value);
+                setPage(1);
+              }}
+              containerClassName="w-full sm:w-36"
+              className="w-full h-9 text-xs"
+            >
+              <option value="">Tất cả loại</option>
+              <option value="EXPENSE">Chi tiêu</option>
+              <option value="INCOME">Thu nhập</option>
+              <option value="TRANSFER">Chuyển tiền</option>
+            </Select>
 
-          <Select
-            value={categoryFilter}
-            onChange={(e) => {
-              setCategoryFilter(e.target.value);
-              setPage(1);
-            }}
-            containerClassName="flex-1 md:flex-none md:w-48"
-            className="w-full h-9 text-xs"
-          >
-            <option value="">Tất cả danh mục</option>
-            {categories.map((c) => (
-              <option key={c.category_id} value={c.category_id}>
-                {c.name}
-              </option>
-            ))}
-          </Select>
+            <Select
+              value={walletFilter}
+              onChange={(e) => {
+                setWalletFilter(e.target.value);
+                setPage(1);
+              }}
+              containerClassName="w-full sm:w-40"
+              className="w-full h-9 text-xs"
+            >
+              <option value="">Tất cả ví</option>
+              {wallets.map((w) => (
+                <option key={w.wallet_id} value={w.wallet_id}>
+                  {w.name}
+                </option>
+              ))}
+            </Select>
+
+            <Select
+              value={categoryFilter}
+              onChange={(e) => {
+                setCategoryFilter(e.target.value);
+                setPage(1);
+              }}
+              containerClassName="w-full sm:w-44"
+              className="w-full h-9 text-xs"
+            >
+              <option value="">Tất cả danh mục</option>
+              {categories.map((c) => (
+                <option key={c.category_id} value={c.category_id}>
+                  {c.name}
+                </option>
+              ))}
+            </Select>
+
+            <DateRangePicker
+              fromDate={fromDate}
+              toDate={toDate}
+              onChange={(from, to) => {
+                setFromDate(from);
+                setToDate(to);
+                setPage(1);
+              }}
+            />
+
+            {(typeFilter || categoryFilter || walletFilter || fromDate || toDate || keyword) && (
+              <button
+                type="button"
+                onClick={() => {
+                  setTypeFilter('');
+                  setCategoryFilter('');
+                  setWalletFilter('');
+                  setFromDate('');
+                  setToDate('');
+                  setKeyword('');
+                  setPage(1);
+                }}
+                className="h-9 px-2 text-xs text-accent-primary hover:underline font-medium cursor-pointer"
+              >
+                Xóa lọc
+              </button>
+            )}
+          </div>
         </div>
       </div>
 
@@ -402,8 +460,8 @@ export const Transactions = () => {
                       {/* Wallet */}
                       <td className="py-3 px-4 whitespace-nowrap text-text-primary">
                         {isTransfer ? (
-                          <span className="font-semibold text-accent-primary flex items-center gap-1 text-[11px]">
-                            {fromW?.name || 'Ví'} ➔ {toW?.name || 'Ví'}
+                          <span className="font-medium text-text-primary flex items-center gap-1 text-xs">
+                            {fromW?.name || 'Ví'} &rarr; {toW?.name || 'Ví'}
                           </span>
                         ) : (
                           <span className="text-text-secondary">
@@ -415,7 +473,7 @@ export const Transactions = () => {
                       {/* Category */}
                       <td className="py-3 px-4 whitespace-nowrap font-medium text-text-primary">
                         {isTransfer ? (
-                          <span className="text-text-secondary/70 italic text-[11px]">Luân chuyển ví</span>
+                          <span className="text-text-secondary/50">&mdash;</span>
                         ) : (
                           <span className="flex items-center gap-1.5">
                             <span
@@ -490,31 +548,33 @@ export const Transactions = () => {
         </div>
 
         {/* Pagination Bar */}
-        <div className="p-3 border-t border-border-subtle flex items-center justify-end gap-2 text-xs text-text-secondary">
-          <button
-            type="button"
-            disabled={page <= 1}
-            onClick={() => setPage((p) => Math.max(1, p - 1))}
-            title="Trang trước"
-            aria-label="Trang trước"
-            className="p-1.5 rounded border border-border-subtle bg-bg-surface text-text-secondary hover:text-text-primary hover:bg-bg-elevated disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
-          >
-            <ChevronLeft className="w-4 h-4" />
-          </button>
-          <span className="font-semibold text-text-primary tabular-nums px-1">
-            {page} / {totalPages}
-          </span>
-          <button
-            type="button"
-            disabled={page >= totalPages}
-            onClick={() => setPage((p) => p + 1)}
-            title="Trang sau"
-            aria-label="Trang sau"
-            className="p-1.5 rounded border border-border-subtle bg-bg-surface text-text-secondary hover:text-text-primary hover:bg-bg-elevated disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
-          >
-            <ChevronRight className="w-4 h-4" />
-          </button>
-        </div>
+        {totalPages > 1 && (
+          <div className="p-3 border-t border-border-subtle flex items-center justify-end gap-2 text-xs text-text-secondary">
+            <button
+              type="button"
+              disabled={page <= 1}
+              onClick={() => setPage((p) => Math.max(1, p - 1))}
+              title="Trang trước"
+              aria-label="Trang trước"
+              className="p-1.5 rounded border border-border-subtle bg-bg-surface text-text-secondary hover:text-text-primary hover:bg-bg-elevated disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
+            >
+              <ChevronLeft className="w-4 h-4" />
+            </button>
+            <span className="font-semibold text-text-primary tabular-nums px-1">
+              {page} / {totalPages}
+            </span>
+            <button
+              type="button"
+              disabled={page >= totalPages}
+              onClick={() => setPage((p) => p + 1)}
+              title="Trang sau"
+              aria-label="Trang sau"
+              className="p-1.5 rounded border border-border-subtle bg-bg-surface text-text-secondary hover:text-text-primary hover:bg-bg-elevated disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
+            >
+              <ChevronRight className="w-4 h-4" />
+            </button>
+          </div>
+        )}
       </div>
 
       {/* Transaction Modal */}

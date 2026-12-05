@@ -193,7 +193,7 @@ export const Wallets = () => {
             Quản lý số dư ví tiền mặt, ngân hàng và ví điện tử.
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {wallets.length >= 2 && (
             <Button
               variant="secondary"
@@ -348,7 +348,7 @@ export const Wallets = () => {
                     </div>
                   </div>
 
-                  <div className="mt-4 pt-3 border-t border-border-subtle">
+                  <div className="mt-4">
                     <span className="text-[11px] text-text-secondary">Số dư hiện tại</span>
                     <div className="text-xl font-bold text-text-primary tabular-nums mt-0.5">
                       {formatCurrency(w.balance, user?.currency || 'VND')}
@@ -372,12 +372,12 @@ export const Wallets = () => {
         onClose={() => {
           if (!walletModalOpen) setTransferModalOpen(false);
         }}
-        title="Chuyển tiền nội bộ giữa các ví"
+        title="Chuyển tiền nội bộ"
         maxWidth="max-w-lg"
       >
         <form onSubmit={handleExecuteTransfer} className="space-y-4">
           {transferError && (
-            <div className="p-3 rounded bg-status-negative/10 border border-status-negative/30 text-xs text-status-negative flex items-center gap-1.5">
+            <div className="p-3 rounded bg-red-500/10 border border-red-500/30 text-xs text-status-negative flex items-center gap-1.5">
               <AlertCircle className="w-4 h-4 shrink-0" />
               <span>{transferError}</span>
             </div>
@@ -401,34 +401,22 @@ export const Wallets = () => {
             currency={user?.currency || 'VND'}
           />
 
-          <div>
-            <label className="text-xs font-medium text-text-secondary mb-1.5 block">
-              Số tiền chuyển (VNĐ) <span className="text-status-negative">*</span>
-            </label>
-            <CurrencyInput
-              placeholder="0"
-              value={transferAmount}
-              onChange={(e) => setTransferAmount(e.target.value)}
-              required
-            />
-          </div>
+          <CurrencyInput
+            label="Số tiền"
+            placeholder="0"
+            value={transferAmount}
+            onChange={(e) => setTransferAmount(e.target.value)}
+            quickPresets
+            required
+          />
 
-          <div>
-            <label className="text-xs font-medium text-text-secondary mb-1.5 block">
-              Ghi chú chuyển tiền
-            </label>
-            <Input
-              type="text"
-              placeholder="Nhập ghi chú"
-              value={transferNote}
-              onChange={(e) => setTransferNote(e.target.value)}
-            />
-          </div>
-
-          {/* Dải "số dư sau chuyển" đã nằm trong TransferWalletFields ở trên */}
-          <p className="text-[11px] text-text-secondary/70 italic">
-            * Giao dịch chuyển tiền nội bộ không ảnh hưởng đến báo cáo Ngân sách chi tiêu hàng tháng.
-          </p>
+          <Input
+            label="Ghi chú"
+            type="text"
+            placeholder="Nhập ghi chú"
+            value={transferNote}
+            onChange={(e) => setTransferNote(e.target.value)}
+          />
 
           <div className="flex items-center justify-end gap-2 pt-2">
             <Button
@@ -439,7 +427,7 @@ export const Wallets = () => {
               Hủy
             </Button>
             <Button type="submit" variant="primary" loading={transferSubmitting}>
-              Xác nhận chuyển tiền
+              Chuyển tiền
             </Button>
           </div>
         </form>
@@ -463,26 +451,23 @@ export const Wallets = () => {
       >
         <div className="space-y-4">
           <p className="text-xs text-text-secondary leading-relaxed">
-            Bạn có chắc chắn muốn lưu trữ ví{' '}
+            Bạn có chắc muốn lưu trữ ví{' '}
             <span className="font-semibold text-text-primary">
               {archiveTarget ? cleanWalletName(archiveTarget) : ''}
             </span>
-            ? Ví sẽ bị ẩn khỏi danh sách ví và các ô chọn ví khi ghi nhận giao dịch; toàn bộ giao dịch
-            cũ vẫn được giữ nguyên.
+            ? Ví sẽ ẩn khỏi danh sách chọn, các giao dịch cũ vẫn được giữ nguyên.
           </p>
 
           {archiveError && (
-            <div className="flex items-start gap-2 bg-status-negative/10 border border-status-negative/30 rounded-md p-2.5">
-              <AlertCircle className="w-3.5 h-3.5 text-status-negative mt-0.5 shrink-0" />
-              <p className="text-[11px] text-status-negative">{archiveError}</p>
+            <div className="p-2.5 rounded bg-red-500/10 border border-red-500/30 text-xs text-status-negative">
+              {archiveError}
             </div>
           )}
 
-          <div className="flex items-center justify-end gap-2 pt-2">
+          <div className="flex items-center justify-end gap-2 pt-1">
             <Button
               type="button"
               variant="secondary"
-              size="sm"
               onClick={closeArchiveWalletModal}
               disabled={archiving}
             >
@@ -490,9 +475,7 @@ export const Wallets = () => {
             </Button>
             <Button
               type="button"
-              variant="destructive"
-              size="sm"
-              icon={Trash2}
+              variant="primary"
               loading={archiving}
               onClick={handleArchiveWallet}
             >
