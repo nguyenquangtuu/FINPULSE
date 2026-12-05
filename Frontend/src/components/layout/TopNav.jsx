@@ -41,7 +41,7 @@ export const TopNav = () => {
             <div className="text-xs font-bold tracking-tight text-text-primary leading-tight truncate">
               {pageTitle}
             </div>
-            <div className="text-[10px] text-text-secondary leading-tight">
+            <div className="text-[11px] text-text-secondary leading-tight">
               FINPULSE &bull; {user?.currency || 'VND'}
             </div>
           </div>

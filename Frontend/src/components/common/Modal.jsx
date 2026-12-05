@@ -25,7 +25,7 @@ export const Modal = ({ isOpen, onClose, title, children, maxWidth = 'max-w-md' 
         className={`relative w-full ${maxWidth} bg-bg-surface border border-border-subtle rounded-t-2xl sm:rounded-lg shadow-xl overflow-hidden z-10 animate-in fade-in slide-in-from-bottom-4 sm:zoom-in-95 duration-150`}
       >
         {/* Header */}
-        <div className="flex items-center justify-between px-4 sm:px-5 py-3.5 sm:py-4 border-b border-border-subtle">
+        <div className="flex items-center justify-between px-4 sm:px-5 pt-4 sm:pt-5 pb-2">
           <h3 className="text-base font-semibold text-text-primary">{title}</h3>
           <button
             onClick={onClose}
@@ -36,7 +36,7 @@ export const Modal = ({ isOpen, onClose, title, children, maxWidth = 'max-w-md' 
         </div>
 
         {/* Content */}
-        <div className="p-4 sm:p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] sm:pb-5 max-h-[85dvh] sm:max-h-[80vh] overflow-y-auto">{children}</div>
+        <div className="px-4 sm:px-5 pt-2 pb-[calc(1.25rem+env(safe-area-inset-bottom))] sm:pb-5 max-h-[85dvh] sm:max-h-[80vh] overflow-y-auto">{children}</div>
       </div>
     </div>
   );

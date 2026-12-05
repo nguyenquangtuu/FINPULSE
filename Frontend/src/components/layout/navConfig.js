@@ -102,7 +102,7 @@ export const getRouteTitle = (pathname) => {
  */
 export const ROUTE_DOCUMENT_TITLES = {
   '/': 'Tổng quan tài chính',
-  '/wallets': 'Ví & Nguồn tiền',
+  '/wallets': 'Ví tiền',
   '/transactions': 'Sổ ghi chép giao dịch',
   '/budgets': 'Ngân sách',
   '/categories': 'Danh mục thu chi',

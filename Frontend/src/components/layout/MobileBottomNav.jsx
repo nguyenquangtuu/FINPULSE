@@ -185,7 +185,7 @@ export const MobileBottomNav = () => {
                         <Icon className="w-[18px] h-[18px]" strokeWidth={highlighted ? 2.25 : 1.85} />
                       </div>
                       <span
-                        className={`text-[10px] leading-none tracking-tight ${
+                        className={`text-[11px] leading-none tracking-tight ${
                           highlighted ? 'font-semibold' : 'font-medium'
                         }`}
                       >
@@ -226,7 +226,7 @@ export const MobileBottomNav = () => {
               )}
             </div>
             <span
-              className={`text-[10px] leading-none tracking-tight ${
+              className={`text-[11px] leading-none tracking-tight ${
                 moreOpen || isMoreRouteActive ? 'font-semibold' : 'font-medium'
               }`}
             >

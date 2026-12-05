@@ -178,7 +178,7 @@ export const WalletFormModal = ({
       setError(
         isProviderType && !selectedProvider
           ? `Vui lòng chọn ${walletType === 'BANK' ? 'ngân hàng' : 'ví điện tử'} hoặc tự nhập tên ví`
-          : 'Vui lòng nhập tên ví / tài khoản'
+          : 'Vui lòng nhập tên ví'
       );
       return;
     }
@@ -226,7 +226,7 @@ export const WalletFormModal = ({
     <Modal
       isOpen={isOpen}
       onClose={onClose}
-      title={editingWallet ? 'Chỉnh sửa ví tài chính' : 'Thêm ví tài chính mới'}
+      title={editingWallet ? 'Chỉnh sửa ví' : 'Thêm ví'}
     >
       <form onSubmit={handleSubmit} className="space-y-4">
         {error && (
@@ -238,7 +238,7 @@ export const WalletFormModal = ({
 
         <div>
           <label className="text-xs font-medium text-text-secondary mb-1.5 block">
-            Loại ví / Nguồn tiền
+            Loại ví
           </label>
           <Select
             value={walletType}
@@ -275,7 +275,7 @@ export const WalletFormModal = ({
 
         <div>
           <label className="text-xs font-medium text-text-secondary mb-1.5 block">
-            Tên ví / Tài khoản <span className="text-status-negative">*</span>
+            Tên ví <span className="text-status-negative">*</span>
           </label>
           <Input
             type="text"
@@ -291,18 +291,12 @@ export const WalletFormModal = ({
             }}
             required
           />
-          {isProviderType && (
-            <p className="text-[11px] text-text-secondary mt-1">
-              Tên được điền tự động theo thương hiệu, bạn vẫn có thể sửa lại.
-            </p>
-          )}
         </div>
 
         {isProviderType && (
           <div>
             <label className="text-xs font-medium text-text-secondary mb-1.5 block">
-              Số tài khoản{' '}
-              <span className="text-text-secondary/70 font-normal">(không bắt buộc)</span>
+              Số tài khoản
             </label>
             <Input
               type="text"
@@ -325,23 +319,20 @@ export const WalletFormModal = ({
         {!editingWallet && (
           <div>
             <label className="text-xs font-medium text-text-secondary mb-1.5 block">
-              Số dư ban đầu (VNĐ)
+              Số dư ban đầu
             </label>
             <CurrencyInput
               placeholder="0"
               value={initialBalance}
               onChange={(e) => setInitialBalance(e.target.value)}
             />
-            <p className="text-[11px] text-text-secondary mt-1">
-              Số tiền thực tế hiện có trong ví tại thời điểm tạo.
-            </p>
           </div>
         )}
 
         {!isProviderType && (
           <div>
             <label className="text-xs font-medium text-text-secondary mb-1.5 block">
-              Biểu tượng đại diện
+              Biểu tượng
             </label>
             <div className="flex items-center gap-2">
               {Object.keys(WALLET_ICONS).map((iconKey) => {
@@ -367,7 +358,7 @@ export const WalletFormModal = ({
 
         <div>
           <label className="text-xs font-medium text-text-secondary mb-1.5 block">
-            Mã màu hiển thị
+            Màu sắc
           </label>
           <div className="flex items-center gap-2">
             {WALLET_COLOR_PRESETS.map((hex) => (
@@ -393,16 +384,16 @@ export const WalletFormModal = ({
             className="rounded border-border-subtle text-accent-primary focus:ring-accent-primary"
           />
           <label htmlFor="wallet_form_is_default" className="text-xs text-text-primary cursor-pointer">
-            Đặt làm ví mặc định khi ghi nhận chi tiêu & thu nhập
+            Đặt làm ví mặc định
           </label>
         </div>
 
-        <div className="flex items-center justify-end gap-2 pt-3 border-t border-border-subtle">
+        <div className="flex items-center justify-end gap-2 pt-2">
           <Button type="button" variant="secondary" onClick={onClose}>
             Hủy
           </Button>
           <Button type="submit" variant="primary" loading={submitting}>
-            {editingWallet ? 'Cập nhật ví' : 'Tạo ví mới'}
+            {editingWallet ? 'Lưu thay đổi' : 'Tạo ví'}
           </Button>
         </div>
       </form>
