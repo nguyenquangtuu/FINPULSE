@@ -12,37 +12,37 @@ import {
 
 export const getNavGroups = (unreadCount = 0) => [
   {
-    title: 'Overview',
+    title: 'Tổng quan',
     items: [
-      { label: 'Dashboard', shortLabel: 'Tổng quan', path: '/', icon: LayoutDashboard },
+      { label: 'Tổng quan', shortLabel: 'Tổng quan', path: '/', icon: LayoutDashboard },
     ],
   },
   {
-    title: 'Finance',
+    title: 'Tài chính',
     items: [
-      { label: 'Ví & Nguồn tiền', shortLabel: 'Ví tiền', path: '/wallets', icon: Wallet },
+      { label: 'Ví tiền', shortLabel: 'Ví tiền', path: '/wallets', icon: Wallet },
       { label: 'Giao dịch', shortLabel: 'Giao dịch', path: '/transactions', icon: ArrowLeftRight },
       { label: 'Ngân sách', shortLabel: 'Ngân sách', path: '/budgets', icon: PieChart },
       { label: 'Danh mục', shortLabel: 'Danh mục', path: '/categories', icon: FolderTree },
-      { label: 'Giao dịch lặp', shortLabel: 'Định kỳ', path: '/recurring', icon: Repeat },
+      { label: 'Giao dịch định kỳ', shortLabel: 'Định kỳ', path: '/recurring', icon: Repeat },
     ],
   },
   {
-    title: 'Analytics',
+    title: 'Phân tích',
     items: [
       { label: 'Báo cáo & Phân tích', shortLabel: 'Báo cáo', path: '/analytics', icon: BarChart3 },
     ],
   },
   {
-    title: 'Utilities',
+    title: 'Tiện ích',
     items: [
       { label: 'Thông báo', shortLabel: 'Thông báo', path: '/notifications', icon: Bell, badge: unreadCount },
     ],
   },
   {
-    title: 'Settings',
+    title: 'Cài đặt',
     items: [
-      { label: 'Cài đặt & Bảo mật', shortLabel: 'Cài đặt', path: '/settings', icon: Settings },
+      { label: 'Cài đặt', shortLabel: 'Cài đặt', path: '/settings', icon: Settings },
     ],
   },
 ];
@@ -57,7 +57,7 @@ export const MOBILE_PRIMARY_TABS = [
 export const getMobileMoreItems = (unreadCount = 0) => [
   {
     label: 'Báo cáo & Phân tích',
-    desc: 'Xu hướng dòng tiền & xuất file',
+    desc: 'Xu hướng dòng tiền & xuất báo cáo',
     path: '/analytics',
     icon: BarChart3,
   },
@@ -68,7 +68,7 @@ export const getMobileMoreItems = (unreadCount = 0) => [
     icon: FolderTree,
   },
   {
-    label: 'Giao dịch lặp',
+    label: 'Giao dịch định kỳ',
     desc: 'Lịch tự động hàng tháng',
     path: '/recurring',
     icon: Repeat,
@@ -92,7 +92,7 @@ export const getMobileMoreItems = (unreadCount = 0) => [
 export const getRouteTitle = (pathname) => {
   const allItems = getNavGroups().flatMap((g) => g.items);
   const match = allItems.find((item) => item.path === pathname);
-  return match ? match.shortLabel : 'FINPULSE';
+  return match ? match.label : 'FINPULSE';
 };
 
 /**

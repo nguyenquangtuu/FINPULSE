@@ -2,7 +2,6 @@ import React, { useState } from 'react';
 import {
   Sun,
   Moon,
-  Laptop,
   Bell,
   LogOut,
   User,
@@ -22,9 +21,17 @@ export const TopNav = () => {
   const location = useLocation();
   const pageTitle = getRouteTitle(location.pathname);
 
+  const isDark =
+    theme === 'dark' ||
+    (theme === 'system' &&
+      typeof window !== 'undefined' &&
+      window.matchMedia('(prefers-color-scheme: dark)').matches);
+
+  const toggleTheme = () => setTheme(isDark ? 'light' : 'dark');
+
   return (
     <header className="h-14 bg-bg-surface border-b border-border-subtle flex items-center justify-between px-3.5 sm:px-6 z-20 shrink-0">
-      {/* Mobile Brand + Active Page Title / Desktop Breadcrumb */}
+      {/* Mobile Brand + Active Page Title / Desktop Page Context */}
       <div className="flex items-center gap-2.5 min-w-0">
         <Link to="/" className="md:hidden flex items-center gap-2 min-w-0">
           <div className="w-7 h-7 rounded-md bg-accent-primary flex items-center justify-center text-white font-bold text-xs shadow-xs shrink-0">
@@ -40,66 +47,48 @@ export const TopNav = () => {
           </div>
         </Link>
 
-        <span className="text-xs font-medium text-text-secondary hidden md:inline">
-          FINPULSE Workspace &bull; {user?.currency || 'VND'}
+        <span className="hidden md:inline text-sm font-semibold tracking-tight text-text-primary truncate">
+          {pageTitle}
         </span>
       </div>
 
       {/* Right Controls */}
       <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-        {/* Theme Switcher Toggle */}
-        <div className="flex items-center bg-bg-main border border-border-subtle rounded p-0.5">
-          <button
-            onClick={() => setTheme('light')}
-            className={`p-1 rounded-sm text-xs transition-colors cursor-pointer ${
-              theme === 'light' ? 'bg-bg-surface text-accent-primary shadow-xs' : 'text-text-secondary hover:text-text-primary'
-            }`}
-            title="Giao diện Sáng"
-          >
-            <Sun className="w-3.5 h-3.5" />
-          </button>
-          <button
-            onClick={() => setTheme('dark')}
-            className={`p-1 rounded-sm text-xs transition-colors cursor-pointer ${
-              theme === 'dark' ? 'bg-bg-surface text-accent-primary shadow-xs' : 'text-text-secondary hover:text-text-primary'
-            }`}
-            title="Giao diện Tối"
-          >
-            <Moon className="w-3.5 h-3.5" />
-          </button>
-          <button
-            onClick={() => setTheme('system')}
-            className={`p-1 rounded-sm text-xs transition-colors cursor-pointer ${
-              theme === 'system' ? 'bg-bg-surface text-accent-primary shadow-xs' : 'text-text-secondary hover:text-text-primary'
-            }`}
-            title="Theo hệ thống"
-          >
-            <Laptop className="w-3.5 h-3.5" />
-          </button>
-        </div>
+        {/* Single Theme Toggle Button */}
+        <button
+          type="button"
+          onClick={toggleTheme}
+          className="p-2 rounded-lg text-text-secondary hover:text-text-primary hover:bg-bg-elevated transition-colors cursor-pointer"
+          title={isDark ? 'Chuyển sang giao diện Sáng' : 'Chuyển sang giao diện Tối'}
+          aria-label={isDark ? 'Chuyển sang giao diện Sáng' : 'Chuyển sang giao diện Tối'}
+        >
+          {isDark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+        </button>
 
         {/* Notification Bell */}
         <Link
           to="/notifications"
-          className="relative text-text-secondary hover:text-text-primary p-1.5 rounded hover:bg-bg-elevated transition-colors"
+          className="relative p-2 rounded-lg text-text-secondary hover:text-text-primary hover:bg-bg-elevated transition-colors"
           title="Thông báo"
         >
           <Bell className="w-4 h-4" />
           {unreadCount > 0 && (
-            <span className="absolute top-1 right-1 w-2 h-2 rounded-full bg-status-negative" />
+            <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-status-negative ring-2 ring-bg-surface" />
           )}
         </Link>
 
         {/* User Dropdown */}
         <div className="relative">
           <button
+            type="button"
             onClick={() => setProfileDropdownOpen(!profileDropdownOpen)}
-            className="flex items-center gap-1 sm:gap-1.5 p-1 rounded hover:bg-bg-elevated transition-colors cursor-pointer"
+            className="flex items-center gap-1 p-1 rounded-full hover:bg-bg-elevated transition-colors cursor-pointer"
+            title={user?.full_name || 'Tài khoản'}
           >
-            <div className="w-6 h-6 rounded-full bg-accent-primary text-white flex items-center justify-center text-[10px] font-bold">
-              {user?.full_name?.charAt(0) || 'U'}
+            <div className="w-7 h-7 rounded-full bg-accent-primary text-white flex items-center justify-center text-xs font-bold shrink-0">
+              {user?.full_name?.charAt(0)?.toUpperCase() || 'U'}
             </div>
-            <ChevronDown className="w-3 h-3 text-text-secondary" />
+            <ChevronDown className="w-3.5 h-3.5 text-text-secondary" />
           </button>
 
           {profileDropdownOpen && (
