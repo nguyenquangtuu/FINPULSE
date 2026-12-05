@@ -4,12 +4,12 @@ import {
   Edit2,
   Archive,
   RotateCcw,
-  ChevronRight,
   EyeOff,
   Check,
 } from 'lucide-react';
 import api from '../../services/api';
 import { useAuth } from '../../contexts/AuthContext';
+import { useNotifications } from '../../contexts/NotificationContext';
 import { Button } from '../../components/common/Button';
 import { Input } from '../../components/common/Input';
 import { Select } from '../../components/common/Select';
@@ -31,6 +31,7 @@ const PRESET_COLORS = [
 
 export const Categories = () => {
   const { user } = useAuth();
+  const { showToast } = useNotifications();
   const [categories, setCategories] = useState([]);
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState('ALL'); // 'ALL' | 'EXPENSE' | 'INCOME' | 'ARCHIVED'
@@ -122,6 +123,7 @@ export const Categories = () => {
       setModalOpen(false);
       setName('');
       setEditingCategory(null);
+      showToast(editingCategory ? 'Đã cập nhật danh mục' : 'Đã tạo danh mục mới');
       loadCategories();
     } catch (err) {
       setError(err.message || 'Lỗi lưu thông tin danh mục');
@@ -142,6 +144,7 @@ export const Categories = () => {
     try {
       await api.delete(`/api/categories/${archiveTarget.category_id}`);
       setArchiveTarget(null);
+      showToast('Đã ẩn danh mục');
       loadCategories();
     } catch (err) {
       setArchiveError(err.message || 'Không thể ẩn danh mục này');
@@ -153,15 +156,25 @@ export const Categories = () => {
   const handleRestore = async (cat) => {
     try {
       await api.post(`/api/categories/${cat.category_id}/restore`);
+      showToast('Đã khôi phục danh mục');
       loadCategories();
     } catch (err) {
       alert('Lỗi khôi phục: ' + (err.message || 'Thất bại'));
     }
   };
 
-  // Separate active and archived categories
-  const activeCategories = categories.filter((c) => !c.is_archived);
-  const archivedCategories = categories.filter((c) => c.is_archived);
+  // Separate active and archived categories (including archived subcategories)
+  const activeCategories = categories
+    .filter((c) => !c.is_archived)
+    .map((c) => ({
+      ...c,
+      children: (c.children || []).filter((sub) => !sub.is_archived),
+    }));
+
+  const archivedCategories = categories.flatMap((c) => {
+    const archivedChildren = (c.children || []).filter((sub) => sub.is_archived);
+    return c.is_archived ? [c, ...archivedChildren] : archivedChildren;
+  });
 
   const activeExpense = activeCategories.filter((c) => c.type === 'EXPENSE');
   const activeIncome = activeCategories.filter((c) => c.type === 'INCOME');
@@ -246,7 +259,6 @@ export const Categories = () => {
               <Archive className="w-4 h-4 text-text-secondary" />
               Danh mục đã lưu trữ
             </h2>
-            <Badge variant="neutral">{archivedCategories.length} danh mục</Badge>
           </div>
 
           {archivedCategories.length === 0 ? (
@@ -299,16 +311,13 @@ export const Categories = () => {
                   <span className="w-2.5 h-2.5 rounded-full bg-status-negative" />
                   Danh mục Chi Tiêu
                 </h2>
-                <div className="flex items-center gap-2">
-                  <Badge variant="negative">{activeExpense.length} danh mục</Badge>
-                  <button
-                    onClick={() => openCreateModal(null, 'EXPENSE')}
-                    className="text-text-secondary hover:text-accent-primary p-1 rounded hover:bg-bg-elevated transition-colors cursor-pointer"
-                    title="Thêm danh mục chi tiêu"
-                  >
-                    <Plus className="w-4 h-4" />
-                  </button>
-                </div>
+                <button
+                  onClick={() => openCreateModal(null, 'EXPENSE')}
+                  className="text-text-secondary hover:text-accent-primary p-1 rounded hover:bg-bg-elevated transition-colors cursor-pointer"
+                  title="Thêm danh mục chi tiêu"
+                >
+                  <Plus className="w-4 h-4" />
+                </button>
               </div>
 
               <div className="space-y-2.5">
@@ -326,11 +335,6 @@ export const Categories = () => {
                         <span className="text-xs font-semibold text-text-primary truncate">
                           {cat.name}
                         </span>
-                        {cat.children && cat.children.length > 0 && (
-                          <span className="text-[10px] text-text-secondary bg-bg-surface px-1.5 py-0.5 rounded border border-border-subtle">
-                            {cat.children.length} con
-                          </span>
-                        )}
                       </div>
 
                       {/* Actions */}
@@ -368,7 +372,6 @@ export const Categories = () => {
                             className="flex items-center justify-between text-xs py-1.5 px-2 rounded hover:bg-bg-surface group transition-colors"
                           >
                             <div className="flex items-center gap-2">
-                              <ChevronRight className="w-3 h-3 text-text-secondary" />
                               <span
                                 className="w-2.5 h-2.5 rounded-full shadow-xs"
                                 style={{ backgroundColor: sub.color || cat.color }}
@@ -410,16 +413,13 @@ export const Categories = () => {
                   <span className="w-2.5 h-2.5 rounded-full bg-status-positive" />
                   Danh mục Thu Nhập
                 </h2>
-                <div className="flex items-center gap-2">
-                  <Badge variant="positive">{activeIncome.length} danh mục</Badge>
-                  <button
-                    onClick={() => openCreateModal(null, 'INCOME')}
-                    className="text-text-secondary hover:text-accent-primary p-1 rounded hover:bg-bg-elevated transition-colors cursor-pointer"
-                    title="Thêm danh mục thu nhập"
-                  >
-                    <Plus className="w-4 h-4" />
-                  </button>
-                </div>
+                <button
+                  onClick={() => openCreateModal(null, 'INCOME')}
+                  className="text-text-secondary hover:text-accent-primary p-1 rounded hover:bg-bg-elevated transition-colors cursor-pointer"
+                  title="Thêm danh mục thu nhập"
+                >
+                  <Plus className="w-4 h-4" />
+                </button>
               </div>
 
               <div className="space-y-2.5">
@@ -437,11 +437,6 @@ export const Categories = () => {
                         <span className="text-xs font-semibold text-text-primary truncate">
                           {cat.name}
                         </span>
-                        {cat.children && cat.children.length > 0 && (
-                          <span className="text-[10px] text-text-secondary bg-bg-surface px-1.5 py-0.5 rounded border border-border-subtle">
-                            {cat.children.length} con
-                          </span>
-                        )}
                       </div>
 
                       {/* Actions */}
@@ -479,7 +474,6 @@ export const Categories = () => {
                             className="flex items-center justify-between text-xs py-1.5 px-2 rounded hover:bg-bg-surface group transition-colors"
                           >
                             <div className="flex items-center gap-2">
-                              <ChevronRight className="w-3 h-3 text-text-secondary" />
                               <span
                                 className="w-2.5 h-2.5 rounded-full shadow-xs"
                                 style={{ backgroundColor: sub.color || cat.color }}

@@ -12,8 +12,10 @@ import { useTheme } from '../../contexts/ThemeContext';
 import { Button } from '../../components/common/Button';
 import { Input } from '../../components/common/Input';
 import { Select } from '../../components/common/Select';
+import { ConfirmModal } from '../../components/common/ConfirmModal';
 import { formatDate } from '../../utils/formatters';
 import api from '../../services/api';
+import { useNotifications } from '../../contexts/NotificationContext';
 
 const parseDeviceInfo = (ua = '') => {
   if (!ua) return { label: 'Trình duyệt web', isMobile: false };
@@ -44,6 +46,7 @@ const parseDeviceInfo = (ua = '') => {
 export const Settings = () => {
   const { user, updateProfile, logout } = useAuth();
   const { theme, setTheme } = useTheme();
+  const { showToast } = useNotifications();
 
   const [tab, setTab] = useState('profile'); // 'profile' | 'appearance' | 'notifications' | 'security'
   const [fullName, setFullName] = useState(user?.full_name || '');
@@ -62,7 +65,8 @@ export const Settings = () => {
 
   // Active Sessions
   const [sessions, setSessions] = useState([]);
-  const [loadingSessions, setLoadingSessions] = useState(false);
+  const [revokeTargetId, setRevokeTargetId] = useState(null);
+  const [revoking, setRevoking] = useState(false);
 
   useEffect(() => {
     if (user) {
@@ -102,10 +106,9 @@ export const Settings = () => {
 
     try {
       await updateProfile({ full_name: fullName, currency });
-      setProfileSuccess('Cập nhật thông tin hồ sơ thành công!');
-      setTimeout(() => setProfileSuccess(''), 3000);
+      showToast('Đã cập nhật hồ sơ');
     } catch (err) {
-      alert('Lỗi: ' + (err.message || 'Thất bại'));
+      showToast('Không thể cập nhật hồ sơ', err.message || 'Thất bại', 'ERROR');
     } finally {
       setSavingProfile(false);
     }
@@ -123,6 +126,7 @@ export const Settings = () => {
         daily_reminder_enabled: dailyReminder,
         daily_reminder_time: reminderTime,
       });
+      showToast('Đã lưu cài đặt thông báo');
       setPrefsSuccess('Đã cập nhật tùy chọn nhận thông báo!');
       setTimeout(() => setPrefsSuccess(''), 3000);
     } catch (err) {
@@ -132,14 +136,22 @@ export const Settings = () => {
     }
   };
 
-  const handleRevokeSession = async (sessionId) => {
-    if (window.confirm('Bạn có chắc muốn thu hồi phiên đăng nhập này và đăng xuất thiết bị từ xa?')) {
-      try {
-        await api.post(`/api/auth/sessions/${sessionId}/revoke`);
-        setSessions((prev) => prev.filter((s) => s.session_id !== sessionId));
-      } catch (err) {
-        alert('Lỗi thu hồi phiên: ' + err.message);
-      }
+  const handleRevokeSession = (sessionId) => {
+    setRevokeTargetId(sessionId);
+  };
+
+  const confirmRevokeSession = async () => {
+    if (!revokeTargetId || revoking) return;
+    setRevoking(true);
+    try {
+      await api.post(`/api/auth/sessions/${revokeTargetId}/revoke`);
+      setSessions((prev) => prev.filter((s) => s.session_id !== revokeTargetId));
+      setRevokeTargetId(null);
+      showToast('Đã thu hồi phiên đăng nhập');
+    } catch (err) {
+      showToast('Không thể thu hồi phiên', err.message || 'Thất bại', 'ERROR');
+    } finally {
+      setRevoking(false);
     }
   };
 
@@ -305,13 +317,6 @@ export const Settings = () => {
       {/* Tab 3: Notifications */}
       {tab === 'notifications' && (
         <div className="bg-bg-surface border border-border-subtle rounded-lg p-5 space-y-4 max-w-2xl">
-          {prefsSuccess && (
-            <div className="p-3 rounded bg-status-positive/10 border border-status-positive/30 text-xs text-status-positive flex items-center gap-2">
-              <CheckCircle2 className="w-4 h-4 shrink-0" />
-              <span>{prefsSuccess}</span>
-            </div>
-          )}
-
           <form onSubmit={handleSavePrefs} className="space-y-4">
             <h2 className="text-sm font-semibold text-text-primary">
               Tùy chọn thông báo
@@ -498,6 +503,16 @@ export const Settings = () => {
           )}
         </div>
       )}
+
+      <ConfirmModal
+        isOpen={Boolean(revokeTargetId)}
+        onClose={() => setRevokeTargetId(null)}
+        onConfirm={confirmRevokeSession}
+        title="Thu hồi phiên đăng nhập"
+        message="Bạn có chắc muốn thu hồi phiên này và đăng xuất thiết bị khỏi tài khoản?"
+        confirmLabel="Thu hồi"
+        loading={revoking}
+      />
     </div>
   );
 };

@@ -8,6 +8,7 @@ import {
   AlertCircle,
 } from 'lucide-react';
 import api from '../../services/api';
+import { useNotifications } from '../../contexts/NotificationContext';
 import { Modal } from '../common/Modal';
 import { Button } from '../common/Button';
 import { Input } from '../common/Input';
@@ -63,6 +64,7 @@ export const WalletFormModal = ({
   editingWallet = null,
   defaultIsDefault = false,
 }) => {
+  const { showToast } = useNotifications();
   const [name, setName] = useState('');
   const [walletType, setWalletType] = useState('CASH');
   const [initialBalance, setInitialBalance] = useState('');
@@ -214,6 +216,7 @@ export const WalletFormModal = ({
         savedWallet = res.data;
       }
       await onSuccess?.(savedWallet);
+      showToast(editingWallet ? 'Đã cập nhật ví' : 'Đã tạo ví mới');
       onClose?.();
     } catch (err) {
       setError(err.message || 'Không thể lưu ví tài khoản');
@@ -282,7 +285,7 @@ export const WalletFormModal = ({
             placeholder={
               isProviderType
                 ? `${walletType === 'BANK' ? 'Vietcombank' : 'Ví MoMo'} (****1234)`
-                : 'Ví dụ: Tiền mặt, Sổ tiết kiệm...'
+                : 'Nhập tên ví'
             }
             value={name}
             onChange={(e) => {

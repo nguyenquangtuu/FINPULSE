@@ -8,18 +8,24 @@ import { WalletFormModal } from '../../components/wallets/WalletFormModal';
 import { TransferWalletFields } from '../../components/wallets/TransferWalletFields';
 import { Upload, CheckCircle2, ArrowRightLeft, Plus } from 'lucide-react';
 import api from '../../services/api';
+import { useNotifications } from '../../contexts/NotificationContext';
 import { formatCurrency } from '../../utils/formatters';
 
 const ADD_WALLET_OPTION = '__ADD_WALLET__';
 const ADD_CATEGORY_OPTION = '__ADD_CATEGORY__';
+const getTodayLocalYMD = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
 
 export const TransactionModal = ({ isOpen, onClose, onSuccess, initialData = null }) => {
+  const { showToast } = useNotifications();
   const [type, setType] = useState('EXPENSE'); // 'EXPENSE' | 'INCOME' | 'TRANSFER'
   const [amount, setAmount] = useState('');
   const [categoryId, setCategoryId] = useState('');
   const [walletId, setWalletId] = useState('');
   const [toWalletId, setToWalletId] = useState('');
-  const [transactionDate, setTransactionDate] = useState(new Date().toISOString().slice(0, 10));
+  const [transactionDate, setTransactionDate] = useState(getTodayLocalYMD);
   const [note, setNote] = useState('');
   const [categories, setCategories] = useState([]);
   const [wallets, setWallets] = useState([]);
@@ -81,7 +87,7 @@ export const TransactionModal = ({ isOpen, onClose, onSuccess, initialData = nul
         setTransactionDate(
           initialData.transaction_date
             ? String(initialData.transaction_date).slice(0, 10)
-            : new Date().toISOString().slice(0, 10)
+            : getTodayLocalYMD()
         );
         setNote(initialData.note || '');
         setAttachmentId(initialData.attachment_id || null);
@@ -90,7 +96,7 @@ export const TransactionModal = ({ isOpen, onClose, onSuccess, initialData = nul
         setType('EXPENSE');
         setAmount('');
         setCategoryId('');
-        setTransactionDate(new Date().toISOString().slice(0, 10));
+        setTransactionDate(getTodayLocalYMD());
         setNote('');
         setAttachmentFile(null);
         setAttachmentId(null);
@@ -241,6 +247,7 @@ export const TransactionModal = ({ isOpen, onClose, onSuccess, initialData = nul
         }
       }
 
+      showToast(type === 'TRANSFER' ? 'Chuyển tiền thành công' : (initialData?.transaction_id ? 'Đã cập nhật giao dịch' : 'Đã lưu giao dịch'));
       onSuccess?.();
       onClose();
     } catch (err) {
@@ -271,10 +278,10 @@ export const TransactionModal = ({ isOpen, onClose, onSuccess, initialData = nul
   }) => {
     const emptyPlaceholder =
       wallets.length === 0
-        ? '-- Chưa có ví nào --'
+        ? 'Chưa có ví nào'
         : target === 'destination' && wallets.length < 2
-        ? '-- Chưa có ví đích --'
-        : '-- Chọn ví --';
+        ? 'Chưa có ví đích'
+        : 'Chọn ví';
 
     return (
       <div>
@@ -325,8 +332,8 @@ export const TransactionModal = ({ isOpen, onClose, onSuccess, initialData = nul
           initialData
             ? 'Chỉnh sửa giao dịch'
             : type === 'TRANSFER'
-            ? 'Chuyển tiền giữa các ví'
-            : 'Ghi chép giao dịch mới'
+            ? 'Chuyển tiền nội bộ'
+            : 'Thêm giao dịch'
         }
         maxWidth="max-w-lg"
       >
@@ -352,11 +359,11 @@ export const TransactionModal = ({ isOpen, onClose, onSuccess, initialData = nul
                   }}
                   className={`py-2 px-2 text-xs font-semibold rounded border transition-colors cursor-pointer ${
                     type === 'EXPENSE'
-                      ? 'bg-status-negative/15 text-status-negative border-status-negative/40 font-bold'
-                      : 'bg-bg-elevated text-text-secondary border-border-subtle hover:bg-border-subtle/50'
+                      ? 'bg-red-500/10 text-status-negative border-red-500/40'
+                      : 'bg-bg-elevated text-text-secondary border-border-subtle hover:text-text-primary'
                   }`}
                 >
-                  Chi Tiêu (-)
+                  Chi tiêu
                 </button>
                 <button
                   type="button"
@@ -366,11 +373,11 @@ export const TransactionModal = ({ isOpen, onClose, onSuccess, initialData = nul
                   }}
                   className={`py-2 px-2 text-xs font-semibold rounded border transition-colors cursor-pointer ${
                     type === 'INCOME'
-                      ? 'bg-status-positive/15 text-status-positive border-status-positive/40 font-bold'
-                      : 'bg-bg-elevated text-text-secondary border-border-subtle hover:bg-border-subtle/50'
+                      ? 'bg-emerald-500/10 text-status-positive border-emerald-500/40'
+                      : 'bg-bg-elevated text-text-secondary border-border-subtle hover:text-text-primary'
                   }`}
                 >
-                  Thu Nhập (+)
+                  Thu nhập
                 </button>
                 <button
                   type="button"
@@ -378,14 +385,13 @@ export const TransactionModal = ({ isOpen, onClose, onSuccess, initialData = nul
                     setType('TRANSFER');
                     setCategoryId('');
                   }}
-                  className={`py-2 px-2 text-xs font-semibold rounded border transition-colors cursor-pointer flex items-center justify-center gap-1 ${
+                  className={`py-2 px-2 text-xs font-semibold rounded border transition-colors cursor-pointer ${
                     type === 'TRANSFER'
-                      ? 'bg-accent-primary/15 text-accent-primary border-accent-primary/40 font-bold'
-                      : 'bg-bg-elevated text-text-secondary border-border-subtle hover:bg-border-subtle/50'
+                      ? 'bg-emerald-500/10 text-accent-primary border-accent-primary'
+                      : 'bg-bg-elevated text-text-secondary border-border-subtle hover:text-text-primary'
                   }`}
                 >
-                  <ArrowRightLeft className="w-3.5 h-3.5" />
-                  Chuyển Tiền
+                  Chuyển tiền
                 </button>
               </div>
             </div>
@@ -413,8 +419,8 @@ export const TransactionModal = ({ isOpen, onClose, onSuccess, initialData = nul
 
           {/* Amount Input with VNĐ Formatting */}
           <CurrencyInput
-            label="Số tiền giao dịch (VNĐ)"
-            placeholder="Ví dụ: 50.000"
+            label="Số tiền"
+            placeholder="0"
             value={amount}
             onChange={(e) => setAmount(e.target.value)}
             quickPresets
@@ -424,7 +430,7 @@ export const TransactionModal = ({ isOpen, onClose, onSuccess, initialData = nul
           {/* Source Wallet Selector (chỉ dùng cho Chi tiêu / Thu nhập) */}
           {type !== 'TRANSFER' &&
             renderWalletField({
-              label: type === 'INCOME' ? 'Ví nhận tiền' : 'Ví chi tiêu',
+              label: 'Ví tiền',
               value: walletId,
               onValueChange: setWalletId,
               target: 'source',
@@ -435,7 +441,7 @@ export const TransactionModal = ({ isOpen, onClose, onSuccess, initialData = nul
           {type !== 'TRANSFER' && (
             <div>
               <label className="text-xs font-medium text-text-secondary mb-1.5 block">
-                Danh mục thu chi <span className="text-status-negative">*</span>
+                Danh mục <span className="text-status-negative">*</span>
               </label>
               <div className="flex items-center gap-2">
                 <Select
@@ -454,7 +460,7 @@ export const TransactionModal = ({ isOpen, onClose, onSuccess, initialData = nul
                   required
                 >
                   <option value="">
-                    {filteredCategories.length === 0 ? '-- Chưa có danh mục nào --' : '-- Chọn danh mục --'}
+                    {filteredCategories.length === 0 ? 'Chưa có danh mục nào' : 'Chọn danh mục'}
                   </option>
                   {filteredCategories.map((c) => (
                     <option key={c.category_id} value={c.category_id}>
@@ -483,7 +489,7 @@ export const TransactionModal = ({ isOpen, onClose, onSuccess, initialData = nul
 
           {/* Date Input */}
           <Input
-            label="Ngày giao dịch"
+            label="Ngày"
             type="date"
             value={transactionDate}
             onChange={(e) => setTransactionDate(e.target.value)}
@@ -492,12 +498,8 @@ export const TransactionModal = ({ isOpen, onClose, onSuccess, initialData = nul
 
           {/* Note Input */}
           <Input
-            label="Ghi chú chi tiết"
-            placeholder={
-              type === 'TRANSFER'
-                ? 'Ví dụ: Nạp ví MoMo, Rút tiền ATM...'
-                : 'Ví dụ: Cà phê sáng với đồng nghiệp...'
-            }
+            label="Ghi chú"
+            placeholder="Nhập ghi chú"
             value={note}
             onChange={(e) => setNote(e.target.value)}
           />
@@ -506,13 +508,13 @@ export const TransactionModal = ({ isOpen, onClose, onSuccess, initialData = nul
           {type !== 'TRANSFER' && (
             <div>
               <label className="text-xs font-medium text-text-secondary mb-1.5 block">
-                Hóa đơn chứng từ đính kèm (JPEG, PNG, PDF &le; 10MB)
+                Chứng từ đính kèm
               </label>
               <div className="flex items-center gap-2">
                 <label className="flex-1 flex items-center justify-center gap-2 px-3 py-2 text-xs border border-dashed border-border-subtle hover:border-accent-primary rounded bg-bg-elevated cursor-pointer transition-colors">
                   <Upload className="w-4 h-4 text-accent-primary" />
                   <span className="text-text-secondary truncate">
-                    {attachmentFile ? attachmentFile.name : 'Tải lên ảnh hoặc tệp chứng từ đính kèm'}
+                    {attachmentFile ? attachmentFile.name : 'Tải lên ảnh hoặc PDF (tối đa 10MB)'}
                   </span>
                   <input
                     type="file"
@@ -531,16 +533,16 @@ export const TransactionModal = ({ isOpen, onClose, onSuccess, initialData = nul
           )}
 
           {/* Actions */}
-          <div className="flex items-center justify-end gap-2 pt-3 border-t border-border-subtle">
+          <div className="flex items-center justify-end gap-2 pt-2">
             <Button type="button" variant="secondary" onClick={onClose}>
-              Hủy bỏ
+              Hủy
             </Button>
             <Button type="submit" variant="primary" loading={loading}>
               {initialData
-                ? 'Cập nhật giao dịch'
+                ? 'Lưu thay đổi'
                 : type === 'TRANSFER'
                 ? 'Xác nhận chuyển tiền'
-                : 'Ghi nhận giao dịch'}
+                : 'Lưu giao dịch'}
             </Button>
           </div>
         </form>
@@ -569,12 +571,12 @@ export const TransactionModal = ({ isOpen, onClose, onSuccess, initialData = nul
           )}
           <Input
             label="Tên danh mục"
-            placeholder={type === 'INCOME' ? 'Ví dụ: Lương, Thưởng...' : 'Ví dụ: Ăn uống, Di chuyển...'}
+            placeholder="Nhập tên danh mục"
             value={newCategoryName}
             onChange={(e) => setNewCategoryName(e.target.value)}
             required
           />
-          <div className="flex items-center justify-end gap-2 pt-3 border-t border-border-subtle">
+          <div className="flex items-center justify-end gap-2 pt-2">
             <Button type="button" variant="secondary" onClick={() => setCategoryModalOpen(false)}>
               Hủy
             </Button>

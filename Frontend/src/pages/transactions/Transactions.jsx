@@ -10,17 +10,20 @@ import {
   ChevronRight,
 } from 'lucide-react';
 import api from '../../services/api';
+import { useNotifications } from '../../contexts/NotificationContext';
 import { formatCurrency, formatDate } from '../../utils/formatters';
 import { useAuth } from '../../contexts/AuthContext';
 import { Button } from '../../components/common/Button';
 import { Input } from '../../components/common/Input';
 import { Select } from '../../components/common/Select';
 import { Badge } from '../../components/common/Badge';
+import { ConfirmModal } from '../../components/common/ConfirmModal';
 import { TransactionModal } from './TransactionModal';
 import { Link } from 'react-router-dom';
 
 export const Transactions = () => {
   const { user } = useAuth();
+  const { showToast } = useNotifications();
   const [transactions, setTransactions] = useState([]);
   const [categories, setCategories] = useState([]);
   const [wallets, setWallets] = useState([]);
@@ -35,6 +38,8 @@ export const Transactions = () => {
 
   const [modalOpen, setModalOpen] = useState(false);
   const [selectedTx, setSelectedTx] = useState(null);
+  const [deleteTargetId, setDeleteTargetId] = useState(null);
+  const [deleting, setDeleting] = useState(false);
 
   const loadMetaData = async () => {
     try {
@@ -80,18 +85,29 @@ export const Transactions = () => {
 
   const handleSearch = (e) => {
     e.preventDefault();
-    setPage(1);
-    loadTransactions();
+    if (page === 1) {
+      loadTransactions();
+    } else {
+      setPage(1);
+    }
   };
 
-  const handleDelete = async (id) => {
-    if (window.confirm('Bạn có chắc chắn muốn xóa giao dịch này? Số tiền sẽ được hoàn trả/cập nhật lại hạn mức ngân sách.')) {
-      try {
-        await api.delete(`/api/finance/transactions/${id}`);
-        loadTransactions();
-      } catch (err) {
-        alert('Lỗi xóa giao dịch: ' + (err.message || 'Thất bại'));
-      }
+  const handleDelete = (id) => {
+    setDeleteTargetId(id);
+  };
+
+  const confirmDelete = async () => {
+    if (!deleteTargetId || deleting) return;
+    setDeleting(true);
+    try {
+      await api.delete(`/api/finance/transactions/${deleteTargetId}`);
+      setDeleteTargetId(null);
+      showToast('Đã xóa giao dịch');
+      loadTransactions();
+    } catch (err) {
+      showToast('Không thể xóa giao dịch', err.message || 'Thất bại', 'ERROR');
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -182,9 +198,9 @@ export const Transactions = () => {
             className="w-full h-9 text-xs"
           >
             <option value="">Tất cả loại</option>
-            <option value="EXPENSE">Khoản Chi (-)</option>
-            <option value="INCOME">Khoản Thu (+)</option>
-            <option value="TRANSFER">Chuyển Tiền (⇄)</option>
+            <option value="EXPENSE">Chi tiêu</option>
+            <option value="INCOME">Thu nhập</option>
+            <option value="TRANSFER">Chuyển tiền</option>
           </Select>
 
           <Select
@@ -505,8 +521,21 @@ export const Transactions = () => {
       <TransactionModal
         isOpen={modalOpen}
         onClose={() => setModalOpen(false)}
-        onSuccess={loadTransactions}
+        onSuccess={() => {
+          loadMetaData();
+          loadTransactions();
+        }}
         initialData={selectedTx}
+      />
+
+      <ConfirmModal
+        isOpen={Boolean(deleteTargetId)}
+        onClose={() => setDeleteTargetId(null)}
+        onConfirm={confirmDelete}
+        title="Xóa giao dịch"
+        message="Bạn có chắc chắn muốn xóa giao dịch này? Số tiền sẽ được hoàn trả về ví và cập nhật lại hạn mức ngân sách."
+        confirmLabel="Xóa giao dịch"
+        loading={deleting}
       />
     </div>
   );

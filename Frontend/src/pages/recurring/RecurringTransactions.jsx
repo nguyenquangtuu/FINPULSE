@@ -3,8 +3,10 @@ import {
   Plus,
   Play,
   CheckCircle2,
+  Trash2,
 } from 'lucide-react';
 import api from '../../services/api';
+import { useNotifications } from '../../contexts/NotificationContext';
 import { formatCurrency, formatDate } from '../../utils/formatters';
 import { useAuth } from '../../contexts/AuthContext';
 import { Button } from '../../components/common/Button';
@@ -13,20 +15,29 @@ import { CurrencyInput } from '../../components/common/CurrencyInput';
 import { Select } from '../../components/common/Select';
 import { Badge } from '../../components/common/Badge';
 import { Modal } from '../../components/common/Modal';
+import { ConfirmModal } from '../../components/common/ConfirmModal';
 
 export const RecurringTransactions = () => {
   const { user } = useAuth();
+  const { showToast } = useNotifications();
   const [categories, setCategories] = useState([]);
   const [modalOpen, setModalOpen] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState(null);
+  const [deleting, setDeleting] = useState(false);
   const [runningManual, setRunningManual] = useState(false);
   const [statusMessage, setStatusMessage] = useState('');
+
+  const getTodayLocalYMD = () => {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  };
 
   // Form
   const [type, setType] = useState('EXPENSE');
   const [categoryId, setCategoryId] = useState('');
   const [amount, setAmount] = useState('');
   const [frequency, setFrequency] = useState('MONTHLY');
-  const [nextRunDate, setNextRunDate] = useState(new Date().toISOString().slice(0, 10));
+  const [nextRunDate, setNextRunDate] = useState(getTodayLocalYMD);
   const [note, setNote] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
@@ -80,8 +91,7 @@ export const RecurringTransactions = () => {
 
       await loadData();
       setModalOpen(false);
-      setStatusMessage('Thêm quy tắc giao dịch định kỳ thành công!');
-      setTimeout(() => setStatusMessage(''), 3000);
+      showToast('Đã tạo giao dịch định kỳ');
     } catch (err) {
       setError(err.message || 'Lỗi tạo lịch lặp');
     } finally {
@@ -94,11 +104,31 @@ export const RecurringTransactions = () => {
     setStatusMessage('');
     try {
       const res = await api.post('/api/finance/recurring/execute-due');
-      setStatusMessage(`Tiến trình quét tự động đã hoàn tất: ${res.data?.executed_count || 0} giao dịch đến hạn được tạo tự động!`);
+      await loadData();
+      showToast('Đã quét giao dịch định kỳ', `Tạo mới ${res.data?.executed_count || 0} giao dịch đến hạn.`);
     } catch (err) {
-      setStatusMessage('Không thể thực thi quét định kỳ lúc này: ' + (err.message || 'Thất bại'));
+      showToast('Không thể thực thi quét định kỳ', err.message || 'Thất bại', 'ERROR');
     } finally {
       setRunningManual(false);
+    }
+  };
+
+  const handleDeleteRule = (rule) => {
+    setDeleteTarget(rule);
+  };
+
+  const confirmDeleteRule = async () => {
+    if (!deleteTarget || deleting) return;
+    setDeleting(true);
+    try {
+      await api.delete(`/api/finance/recurring/${deleteTarget.recurring_id}`);
+      setDeleteTarget(null);
+      showToast('Đã xóa giao dịch định kỳ');
+      await loadData();
+    } catch (err) {
+      showToast('Không thể xóa quy tắc', err.message || 'Thất bại', 'ERROR');
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -136,8 +166,13 @@ export const RecurringTransactions = () => {
             size="sm"
             icon={Plus}
             onClick={() => {
+              setType('EXPENSE');
+              setCategoryId('');
               setAmount('');
+              setFrequency('MONTHLY');
+              setNextRunDate(getTodayLocalYMD());
               setNote('');
+              setError('');
               setModalOpen(true);
             }}
           >
@@ -145,13 +180,6 @@ export const RecurringTransactions = () => {
           </Button>
         </div>
       </div>
-
-      {statusMessage && (
-        <div className="p-3 rounded bg-accent-primary/10 border border-accent-primary/30 text-xs text-text-primary flex items-center gap-2">
-          <CheckCircle2 className="w-4 h-4 text-accent-primary shrink-0" />
-          <span>{statusMessage}</span>
-        </div>
-      )}
 
       {/* Rules Table */}
       <div className="bg-bg-surface border border-border-subtle rounded-lg overflow-hidden shadow-xs">
@@ -166,18 +194,19 @@ export const RecurringTransactions = () => {
                 <th className="py-3 px-4">Ngày chạy tiếp theo</th>
                 <th className="py-3 px-4 text-right">Số tiền</th>
                 <th className="py-3 px-4 text-right">Trạng thái</th>
+                <th className="py-3 px-4 text-right">Thao tác</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border-subtle">
               {loading ? (
                 <tr>
-                  <td colSpan={7} className="py-12 text-center text-text-secondary">
+                  <td colSpan={8} className="py-12 text-center text-text-secondary">
                     Đang tải danh sách giao dịch định kỳ...
                   </td>
                 </tr>
               ) : rules.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="py-12 text-center text-text-secondary">
+                  <td colSpan={8} className="py-12 text-center text-text-secondary">
                     Chưa có quy tắc giao dịch định kỳ nào. Nhấn &ldquo;Tạo quy tắc mới&rdquo; để bắt đầu.
                   </td>
                 </tr>
@@ -219,6 +248,16 @@ export const RecurringTransactions = () => {
                           {rule.is_active ? 'Đang hoạt động' : 'Tạm dừng'}
                         </Badge>
                       </td>
+                      <td className="py-3 px-4 text-right">
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteRule(rule)}
+                          className="p-1 rounded text-text-secondary hover:text-status-negative hover:bg-status-negative/10 transition-colors cursor-pointer"
+                          title="Xóa quy tắc"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </td>
                     </tr>
                   );
                 })
@@ -232,11 +271,11 @@ export const RecurringTransactions = () => {
       <Modal
         isOpen={modalOpen}
         onClose={() => setModalOpen(false)}
-        title="Thiết lập giao dịch định kỳ mới"
+        title="Thêm giao dịch định kỳ"
       >
         <form onSubmit={handleCreate} className="space-y-4">
           {error && (
-            <div className="p-3 rounded bg-status-negative/10 border border-status-negative/30 text-xs text-status-negative">
+            <div className="p-3 rounded bg-red-500/10 border border-red-500/30 text-xs text-status-negative">
               {error}
             </div>
           )}
@@ -248,40 +287,46 @@ export const RecurringTransactions = () => {
             <div className="grid grid-cols-2 gap-2">
               <button
                 type="button"
-                onClick={() => setType('EXPENSE')}
-                className={`py-2 px-3 text-xs font-semibold rounded border cursor-pointer ${
+                onClick={() => {
+                  setType('EXPENSE');
+                  setCategoryId('');
+                }}
+                className={`py-2 px-3 text-xs font-semibold rounded border transition-colors cursor-pointer ${
                   type === 'EXPENSE'
-                    ? 'bg-status-negative/15 text-status-negative border-status-negative/40'
-                    : 'bg-bg-elevated text-text-secondary border-border-subtle'
+                    ? 'bg-red-500/10 text-status-negative border-red-500/40'
+                    : 'bg-bg-elevated text-text-secondary border-border-subtle hover:text-text-primary'
                 }`}
               >
-                Chi tiêu cố định (-)
+                Chi tiêu
               </button>
               <button
                 type="button"
-                onClick={() => setType('INCOME')}
-                className={`py-2 px-3 text-xs font-semibold rounded border cursor-pointer ${
+                onClick={() => {
+                  setType('INCOME');
+                  setCategoryId('');
+                }}
+                className={`py-2 px-3 text-xs font-semibold rounded border transition-colors cursor-pointer ${
                   type === 'INCOME'
-                    ? 'bg-status-positive/15 text-status-positive border-status-positive/40'
-                    : 'bg-bg-elevated text-text-secondary border-border-subtle'
+                    ? 'bg-emerald-500/10 text-status-positive border-emerald-500/40'
+                    : 'bg-bg-elevated text-text-secondary border-border-subtle hover:text-text-primary'
                 }`}
               >
-                Thu nhập định kỳ (+)
+                Thu nhập
               </button>
             </div>
           </div>
 
           <Input
             label="Ghi chú"
-            placeholder="Ví dụ: Tiền thuê nhà, Tiền mạng, Lương..."
+            placeholder="Nhập ghi chú"
             value={note}
             onChange={(e) => setNote(e.target.value)}
             required
           />
 
           <CurrencyInput
-            label="Số tiền phát sinh"
-            placeholder="Ví dụ: 3.500.000"
+            label="Số tiền"
+            placeholder="0"
             value={amount}
             onChange={(e) => setAmount(e.target.value)}
             quickPresets
@@ -289,7 +334,7 @@ export const RecurringTransactions = () => {
           />
 
           <Select
-            label="Danh mục liên quan"
+            label="Danh mục"
             value={categoryId}
             emptyText="Chưa có danh mục nào"
             onChange={(e) => setCategoryId(e.target.value)}
@@ -297,8 +342,8 @@ export const RecurringTransactions = () => {
           >
             <option value="">
               {categories.filter((c) => c.type === type).length === 0
-                ? '-- Chưa có danh mục nào --'
-                : '-- Chọn danh mục --'}
+                ? 'Chưa có danh mục nào'
+                : 'Chọn danh mục'}
             </option>
             {categories
               .filter((c) => c.type === type)
@@ -310,7 +355,7 @@ export const RecurringTransactions = () => {
           </Select>
 
           <Select
-            label="Tần suất lặp"
+            label="Tần suất"
             value={frequency}
             onChange={(e) => setFrequency(e.target.value)}
           >
@@ -320,23 +365,33 @@ export const RecurringTransactions = () => {
           </Select>
 
           <Input
-            label="Ngày bắt đầu chạy đầu tiên"
+            label="Ngày bắt đầu"
             type="date"
             value={nextRunDate}
             onChange={(e) => setNextRunDate(e.target.value)}
             required
           />
 
-          <div className="flex items-center justify-end gap-2 pt-3 border-t border-border-subtle">
+          <div className="flex items-center justify-end gap-2 pt-2">
             <Button type="button" variant="secondary" onClick={() => setModalOpen(false)}>
               Hủy
             </Button>
             <Button type="submit" variant="primary" loading={submitting}>
-              Lưu quy tắc lặp
+              Lưu quy tắc
             </Button>
           </div>
         </form>
       </Modal>
+
+      <ConfirmModal
+        isOpen={Boolean(deleteTarget)}
+        onClose={() => setDeleteTarget(null)}
+        onConfirm={confirmDeleteRule}
+        title="Xóa giao dịch định kỳ"
+        message={`Bạn có chắc muốn xóa quy tắc "${deleteTarget?.note || 'giao dịch định kỳ'}"?`}
+        confirmLabel="Xóa quy tắc"
+        loading={deleting}
+      />
     </div>
   );
 };

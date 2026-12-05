@@ -48,11 +48,11 @@ export const TransferWalletFields = ({
 
   const placeholderFor = (side) => {
     if (side === 'source') {
-      if (wallets.length === 0) return '-- Chưa có ví nào --';
-      return fromWalletId ? undefined : '-- Chọn ví nguồn --';
+      if (wallets.length === 0) return 'Chưa có ví nào';
+      return fromWalletId ? undefined : 'Chọn ví nguồn';
     }
-    if (wallets.length < 2) return '-- Chưa có ví đích --';
-    return toWalletId ? undefined : '-- Chọn ví đích --';
+    if (wallets.length < 2) return 'Chưa có ví đích';
+    return toWalletId ? undefined : 'Chọn ví đích';
   };
 
   const handleSelect = (side, handler) => (event) => {

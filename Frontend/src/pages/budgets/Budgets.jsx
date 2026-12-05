@@ -8,6 +8,7 @@ import {
   Edit2,
 } from 'lucide-react';
 import api from '../../services/api';
+import { useNotifications } from '../../contexts/NotificationContext';
 import { formatCurrency, formatDate } from '../../utils/formatters';
 import { useAuth } from '../../contexts/AuthContext';
 import { Button } from '../../components/common/Button';
@@ -15,14 +16,18 @@ import { Input } from '../../components/common/Input';
 import { CurrencyInput } from '../../components/common/CurrencyInput';
 import { Select } from '../../components/common/Select';
 import { Modal } from '../../components/common/Modal';
+import { ConfirmModal } from '../../components/common/ConfirmModal';
 
 export const Budgets = () => {
   const { user } = useAuth();
+  const { showToast } = useNotifications();
   const [budgets, setBudgets] = useState([]);
   const [categories, setCategories] = useState([]);
   const [loading, setLoading] = useState(true);
   const [modalOpen, setModalOpen] = useState(false);
   const [editingBudget, setEditingBudget] = useState(null);
+  const [deleteTarget, setDeleteTarget] = useState(null);
+  const [deleting, setDeleting] = useState(false);
 
   // Form states
   const [categoryId, setCategoryId] = useState('');
@@ -49,12 +54,15 @@ export const Budgets = () => {
     }
   };
 
+  const toLocalYMD = (d) =>
+    `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
   useEffect(() => {
     loadData();
-    // Default current month start & end dates
+    // Default current month start & end dates (local timezone)
     const now = new Date();
-    const firstDay = new Date(now.getFullYear(), now.getMonth(), 1).toISOString().slice(0, 10);
-    const lastDay = new Date(now.getFullYear(), now.getMonth() + 1, 0).toISOString().slice(0, 10);
+    const firstDay = toLocalYMD(new Date(now.getFullYear(), now.getMonth(), 1));
+    const lastDay = toLocalYMD(new Date(now.getFullYear(), now.getMonth() + 1, 0));
     setStartDate(firstDay);
     setEndDate(lastDay);
   }, []);
@@ -65,8 +73,8 @@ export const Budgets = () => {
     setAmountLimit('');
     setPeriod('MONTH');
     const now = new Date();
-    setStartDate(new Date(now.getFullYear(), now.getMonth(), 1).toISOString().slice(0, 10));
-    setEndDate(new Date(now.getFullYear(), now.getMonth() + 1, 0).toISOString().slice(0, 10));
+    setStartDate(toLocalYMD(new Date(now.getFullYear(), now.getMonth(), 1)));
+    setEndDate(toLocalYMD(new Date(now.getFullYear(), now.getMonth() + 1, 0)));
     setError('');
     setModalOpen(true);
   };
@@ -86,6 +94,10 @@ export const Budgets = () => {
     e.preventDefault();
     if (!amountLimit || Number(amountLimit) <= 0) {
       setError('Ngân sách phải lớn hơn 0');
+      return;
+    }
+    if (startDate && endDate && endDate < startDate) {
+      setError('Ngày kết thúc phải sau hoặc bằng ngày bắt đầu');
       return;
     }
 
@@ -108,6 +120,7 @@ export const Budgets = () => {
       }
       setModalOpen(false);
       setEditingBudget(null);
+      showToast(editingBudget ? 'Đã cập nhật ngân sách' : 'Đã lưu ngân sách');
       loadData();
     } catch (err) {
       setError(err.message || 'Lỗi lưu thông tin ngân sách');
@@ -116,16 +129,26 @@ export const Budgets = () => {
     }
   };
 
-  const handleDeleteBudget = async (b) => {
+  const handleDeleteBudget = (b) => {
     const cat = categories.find((c) => c.category_id === b.category_id);
-    const name = cat ? cat.name : 'Tổng chi tiêu';
-    if (window.confirm(`Bạn có chắc chắn muốn xóa ngân sách "${name}"?`)) {
-      try {
-        await api.delete(`/api/finance/budgets/${b.budget_id}`);
-        loadData();
-      } catch (err) {
-        alert('Lỗi xóa ngân sách: ' + (err.message || 'Thất bại'));
-      }
+    setDeleteTarget({
+      budget_id: b.budget_id,
+      name: cat ? cat.name : 'Tổng chi tiêu',
+    });
+  };
+
+  const confirmDeleteBudget = async () => {
+    if (!deleteTarget || deleting) return;
+    setDeleting(true);
+    try {
+      await api.delete(`/api/finance/budgets/${deleteTarget.budget_id}`);
+      setDeleteTarget(null);
+      showToast('Đã xóa ngân sách');
+      loadData();
+    } catch (err) {
+      showToast('Không thể xóa ngân sách', err.message || 'Thất bại', 'ERROR');
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -282,7 +305,7 @@ export const Budgets = () => {
                 </div>
 
                 {/* Footer status notice */}
-                <div className="mt-4 pt-3 border-t border-border-subtle flex items-center justify-between text-xs">
+                <div className="mt-3 flex items-center justify-between text-xs">
                   <span className="text-text-secondary">
                     Còn lại:{' '}
                     <strong className="text-text-primary tabular-nums">
@@ -320,11 +343,11 @@ export const Budgets = () => {
           )}
 
           <Select
-            label="Áp dụng cho danh mục"
+            label="Danh mục"
             value={categoryId}
             onChange={(e) => setCategoryId(e.target.value)}
           >
-            <option value="">-- Toàn bộ chi tiêu --</option>
+            <option value="">Toàn bộ chi tiêu</option>
             {categories.map((c) => (
               <option key={c.category_id} value={c.category_id}>
                 {c.name}
@@ -334,7 +357,7 @@ export const Budgets = () => {
 
           <CurrencyInput
             label="Hạn mức tối đa"
-            placeholder="Ví dụ: 3.000.000"
+            placeholder="0"
             value={amountLimit}
             onChange={(e) => setAmountLimit(e.target.value)}
             quickPresets
@@ -373,11 +396,21 @@ export const Budgets = () => {
               Hủy
             </Button>
             <Button type="submit" variant="primary" loading={submitting}>
-              {editingBudget ? 'Cập nhật ngân sách' : 'Lưu ngân sách'}
+              {editingBudget ? 'Lưu thay đổi' : 'Lưu ngân sách'}
             </Button>
           </div>
         </form>
       </Modal>
+
+      <ConfirmModal
+        isOpen={Boolean(deleteTarget)}
+        onClose={() => setDeleteTarget(null)}
+        onConfirm={confirmDeleteBudget}
+        title="Xóa ngân sách"
+        message={`Bạn có chắc chắn muốn xóa ngân sách "${deleteTarget?.name || ''}"?`}
+        confirmLabel="Xóa ngân sách"
+        loading={deleting}
+      />
     </div>
   );
 };

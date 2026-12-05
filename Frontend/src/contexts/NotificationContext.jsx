@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useEffect, useState, useRef } from 'react';
+import React, { createContext, useContext, useEffect, useState, useRef, useCallback } from 'react';
 import { useAuth } from './AuthContext';
 import api from '../services/api';
 
@@ -7,10 +7,12 @@ const NotificationContext = createContext();
 export const NotificationProvider = ({ children }) => {
   const { user, isAuthenticated } = useAuth();
   const [notifications, setNotifications] = useState([]);
-  const [unreadCount, setUnreadCount] = useState(0);
   const [toastAlert, setToastAlert] = useState(null);
   const [browserPermission, setBrowserPermission] = useState('default');
   const wsRef = useRef(null);
+  const reconnectTimerRef = useRef(null);
+
+  const unreadCount = notifications.filter((n) => !n.is_read).length;
 
   useEffect(() => {
     if ('Notification' in window) {
@@ -47,7 +49,6 @@ export const NotificationProvider = ({ children }) => {
       const res = await api.get('/api/notifications');
       const list = res.data || [];
       setNotifications(list);
-      setUnreadCount(list.filter((n) => !n.is_read).length);
     } catch (err) {
       console.error('Failed to load notifications:', err);
     }
@@ -57,56 +58,65 @@ export const NotificationProvider = ({ children }) => {
     loadNotifications();
   }, [isAuthenticated]);
 
-  // Connect WebSocket
+  // Connect WebSocket with automatic reconnect
   useEffect(() => {
     if (!isAuthenticated) {
+      if (reconnectTimerRef.current) clearTimeout(reconnectTimerRef.current);
       if (wsRef.current) wsRef.current.close();
       return;
     }
 
-    const token = localStorage.getItem('finpulse_access_token');
-    if (!token) return;
+    let cancelled = false;
+    let attempt = 0;
 
-    const wsProtocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-    const wsBase = import.meta.env.VITE_WS_URL || `${wsProtocol}//${window.location.host}`;
-    const wsUrl = `${wsBase}/ws?token=${token}`;
-    const ws = new WebSocket(wsUrl);
-    wsRef.current = ws;
+    const connectWs = () => {
+      if (cancelled) return;
+      const token = localStorage.getItem('finpulse_access_token');
+      if (!token) return;
 
-    ws.onmessage = (event) => {
-      try {
-        const data = JSON.parse(event.data);
-        if (data.event === 'BUDGET_ALERT' || data.event === 'DAILY_REMINDER') {
-          const notif = data.notification;
-          setNotifications((prev) => [notif, ...prev]);
-          setUnreadCount((c) => c + 1);
+      const wsProtocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+      const wsBase = import.meta.env.VITE_WS_URL || `${wsProtocol}//${window.location.host}`;
+      const ws = new WebSocket(`${wsBase}/ws?token=${token}`);
+      wsRef.current = ws;
 
-          // In-App Toast
-          setToastAlert({
-            title: notif.title,
-            content: notif.content,
-            type: notif.type,
-          });
+      ws.onopen = () => {
+        attempt = 0;
+      };
 
-          // Native Browser Push
-          showBrowserNotification(notif.title, notif.content);
+      ws.onmessage = (event) => {
+        try {
+          const data = JSON.parse(event.data);
+          if (data.event === 'BUDGET_ALERT' || data.event === 'DAILY_REMINDER') {
+            const notif = data.notification;
+            setNotifications((prev) => [notif, ...prev]);
+
+            setToastAlert({
+              title: notif.title,
+              content: notif.content,
+              type: notif.type,
+            });
+
+            showBrowserNotification(notif.title, notif.content);
+          }
+        } catch (err) {
+          console.error('WS parse error:', err);
         }
-      } catch (err) {
-        console.error('WS parse error:', err);
-      }
+      };
+
+      ws.onclose = () => {
+        if (cancelled) return;
+        const delay = Math.min(30000, 3000 * Math.pow(2, attempt));
+        attempt += 1;
+        reconnectTimerRef.current = setTimeout(connectWs, delay);
+      };
     };
 
-    ws.onclose = () => {
-      // Reconnect after 5 seconds if still authenticated
-      setTimeout(() => {
-        if (isAuthenticated) {
-          // Trigger reconnection loop if needed
-        }
-      }, 5000);
-    };
+    connectWs();
 
     return () => {
-      ws.close();
+      cancelled = true;
+      if (reconnectTimerRef.current) clearTimeout(reconnectTimerRef.current);
+      if (wsRef.current) wsRef.current.close();
     };
   }, [isAuthenticated]);
 
@@ -116,7 +126,6 @@ export const NotificationProvider = ({ children }) => {
       setNotifications((prev) =>
         prev.map((n) => (n.notification_id === id ? { ...n, is_read: true } : n))
       );
-      setUnreadCount((c) => Math.max(0, c - 1));
     } catch (err) {
       console.error(err);
     }
@@ -126,7 +135,6 @@ export const NotificationProvider = ({ children }) => {
     try {
       await api.put('/api/notifications/read-all');
       setNotifications((prev) => prev.map((n) => ({ ...n, is_read: true })));
-      setUnreadCount(0);
     } catch (err) {
       console.error(err);
     }
@@ -141,27 +149,9 @@ export const NotificationProvider = ({ children }) => {
     }
   };
 
-  const triggerTestNotification = async () => {
-    if (!user) return;
-    try {
-      await api.post('/api/notifications/test');
-      await loadNotifications();
-    } catch (e) {
-      // Fallback local test
-      const testNotif = {
-        notification_id: Date.now().toString(),
-        title: 'Cảnh báo ngân sách thử nghiệm (85%)',
-        content: 'Bạn đã tiêu dùng 2.550.000 ₫ / 3.000.000 ₫ (85%) cho danh mục Ăn uống!',
-        type: 'BUDGET_WARNING',
-        is_read: false,
-        created_at: new Date().toISOString(),
-      };
-      setNotifications((prev) => [testNotif, ...prev]);
-      setUnreadCount((c) => c + 1);
-      setToastAlert(testNotif);
-      showBrowserNotification(testNotif.title, testNotif.content);
-    }
-  };
+  const showToast = useCallback((title, content = '', type = 'SUCCESS') => {
+    setToastAlert({ title, content, type });
+  }, []);
 
   return (
     <NotificationContext.Provider
@@ -170,12 +160,12 @@ export const NotificationProvider = ({ children }) => {
         unreadCount,
         toastAlert,
         setToastAlert,
+        showToast,
         browserPermission,
         requestBrowserPermission,
         markAsRead,
         markAllAsRead,
         deleteNotification,
-        triggerTestNotification,
         refreshNotifications: loadNotifications,
       }}
     >

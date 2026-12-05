@@ -176,9 +176,8 @@ export const Login = () => {
               type="submit"
               className="w-full mt-2"
               loading={loading}
-              icon={ArrowRight}
             >
-              {mode === 'login' ? 'Gửi mã OTP' : 'Đăng ký & nhận mã OTP'}
+              {mode === 'login' ? 'Đăng nhập' : 'Đăng ký'}
             </Button>
           </form>
         ) : (

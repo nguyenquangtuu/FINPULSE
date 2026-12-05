@@ -22,7 +22,18 @@ api.interceptors.request.use(
   (error) => Promise.reject(error)
 );
 
-// Response Interceptor: Handle Token Expiration
+// Response Interceptor: Handle Token Expiration (deduplicated across concurrent 401s)
+let refreshPromise = null;
+
+const clearAuthAndRedirect = () => {
+  localStorage.removeItem('finpulse_access_token');
+  localStorage.removeItem('finpulse_refresh_token');
+  localStorage.removeItem('finpulse_user');
+  if (window.location.pathname !== '/login') {
+    window.location.href = '/login';
+  }
+};
+
 api.interceptors.response.use(
   (response) => response.data,
   async (error) => {
@@ -32,25 +43,29 @@ api.interceptors.response.use(
       const refreshToken = localStorage.getItem('finpulse_refresh_token');
       if (refreshToken) {
         try {
-          const res = await axios.post(`${API_BASE_URL}/api/auth/refresh-token`, {
-            refresh_token: refreshToken,
-          });
-          const newToken = res.data?.data?.access_token;
-          if (newToken) {
-            localStorage.setItem('finpulse_access_token', newToken);
-            originalRequest.headers.Authorization = `Bearer ${newToken}`;
-            return api(originalRequest);
+          if (!refreshPromise) {
+            refreshPromise = axios
+              .post(`${API_BASE_URL}/api/auth/refresh-token`, {
+                refresh_token: refreshToken,
+              })
+              .then((res) => {
+                const newToken = res.data?.data?.access_token;
+                if (!newToken) throw new Error('Missing access_token');
+                localStorage.setItem('finpulse_access_token', newToken);
+                return newToken;
+              })
+              .finally(() => {
+                refreshPromise = null;
+              });
           }
+          const newToken = await refreshPromise;
+          originalRequest.headers.Authorization = `Bearer ${newToken}`;
+          return api(originalRequest);
         } catch (refreshErr) {
-          localStorage.removeItem('finpulse_access_token');
-          localStorage.removeItem('finpulse_refresh_token');
-          localStorage.removeItem('finpulse_user');
-          window.location.href = '/login';
+          clearAuthAndRedirect();
         }
       } else {
-        localStorage.removeItem('finpulse_access_token');
-        localStorage.removeItem('finpulse_refresh_token');
-        localStorage.removeItem('finpulse_user');
+        clearAuthAndRedirect();
       }
     }
     const errMessage = error.response?.data?.error?.message || error.message || 'Lỗi kết nối máy chủ';

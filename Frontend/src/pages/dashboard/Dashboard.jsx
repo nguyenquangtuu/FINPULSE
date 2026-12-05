@@ -5,6 +5,8 @@ import {
   AlertTriangle,
   ArrowUpRight,
   ArrowDownLeft,
+  ArrowLeftRight,
+  PieChart as PieChartIcon,
   Plus,
   ArrowRight,
 } from 'lucide-react';
@@ -74,9 +76,11 @@ export const Dashboard = () => {
     fetchDashboardData();
   }, []);
 
-  // Compute remaining budget
-  const totalBudgetLimit = budgets.reduce((acc, b) => acc + Number(b.amount_limit || 0), 0);
-  const totalBudgetSpent = budgets.reduce((acc, b) => acc + Number(b.spent_amount || 0), 0);
+  // Compute remaining budget (avoid double-counting global + category budgets)
+  const overallBudgets = budgets.filter((b) => !b.category_id);
+  const summaryBudgets = overallBudgets.length > 0 ? overallBudgets : budgets;
+  const totalBudgetLimit = summaryBudgets.reduce((acc, b) => acc + Number(b.amount_limit || 0), 0);
+  const totalBudgetSpent = summaryBudgets.reduce((acc, b) => acc + Number(b.spent_amount || 0), 0);
   const totalBudgetRemaining = Math.max(0, totalBudgetLimit - totalBudgetSpent);
 
   const DONUT_COLORS = ['#247A61', '#3B82F6', '#F59E0B', '#8B5CF6', '#EC4899', '#6366F1', '#64748B'];
@@ -158,7 +162,7 @@ export const Dashboard = () => {
         <div className="bg-bg-surface border border-border-subtle rounded-lg p-4">
           <div className="flex items-center justify-between text-xs text-text-secondary font-medium">
             <span>Hạn mức ngân sách còn lại</span>
-            <PieChart className="w-4 h-4 text-status-warning" />
+            <PieChartIcon className="w-4 h-4 text-status-warning" />
           </div>
           <div className="mt-2 text-xl font-bold text-text-primary tabular-nums">
             {formatCurrency(totalBudgetRemaining, user?.currency)}
@@ -305,22 +309,24 @@ export const Dashboard = () => {
           </div>
 
           {/* Breakdown legend list */}
-          <div className="flex-1 overflow-y-auto max-h-36 space-y-2 mt-2 pt-2 border-t border-border-subtle text-xs">
-            {breakdown.slice(0, 5).map((item, idx) => (
-              <div key={idx} className="flex items-center justify-between">
-                <div className="flex items-center gap-2 truncate">
-                  <span
-                    className="w-2.5 h-2.5 rounded-full shrink-0"
-                    style={{ backgroundColor: item.color || DONUT_COLORS[idx % DONUT_COLORS.length] }}
-                  />
-                  <span className="truncate text-text-secondary">{item.category_name}</span>
+          {breakdown.length > 0 && (
+            <div className="flex-1 overflow-y-auto max-h-36 space-y-2 mt-2 pt-2 border-t border-border-subtle text-xs">
+              {breakdown.slice(0, 5).map((item, idx) => (
+                <div key={idx} className="flex items-center justify-between">
+                  <div className="flex items-center gap-2 truncate">
+                    <span
+                      className="w-2.5 h-2.5 rounded-full shrink-0"
+                      style={{ backgroundColor: item.color || DONUT_COLORS[idx % DONUT_COLORS.length] }}
+                    />
+                    <span className="truncate text-text-secondary">{item.category_name}</span>
+                  </div>
+                  <span className="font-semibold text-text-primary tabular-nums shrink-0">
+                    {item.percentage}%
+                  </span>
                 </div>
-                <span className="font-semibold text-text-primary tabular-nums shrink-0">
-                  {item.percentage}%
-                </span>
-              </div>
-            ))}
-          </div>
+              ))}
+            </div>
+          )}
         </div>
       </div>
 
@@ -347,22 +353,31 @@ export const Dashboard = () => {
               </div>
             ) : (
               recentTransactions.map((tx) => {
+                const isTransfer = tx.type === 'TRANSFER';
                 const isIncome = tx.type === 'INCOME';
                 return (
                   <div key={tx.transaction_id} className="py-2.5 flex items-center justify-between gap-3">
                     <div className="flex items-center gap-3 min-w-0">
                       <div
                         className={`w-7 h-7 rounded flex items-center justify-center shrink-0 ${
-                          isIncome
+                          isTransfer
+                            ? 'bg-accent-primary/10 text-accent-primary'
+                            : isIncome
                             ? 'bg-status-positive/10 text-status-positive'
                             : 'bg-status-negative/10 text-status-negative'
                         }`}
                       >
-                        {isIncome ? <ArrowDownLeft className="w-4 h-4" /> : <ArrowUpRight className="w-4 h-4" />}
+                        {isTransfer ? (
+                          <ArrowLeftRight className="w-4 h-4" />
+                        ) : isIncome ? (
+                          <ArrowDownLeft className="w-4 h-4" />
+                        ) : (
+                          <ArrowUpRight className="w-4 h-4" />
+                        )}
                       </div>
                       <div className="min-w-0">
                         <div className="text-xs font-medium text-text-primary truncate">
-                          {tx.note || (isIncome ? 'Khoản thu nhập' : 'Khoản chi tiêu')}
+                          {tx.note || (isTransfer ? 'Chuyển tiền nội bộ' : isIncome ? 'Khoản thu nhập' : 'Khoản chi tiêu')}
                         </div>
                         <div className="text-[11px] text-text-secondary">
                           {formatDate(tx.transaction_date)}
@@ -372,10 +387,14 @@ export const Dashboard = () => {
 
                     <div
                       className={`text-xs font-semibold tabular-nums shrink-0 ${
-                        isIncome ? 'text-status-positive' : 'text-status-negative'
+                        isTransfer
+                          ? 'text-text-primary'
+                          : isIncome
+                          ? 'text-status-positive'
+                          : 'text-status-negative'
                       }`}
                     >
-                      {isIncome ? '+' : '-'}{formatCurrency(tx.amount, user?.currency)}
+                      {isTransfer ? '⇄ ' : isIncome ? '+' : '-'}{formatCurrency(tx.amount, user?.currency)}
                     </div>
                   </div>
                 );

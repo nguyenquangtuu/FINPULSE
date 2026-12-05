@@ -9,6 +9,7 @@ import {
   Coins,
 } from 'lucide-react';
 import api from '../../services/api';
+import { useNotifications } from '../../contexts/NotificationContext';
 import { formatCurrency, formatDate } from '../../utils/formatters';
 import { useAuth } from '../../contexts/AuthContext';
 import { Button } from '../../components/common/Button';
@@ -38,6 +39,7 @@ const cleanWalletName = (wallet = {}) => {
 
 export const Wallets = () => {
   const { user } = useAuth();
+  const { showToast } = useNotifications();
   // Đăng ký catalog thương hiệu (ngân hàng/ví điện tử) để logo luôn là bản mới nhất
   useAccountCatalog();
   const [wallets, setWallets] = useState([]);
@@ -104,8 +106,9 @@ export const Wallets = () => {
   };
 
   const openTransferModal = (defaultFromId = '') => {
-    setFromWalletId(defaultFromId || (wallets[0]?.wallet_id || ''));
-    const nextWallet = wallets.find((w) => w.wallet_id !== defaultFromId);
+    const fromId = defaultFromId || (wallets[0]?.wallet_id || '');
+    setFromWalletId(fromId);
+    const nextWallet = wallets.find((w) => w.wallet_id !== fromId);
     setToWalletId(nextWallet ? nextWallet.wallet_id : '');
     setTransferAmount('');
     setTransferNote('');
@@ -134,6 +137,7 @@ export const Wallets = () => {
       // Cập nhật UI ngay để có phản hồi tức thì, sau đó đồng bộ lại danh sách + tổng số dư từ server
       setWallets((prev) => prev.filter((w) => w.wallet_id !== walletId));
       setArchiveTarget(null);
+      showToast('Đã ẩn ví');
       await loadWallets();
     } catch (err) {
       setArchiveError(err.message || 'Không thể lưu trữ ví');
@@ -168,6 +172,7 @@ export const Wallets = () => {
         note: transferNote.trim() || undefined,
       });
       setTransferModalOpen(false);
+      showToast('Chuyển tiền thành công');
       await loadWallets();
     } catch (err) {
       setTransferError(err.message || 'Lỗi thực hiện chuyển tiền');
@@ -414,7 +419,7 @@ export const Wallets = () => {
             </label>
             <Input
               type="text"
-              placeholder="Ví dụ: Rút tiền ATM, Nạp tiền MoMo..."
+              placeholder="Nhập ghi chú"
               value={transferNote}
               onChange={(e) => setTransferNote(e.target.value)}
             />
@@ -425,7 +430,7 @@ export const Wallets = () => {
             * Giao dịch chuyển tiền nội bộ không ảnh hưởng đến báo cáo Ngân sách chi tiêu hàng tháng.
           </p>
 
-          <div className="flex items-center justify-end gap-2 pt-3 border-t border-border-subtle">
+          <div className="flex items-center justify-end gap-2 pt-2">
             <Button
               type="button"
               variant="secondary"
@@ -473,7 +478,7 @@ export const Wallets = () => {
             </div>
           )}
 
-          <div className="flex items-center justify-end gap-2 pt-3 border-t border-border-subtle">
+          <div className="flex items-center justify-end gap-2 pt-2">
             <Button
               type="button"
               variant="secondary"
