@@ -70,20 +70,13 @@ export const TransferWalletFields = ({
     onToChange?.(fromWalletId);
   };
 
-  const renderSide = ({ side, label, sign, tone, value, handler, wallet }) => {
+  const renderSide = ({ side, label, value, handler, wallet }) => {
     const showQuickAdd = side === 'source' ? wallets.length === 0 : wallets.length < 2;
 
     return (
       <div className="min-w-0">
-        <label className="mb-1.5 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-text-secondary">
-          <span
-            aria-hidden="true"
-            className={`inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full text-[11px] leading-none font-bold ${tone}`}
-          >
-            {sign}
-          </span>
-          <span className="truncate">{label}</span>
-          <span className="shrink-0 normal-case tracking-normal text-status-negative">*</span>
+        <label className="mb-1.5 block text-xs font-medium text-text-secondary">
+          {label} <span className="text-status-negative">*</span>
         </label>
 
         <div className="flex items-center gap-1.5">
@@ -123,25 +116,23 @@ export const TransferWalletFields = ({
   const insufficientBalance = Boolean(fromWallet) && transferAmount > Number(fromWallet.balance);
 
   return (
-    <div className="rounded-lg border border-border-subtle bg-bg-surface p-2.5 sm:p-3">
-      <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-start gap-1.5 sm:gap-2.5">
+    <div className="space-y-2.5">
+      <div className="grid grid-cols-1 sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-start gap-2">
         {renderSide({
           side: 'source',
-          label: 'Từ ví nguồn',
-          sign: '−',
-          tone: 'bg-bg-main text-status-negative',
+          label: 'Từ ví',
           value: fromWalletId,
           handler: onFromChange,
           wallet: fromWallet,
         })}
 
-        <div className="flex items-center justify-center pt-6">
+        <div className="flex items-center justify-center sm:pt-7">
           <button
             type="button"
             onClick={swapWalletDirection}
             disabled={!canSwap}
             title="Đảo chiều: đổi ví nguồn và ví đích"
-            className="h-7 w-7 inline-flex items-center justify-center rounded-full border border-border-subtle bg-bg-main text-text-secondary transition-colors hover:border-accent-primary hover:bg-bg-elevated hover:text-accent-primary disabled:opacity-40 disabled:cursor-not-allowed"
+            className="h-7 w-7 inline-flex items-center justify-center rounded-full border border-border-subtle bg-bg-elevated text-text-secondary transition-colors hover:border-accent-primary hover:text-accent-primary disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
           >
             <ArrowLeftRight className="w-3.5 h-3.5" />
           </button>
@@ -149,18 +140,16 @@ export const TransferWalletFields = ({
 
         {renderSide({
           side: 'destination',
-          label: 'Đến ví đích',
-          sign: '+',
-          tone: 'bg-bg-main text-status-positive',
+          label: 'Đến ví',
           value: toWalletId,
           handler: onToChange,
           wallet: toWallet,
         })}
       </div>
 
-      {fromWallet && toWallet && (
-        <div className="mt-2 space-y-1">
-          <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1 rounded-md border border-border-subtle bg-bg-elevated px-2.5 py-1.5 text-[11px] leading-tight">
+      {fromWallet && toWallet && transferAmount > 0 && (
+        <div className="space-y-1">
+          <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1 rounded bg-bg-elevated px-2.5 py-1.5 text-[11px] leading-tight">
             <span className="max-w-[38%] truncate font-semibold text-text-primary">{fromWallet.name}</span>
             <span className={`shrink-0 tabular-nums ${insufficientBalance ? 'text-status-negative' : 'text-text-secondary'}`}>
               {formatCurrency(sourceAfter, currency)}
@@ -170,11 +159,6 @@ export const TransferWalletFields = ({
               {formatCurrency(Number(toWallet.balance) + transferAmount, currency)}
             </span>
             <span className="max-w-[38%] truncate font-semibold text-text-primary">{toWallet.name}</span>
-            {transferAmount > 0 && (
-              <span className="ml-auto shrink-0 font-semibold tabular-nums text-accent-primary">
-                {formatCurrency(transferAmount, currency)}
-              </span>
-            )}
           </div>
           {insufficientBalance && (
             <p className="text-[11px] font-medium text-status-negative">

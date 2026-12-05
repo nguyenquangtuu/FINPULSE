@@ -23,7 +23,7 @@ export const AccountNumberBadge = ({ value, className = '', title }) => {
 
   return (
     <span
-      className={`inline-flex items-center gap-0.5 align-middle cursor-pointer ${className}`}
+      className={`inline-flex items-center gap-1.5 align-middle cursor-pointer ${className}`}
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
       onFocus={() => setHovered(true)}
@@ -36,7 +36,7 @@ export const AccountNumberBadge = ({ value, className = '', title }) => {
           revealed ? 'text-text-primary' : 'text-text-secondary'
         }`}
       >
-        ({revealed ? groupAccountNumber(digits) : last4})
+        {revealed ? groupAccountNumber(digits) : `•••• ${last4}`}
       </span>
       <button
         type="button"

@@ -27,8 +27,8 @@ import {
 
 export const WALLET_TYPE_OPTIONS = [
   { value: 'CASH', label: 'Tiền mặt' },
-  { value: 'BANK', label: 'Tài khoản Ngân hàng' },
-  { value: 'E_WALLET', label: 'Ví điện tử (MoMo, ZaloPay...)' },
+  { value: 'BANK', label: 'Ngân hàng' },
+  { value: 'E_WALLET', label: 'Ví điện tử' },
   { value: 'SAVINGS', label: 'Sổ tiết kiệm' },
   { value: 'OTHER', label: 'Khác' },
 ];

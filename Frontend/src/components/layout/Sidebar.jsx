@@ -40,25 +40,27 @@ export const Sidebar = ({ onClose }) => {
   };
 
   return (
-    <aside className="w-60 h-screen bg-bg-surface border-r border-border-subtle flex flex-col shrink-0 select-none">
+    <aside className="w-60 h-full bg-bg-surface border-r border-border-subtle flex flex-col shrink-0 select-none">
       {/* Brand Header */}
-      <div className="h-14 flex items-center px-5 border-b border-border-subtle gap-2.5">
-        <div className="w-7 h-7 rounded bg-accent-primary flex items-center justify-center text-white font-bold text-sm shadow-xs">
+      <NavLink
+        to="/"
+        onClick={onClose}
+        className="h-16 flex items-center px-6 gap-2.5 shrink-0 hover:opacity-90 transition-opacity"
+      >
+        <div className="w-8 h-8 rounded-lg bg-accent-primary flex items-center justify-center text-white font-bold text-sm shadow-xs">
           FP
         </div>
-        <div>
-          <span className="font-semibold text-sm tracking-tight text-text-primary">
-            FINPULSE
-          </span>
-        </div>
-      </div>
+        <span className="font-bold text-[15px] tracking-tight text-text-primary">
+          FINPULSE
+        </span>
+      </NavLink>
 
       {/* Navigation Items */}
-      <nav className="flex-1 overflow-y-auto px-3 py-3">
-        <div className="space-y-0.5">
+      <nav className="flex-1 flex flex-col overflow-y-auto px-3 pb-4">
+        <div className="space-y-1">
           {primaryItems.map(renderItem)}
         </div>
-        <div className="mt-3 pt-3 border-t border-border-subtle space-y-0.5">
+        <div className="mt-auto pt-6 space-y-1">
           {secondaryItems.map(renderItem)}
         </div>
       </nav>

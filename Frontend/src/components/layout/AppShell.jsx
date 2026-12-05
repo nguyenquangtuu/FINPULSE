@@ -12,7 +12,7 @@ export const AppShell = () => {
   useDocumentTitle(getDocumentTitle(location.pathname));
 
   return (
-    <div className="flex h-screen supports-[height:100dvh]:h-dvh w-screen overflow-hidden bg-bg-main text-text-primary">
+    <div className="flex h-screen supports-[height:100dvh]:h-dvh w-full overflow-hidden bg-bg-main text-text-primary">
       {/* Desktop Sidebar (Fixed 240px) */}
       <div className="hidden md:block">
         <Sidebar />
