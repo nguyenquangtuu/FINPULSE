@@ -7,6 +7,7 @@ from app.finance.schemas import (
     BudgetCreate,
     BudgetUpdate,
     RecurringRuleCreate,
+    RecurringRuleUpdate,
     WalletCreate,
     WalletUpdate,
     TransferCreate,
@@ -34,6 +35,7 @@ async def create_transaction(
 @router.get("/transactions")
 async def list_transactions(
     category_id: Optional[str] = Query(None),
+    wallet_id: Optional[str] = Query(None),
     type: Optional[str] = Query(None, pattern="^(INCOME|EXPENSE|TRANSFER)$"),
     from_date: Optional[datetime] = Query(None),
     to_date: Optional[datetime] = Query(None),
@@ -45,6 +47,7 @@ async def list_transactions(
     items, total = await FinanceRepository.list_transactions(
         user_id=claims["sub"],
         category_id=category_id,
+        wallet_id=wallet_id,
         trans_type=type,
         from_date=from_date,
         to_date=to_date,
@@ -203,6 +206,19 @@ async def create_recurring_rule(
 async def list_recurring_rules(claims: dict = Depends(get_current_user_claims)):
     rules = await FinanceRepository.list_recurring_rules(claims["sub"])
     return success(data=rules)
+
+@router.put("/recurring/{recurring_id}")
+async def update_recurring_rule(
+    recurring_id: str,
+    payload: RecurringRuleUpdate,
+    claims: dict = Depends(get_current_user_claims),
+):
+    updated = await FinanceRepository.update_recurring_rule(
+        recurring_id, claims["sub"], payload.model_dump(exclude_unset=True)
+    )
+    if not updated:
+        raise AppError("RULE_NOT_FOUND", "Không tìm thấy giao dịch định kỳ", status_code=404)
+    return success(data=updated, message="Cập nhật giao dịch định kỳ thành công")
 
 @router.delete("/recurring/{recurring_id}")
 async def delete_recurring_rule(

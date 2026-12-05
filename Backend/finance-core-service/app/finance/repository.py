@@ -24,6 +24,7 @@ class FinanceRepository:
     async def list_transactions(
         user_id: str,
         category_id: Optional[str] = None,
+        wallet_id: Optional[str] = None,
         trans_type: Optional[str] = None,
         from_date: Optional[datetime.datetime] = None,
         to_date: Optional[datetime.datetime] = None,
@@ -37,6 +38,9 @@ class FinanceRepository:
         if category_id:
             where_clauses.append("category_id = %s")
             params.append(category_id)
+        if wallet_id:
+            where_clauses.append("(wallet_id = %s OR to_wallet_id = %s)")
+            params.extend([wallet_id, wallet_id])
         if trans_type:
             where_clauses.append("type = %s")
             params.append(trans_type)
@@ -619,6 +623,32 @@ class FinanceRepository:
                     (user_id,),
                 )
                 return await cur.fetchall()
+
+    @staticmethod
+    async def update_recurring_rule(recurring_id: str, user_id: str, payload: dict) -> Optional[Dict[str, Any]]:
+        allowed = ["wallet_id", "category_id", "amount", "type", "frequency", "next_run_date", "note", "is_active"]
+        updates = []
+        params: List[Any] = []
+        for field in allowed:
+            if field in payload and payload[field] is not None:
+                updates.append(f"{field} = %s")
+                params.append(payload[field])
+        if not updates:
+            return None
+        params.extend([recurring_id, user_id])
+        async with db_pool.acquire() as conn:
+            async with conn.cursor(aiomysql.DictCursor) as cur:
+                await cur.execute(
+                    f"UPDATE recurring_rules SET {', '.join(updates)} WHERE recurring_id = %s AND user_id = %s",
+                    tuple(params),
+                )
+                if cur.rowcount == 0:
+                    return None
+                await cur.execute(
+                    "SELECT * FROM recurring_rules WHERE recurring_id = %s AND user_id = %s",
+                    (recurring_id, user_id),
+                )
+                return await cur.fetchone()
 
     @staticmethod
     async def delete_recurring_rule(recurring_id: str, user_id: str) -> bool:

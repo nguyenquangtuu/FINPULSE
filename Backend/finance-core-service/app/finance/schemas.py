@@ -152,6 +152,16 @@ class RecurringRuleCreate(BaseModel):
     next_run_date: date
     note: Optional[str] = ""
 
+class RecurringRuleUpdate(BaseModel):
+    wallet_id: Optional[str] = None
+    category_id: Optional[str] = None
+    amount: Optional[Decimal] = Field(default=None, gt=0)
+    type: Optional[str] = Field(default=None, pattern="^(INCOME|EXPENSE)$")
+    frequency: Optional[str] = Field(default=None, pattern="^(DAILY|WEEKLY|MONTHLY)$")
+    next_run_date: Optional[date] = None
+    note: Optional[str] = None
+    is_active: Optional[bool] = None
+
 class RecurringRuleResponse(BaseModel):
     recurring_id: str
     user_id: str
