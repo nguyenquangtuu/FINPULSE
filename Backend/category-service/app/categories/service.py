@@ -1,10 +1,16 @@
 from typing import List, Dict, Any, Optional
 from app.categories.repository import CategoryRepository
+from app.core.cache import cache_get_json, cache_set_json, cache_delete_pattern
 from app.core.errors import AppError
 
 class CategoryService:
     @staticmethod
     async def get_categories_tree(user_id: str, category_type: Optional[str] = None, include_archived: bool = False) -> List[Dict[str, Any]]:
+        cache_key = f"categories:tree:{user_id}:{category_type or 'all'}:{int(include_archived)}"
+        cached = await cache_get_json(cache_key)
+        if cached is not None:
+            return cached
+
         rows = await CategoryRepository.list_for_user(user_id, category_type, include_archived=include_archived)
         
         # Build tree structure
@@ -22,6 +28,7 @@ class CategoryService:
             else:
                 root_nodes.append(row)
                 
+        await cache_set_json(cache_key, root_nodes, ttl_seconds=300)
         return root_nodes
 
     @staticmethod

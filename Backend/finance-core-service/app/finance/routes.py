@@ -14,6 +14,7 @@ from app.finance.schemas import (
 from app.finance.service import FinanceService
 from app.finance.repository import FinanceRepository
 from app.finance.catalog import get_catalog, list_banks, list_e_wallets
+from app.core.cache import cache_get_json, cache_set_json
 from app.core.security import get_current_user_claims, verify_internal_key
 from app.core.errors import success, AppError
 
@@ -154,15 +155,30 @@ async def archive_wallet(
 @router.get("/catalog/providers")
 async def get_provider_catalog(claims: dict = Depends(get_current_user_claims)):
     """Toàn bộ danh mục ngân hàng + ví điện tử (kèm logo) để client dựng bộ chọn ví."""
-    return success(data=get_catalog())
+    cached = await cache_get_json("catalog:providers:all")
+    if cached is not None:
+        return success(data=cached)
+    data = get_catalog()
+    await cache_set_json("catalog:providers:all", data, ttl_seconds=86400)
+    return success(data=data)
 
 @router.get("/catalog/banks")
 async def get_bank_catalog(claims: dict = Depends(get_current_user_claims)):
-    return success(data=list_banks())
+    cached = await cache_get_json("catalog:providers:banks")
+    if cached is not None:
+        return success(data=cached)
+    data = list_banks()
+    await cache_set_json("catalog:providers:banks", data, ttl_seconds=86400)
+    return success(data=data)
 
 @router.get("/catalog/e-wallets")
 async def get_e_wallet_catalog(claims: dict = Depends(get_current_user_claims)):
-    return success(data=list_e_wallets())
+    cached = await cache_get_json("catalog:providers:e_wallets")
+    if cached is not None:
+        return success(data=cached)
+    data = list_e_wallets()
+    await cache_set_json("catalog:providers:e_wallets", data, ttl_seconds=86400)
+    return success(data=data)
 
 # --- BUDGETS ---
 @router.post("/budgets")
