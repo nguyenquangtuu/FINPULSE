@@ -11,6 +11,7 @@ import websockets
 
 from app.config import settings
 from app.forwarder import forward_request
+from app.cache import is_session_revoked, is_session_cached_active, cache_active_session
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] [%(name)s] %(message)s")
 logger = logging.getLogger("api-gateway")
@@ -78,6 +79,11 @@ async def verify_active_session(claims: dict) -> bool:
     if not session_id or not user_id:
         return False
 
+    if await is_session_revoked(session_id):
+        return False
+    if await is_session_cached_active(session_id):
+        return True
+
     try:
         async with httpx.AsyncClient(timeout=3.0) as client:
             response = await client.get(
@@ -111,7 +117,10 @@ async def verify_active_session(claims: dict) -> bool:
         ) from exc
 
     data = body.get("data") if isinstance(body, dict) else None
-    return isinstance(data, dict) and data.get("active") is True
+    is_active = isinstance(data, dict) and data.get("active") is True
+    if is_active:
+        await cache_active_session(session_id, ttl_seconds=60)
+    return is_active
 
 async def require_admin(request: Request) -> dict:
     auth_header = request.headers.get("Authorization", "")
