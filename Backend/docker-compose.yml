@@ -35,6 +35,15 @@ services:
     networks:
       - finpulse-net
 
+  redis:
+    image: redis:7-alpine
+    container_name: finpulse-redis
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:6379:6379"
+    networks:
+      - finpulse-net
+
   minio:
     image: cgr.dev/chainguard/minio:latest
     container_name: finpulse-minio
