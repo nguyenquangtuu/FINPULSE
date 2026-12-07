@@ -51,6 +51,23 @@ def create_refresh_token(user_id: str) -> str:
     return jwt.encode(payload, settings.JWT_SECRET, algorithm=settings.JWT_ALGORITHM)
 
 
+def create_ws_ticket(user_id: str, email: str, role: str, session_id: Optional[str] = None, ttl_seconds: int = 30) -> str:
+    now = datetime.datetime.now(datetime.timezone.utc)
+    expire = now + datetime.timedelta(seconds=ttl_seconds)
+    payload = {
+        "sub": user_id,
+        "email": email,
+        "role": role,
+        "type": "ws_ticket",
+        "jti": str(uuid.uuid4()),
+        "iat": now,
+        "exp": expire,
+    }
+    if session_id:
+        payload["sid"] = session_id
+    return jwt.encode(payload, settings.JWT_SECRET, algorithm=settings.JWT_ALGORITHM)
+
+
 def decode_token(token: str) -> dict:
     try:
         return jwt.decode(token, settings.JWT_SECRET, algorithms=[settings.JWT_ALGORITHM])
@@ -77,7 +94,14 @@ def get_current_user_claims(
     if x_user_id and x_internal_service_key and hmac.compare_digest(
         x_internal_service_key, settings.INTERNAL_SERVICE_KEY
     ):
-        return {"sub": x_user_id, "role": x_user_role or "USER", "email": x_user_email or ""}
+        sid = None
+        if authorization and authorization.startswith("Bearer "):
+            try:
+                raw_claims = decode_token(authorization.split(" ", 1)[1].strip())
+                sid = raw_claims.get("sid")
+            except Exception:
+                sid = None
+        return {"sub": x_user_id, "role": x_user_role or "USER", "email": x_user_email or "", "sid": sid}
     if not authorization or not authorization.startswith("Bearer "):
         raise AppError("UNAUTHORIZED", "Missing or invalid authorization header", status_code=status.HTTP_401_UNAUTHORIZED)
     token = authorization.split(" ", 1)[1].strip()

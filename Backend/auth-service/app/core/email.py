@@ -30,7 +30,7 @@ Trân trọng,
         )
         logger.info(f"Sent {otp_type} OTP email to {to_email}")
     except Exception as e:
-        logger.warning(f"Could not deliver email via SMTP ({settings.SMTP_HOST}:{settings.SMTP_PORT}): {e}. Local fallback log: OTP={otp_code} for {to_email}")
+        logger.warning(f"Could not deliver OTP email via SMTP ({settings.SMTP_HOST}:{settings.SMTP_PORT}): {e}")
 
 async def send_welcome_email(to_email: str, full_name: str, role: str = "USER"):
     role_label = "Quản trị viên" if role == "ADMIN" else "Người dùng cá nhân"

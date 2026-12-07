@@ -8,6 +8,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.core.config import settings
 from app.core.database import connect_db, close_db
+from app.notifications.repository import close_http_client
 from app.core.errors import (
     AppError,
     app_error_handler,
@@ -23,6 +24,7 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] [%(n
 async def lifespan(app: FastAPI):
     await connect_db()
     yield
+    await close_http_client()
     await close_db()
 
 app = FastAPI(
@@ -49,9 +51,9 @@ app.add_exception_handler(Exception, generic_error_handler)
 app.include_router(notification_router, prefix="/api/notifications", tags=["Notifications"])
 
 @app.websocket("/ws")
-async def root_ws(websocket: WebSocket, token: Optional[str] = None):
+async def root_ws(websocket: WebSocket, token: Optional[str] = None, ticket: Optional[str] = None):
     from app.notifications.routes import websocket_notifications
-    await websocket_notifications(websocket, token)
+    await websocket_notifications(websocket, token=token, ticket=ticket)
 
 @app.get("/health")
 async def health_check():

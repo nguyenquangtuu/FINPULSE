@@ -1,6 +1,7 @@
 import logging
 import httpx
 from fastapi import Request, Response
+from fastapi.responses import StreamingResponse
 
 logger = logging.getLogger("api-gateway.forwarder")
 
@@ -46,31 +47,85 @@ async def close_http_client():
 async def forward_request(target_url: str, request: Request, injected_headers: dict) -> Response:
     """
     Forwards incoming HTTP request to destination downstream microservice over persistent Keep-Alive pool.
+    Streams large request uploads and binary exports so large files never buffer whole payloads in Gateway RAM.
     """
     client = get_http_client()
-    # Prepare headers (strip any client-spoofed internal/identity headers case-insensitively)
     headers = {
-        k: v for k, v in request.headers.items()
+        k: v
+        for k, v in request.headers.items()
         if k.lower() not in EXCLUDED_HEADERS and k.lower() not in STRIPPED_INCOMING_HEADERS
     }
     headers.update(injected_headers)
 
-    body = await request.body()
-    resp = await client.request(
-        method=request.method,
-        url=target_url,
-        headers=headers,
-        params=dict(request.query_params),
-        content=body,
+    content_type_in = (request.headers.get("content-type") or "").lower()
+    is_multipart_upload = "multipart/form-data" in content_type_in
+
+    if is_multipart_upload:
+        if "content-length" in request.headers:
+            headers["content-length"] = request.headers["content-length"]
+        req = client.build_request(
+            method=request.method,
+            url=target_url,
+            headers=headers,
+            params=list(request.query_params.multi_items()),
+            content=request.stream(),
+        )
+    else:
+        body = await request.body()
+        req = client.build_request(
+            method=request.method,
+            url=target_url,
+            headers=headers,
+            params=list(request.query_params.multi_items()),
+            content=body,
+        )
+
+    resp = await client.send(req, stream=True)
+
+    response_headers = [
+        (k, v)
+        for k, v in resp.headers.multi_items()
+        if k.lower() not in EXCLUDED_HEADERS
+    ]
+
+    resp_ct = (resp.headers.get("content-type") or "").lower()
+    is_binary_stream = (
+        "application/pdf" in resp_ct
+        or "spreadsheetml" in resp_ct
+        or "text/csv" in resp_ct
+        or "octet-stream" in resp_ct
+        or resp.headers.get("content-disposition", "").startswith("attachment")
     )
 
-    response_headers = {
-        k: v for k, v in resp.headers.items() if k.lower() not in EXCLUDED_HEADERS
-    }
+    if is_binary_stream:
+        async def _iter_downstream():
+            try:
+                async for chunk in resp.aiter_raw():
+                    yield chunk
+            finally:
+                await resp.aclose()
 
-    return Response(
-        content=resp.content,
+        raw_res = StreamingResponse(
+            _iter_downstream(),
+            status_code=resp.status_code,
+            media_type=resp.headers.get("content-type"),
+        )
+        raw_res.raw_headers.extend(
+            (k.encode("latin-1"), v.encode("latin-1")) for k, v in response_headers
+        )
+        return raw_res
+
+    try:
+        payload_bytes = await resp.aread()
+    finally:
+        await resp.aclose()
+
+    out = Response(
+        content=payload_bytes,
         status_code=resp.status_code,
-        headers=response_headers,
         media_type=resp.headers.get("content-type"),
     )
+    out.raw_headers.extend(
+        (k.encode("latin-1"), v.encode("latin-1")) for k, v in response_headers
+    )
+    return out

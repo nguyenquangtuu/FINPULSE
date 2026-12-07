@@ -6,14 +6,18 @@ from app.core.config import settings
 from app.core.errors import AppError
 
 
-def decode_token(token: str, expected_type: str = "access") -> dict:
+def decode_token(token: str, expected_type: Optional[str] = "access") -> dict:
     try:
         claims = jwt.decode(token, settings.JWT_SECRET, algorithms=[settings.JWT_ALGORITHM])
     except jwt.ExpiredSignatureError:
         raise AppError("TOKEN_EXPIRED", "Token has expired", status_code=status.HTTP_401_UNAUTHORIZED)
     except Exception:
         raise AppError("INVALID_TOKEN", "Invalid or expired token", status_code=status.HTTP_401_UNAUTHORIZED)
-    if expected_type and claims.get("type") != expected_type:
+    tok_type = claims.get("type")
+    if expected_type == "ws_or_access":
+        if tok_type not in ("access", "ws_ticket"):
+            raise AppError("INVALID_TOKEN_TYPE", "Access token or WS ticket required", status_code=status.HTTP_401_UNAUTHORIZED)
+    elif expected_type and tok_type != expected_type:
         raise AppError("INVALID_TOKEN_TYPE", "Access token required", status_code=status.HTTP_401_UNAUTHORIZED)
     return claims
 

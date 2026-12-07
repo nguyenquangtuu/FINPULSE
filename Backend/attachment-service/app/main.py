@@ -8,6 +8,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.core.config import settings
 from app.core.database import connect_db, close_db
 from app.core.storage import ensure_bucket_exists
+from app.attachments.service import close_http_client
 from app.core.errors import (
     AppError,
     app_error_handler,
@@ -22,8 +23,9 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] [%(n
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     await connect_db()
-    ensure_bucket_exists()
+    await ensure_bucket_exists()
     yield
+    await close_http_client()
     await close_db()
 
 app = FastAPI(

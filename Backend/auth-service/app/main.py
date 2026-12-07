@@ -7,6 +7,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.core.config import settings
 from app.core.database import connect_db, close_db
+from app.auth.service import close_http_client
 from app.core.errors import (
     AppError,
     app_error_handler,
@@ -22,6 +23,7 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] [%(n
 async def lifespan(app: FastAPI):
     await connect_db()
     yield
+    await close_http_client()
     await close_db()
 
 app = FastAPI(

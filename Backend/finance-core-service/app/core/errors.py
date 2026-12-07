@@ -1,7 +1,10 @@
+import logging
 from typing import Any
 from fastapi import Request, HTTPException
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+
+logger = logging.getLogger("finance-core-service.errors")
 
 def success(data: Any = None, message: str = "Success") -> dict:
     return {"success": True, "data": data, "message": message}
@@ -27,4 +30,14 @@ async def validation_error_handler(request: Request, exc: RequestValidationError
     return JSONResponse(status_code=400, content={"success": False, "error": {"code": "VALIDATION_ERROR", "message": f"{loc}: {msg}" if loc else msg}})
 
 async def generic_error_handler(request: Request, exc: Exception) -> JSONResponse:
-    return JSONResponse(status_code=500, content={"success": False, "error": {"code": "INTERNAL_ERROR", "message": str(exc)}})
+    logger.exception("Unhandled internal server error on %s %s", request.method, request.url.path)
+    return JSONResponse(
+        status_code=500,
+        content={
+            "success": False,
+            "error": {
+                "code": "INTERNAL_ERROR",
+                "message": "Hệ thống đang gặp sự cố tạm thời, vui lòng thử lại sau",
+            },
+        },
+    )
