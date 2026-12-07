@@ -4,11 +4,16 @@ services:
     image: mysql:8.0.46
     container_name: finpulse-mysql
     restart: unless-stopped
-    command: --port=8552 --default-time-zone='+07:00' --character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci --init-connect='SET NAMES utf8mb4' --innodb-flush-method=fsync --innodb-use-native-aio=0 --innodb-buffer-pool-size=128M
+    ulimits:
+      nofile:
+        soft: 65536
+        hard: 65536
+    command: --port=8552 --default-time-zone='+07:00' --character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci --init-connect='SET NAMES utf8mb4' --innodb-flush-log-at-trx-commit=2 --skip-log-bin --innodb-buffer-pool-size=256M
     ports:
       - "127.0.0.1:8552:8552"
     environment:
       TZ: Asia/Ho_Chi_Minh
+      MYSQL_INITDB_SKIP_TZINFO: "1"
       MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?MYSQL_ROOT_PASSWORD is required in .env}
     volumes:
       - mysql_data:/var/lib/mysql
@@ -23,12 +28,13 @@ services:
       test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -P 8552 -uroot -p$$MYSQL_ROOT_PASSWORD --silent"]
       interval: 5s
       timeout: 10s
-      retries: 20
-      start_period: 30s
+      retries: 36
+      start_period: 240s
     networks:
       - finpulse-net
 
   db-migrate:
+    image: backend-auth-service:latest
     build:
       context: ./auth-service
     container_name: finpulse-db-migrate
@@ -81,6 +87,7 @@ services:
       - finpulse-net
 
   minio-init:
+    image: backend-attachment-service:latest
     build:
       context: ./attachment-service
     container_name: finpulse-minio-init
@@ -101,6 +108,7 @@ services:
       - finpulse-net
 
   frontend:
+    image: backend-frontend:latest
     build:
       context: ../Frontend
     container_name: finpulse-frontend
@@ -114,6 +122,7 @@ services:
       - finpulse-net
 
   api-gateway:
+    image: backend-api-gateway:latest
     build:
       context: ./api-gateway
     container_name: finpulse-gateway
@@ -155,6 +164,7 @@ services:
       - finpulse-net
 
   auth-service:
+    image: backend-auth-service:latest
     build:
       context: ./auth-service
     container_name: finpulse-auth-service
@@ -198,6 +208,7 @@ services:
       - finpulse-net
 
   finance-core-service:
+    image: backend-finance-core-service:latest
     build:
       context: ./finance-core-service
     container_name: finpulse-finance-service
@@ -233,6 +244,7 @@ services:
       - finpulse-net
 
   category-service:
+    image: backend-category-service:latest
     build:
       context: ./category-service
     container_name: finpulse-category-service
@@ -267,6 +279,7 @@ services:
       - finpulse-net
 
   analytics-service:
+    image: backend-analytics-service:latest
     build:
       context: ./analytics-service
     container_name: finpulse-analytics-service
@@ -294,6 +307,7 @@ services:
       - finpulse-net
 
   attachment-service:
+    image: backend-attachment-service:latest
     build:
       context: ./attachment-service
     container_name: finpulse-attachment-service
@@ -336,6 +350,7 @@ services:
       - finpulse-net
 
   notification-service:
+    image: backend-notification-service:latest
     build:
       context: ./notification-service
     container_name: finpulse-notification-service
@@ -376,6 +391,7 @@ services:
       - finpulse-net
 
   cron-worker:
+    image: backend-cron-worker:latest
     build:
       context: ./cron-worker
     container_name: finpulse-cron-worker
