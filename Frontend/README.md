@@ -13,53 +13,34 @@ npm run dev
 Truy cập: `http://localhost:3000`
 
 ## 2. Tính Năng & Phân Hệ Đã Hiện Thực
-- **Passwordless Auth**: Đăng nhập/Đăng ký không mật khẩu qua Email OTP 6 số.
-- **Dashboard**: Chỉ số tài chính, biểu đồ Thu vs Chi, Donut cơ cấu danh mục, tiến độ ngân sách.
-- **Giao dịch (Transactions)**: Sổ giao dịch, bộ lọc ngày/danh mục/loại, tìm kiếm, đính kèm và xem hóa đơn chứng từ (MinIO Presigned URL).
-- **Ngân sách (Budgets)**: Thiết lập hạn mức tuần/tháng/năm chống trùng kỳ hạn, thanh tiến độ đồng bộ theo đúng mốc cảnh báo người dùng cấu hình (`50–90%` & `100%`), gia hạn 1 chạm khi hết kỳ.
-- **Danh mục (Categories)**: Cây phân cấp Cha-Con, cá nhân hóa tên/màu riêng, cơ chế Soft Delete an toàn.
-- **Giao dịch định kỳ (Recurring)**: Lập lịch khoản thu/chi cố định gắn ví thanh toán, tạm dừng/kích hoạt lại.
-- **Báo cáo & Phân tích (Analytics)**: Biểu đồ xu hướng, tỷ trọng cơ cấu chi tiêu theo danh mục cá nhân hóa, insights tài chính, xuất báo cáo PDF, Excel (.xlsx), CSV.
-- **Thông báo thời gian thực (Notifications)**: Kênh WebSocket đẩy cảnh báo ngân sách, hạch toán định kỳ và nhắc nhở cuối ngày thông minh; hỗ trợ **Browser Native Push Notification**.
+- **Passwordless Auth**: Đăng nhập/Đăng ký không mật khẩu qua Email OTP 6 số, tự giữ phiên bền vững khi mạng chập chờn tạm thời (chỉ đăng xuất khi token thực sự hết hạn/bị thu hồi `401/403`).
+- **Dashboard**: Chỉ số tài chính tháng, biểu đồ Thu vs Chi, Donut cơ cấu danh mục, thẻ tiến độ các ngân sách đang còn hiệu lực hiển thị đúng tên danh mục thực tế.
+- **Giao dịch (Transactions)**: Sổ giao dịch (giữ nguyên tên & màu sắc cho cả giao dịch lịch sử thuộc danh mục đã ẩn), bộ lọc ngày/danh mục/loại, tìm kiếm, đính kèm và xem hóa đơn chứng từ (MinIO Presigned URL, hạn mức tải lên động tới `20MB` theo cấu hình Admin, tự động thu dọn tệp tạm nếu đóng/hủy modal trước khi lưu).
+- **Ngân sách (Budgets)**: Thiết lập hạn mức tuần/tháng/năm chống trùng kỳ hạn, thanh tiến độ đồng bộ theo 3 mốc cảnh báo (`ngưỡng sớm người dùng cấu hình 50–90%`, mốc `90%` theo UC-07 và trần `100%`), gia hạn 1 chạm khi hết kỳ.
+- **Danh mục (Categories)**: Cây phân cấp Cha-Con (chống chu trình vòng), cá nhân hóa tên/màu riêng, cơ chế Soft Delete an toàn (ẩn khỏi danh sách chọn tạo mới nhưng bảo toàn hiển thị lịch sử).
+- **Giao dịch định kỳ (Recurring)**: Lập lịch khoản thu/chi cố định hàng ngày/tuần/tháng gắn ví thanh toán, giữ ngày neo cuối tháng (`anchor_day`), tạm dừng/kích hoạt lại.
+- **Báo cáo & Phân tích (Analytics)**: Biểu đồ xu hướng, tỷ trọng cơ cấu chi tiêu theo danh mục cá nhân hóa (loại trừ bút toán điều chỉnh số dư ví), insights tài chính, xuất báo cáo PDF, Excel (.xlsx), CSV (giải mã chính xác thông báo lỗi JSON trả về dạng Blob nếu xuất thất bại).
+- **Thông báo thời gian thực (Notifications)**: Kênh WebSocket đẩy tức thì cả 4 nhóm sự kiện (`BUDGET_ALERT`, `DAILY_REMINDER`, `SYSTEM_BROADCAST`, `NEW_NOTIFICATION`) kèm bộ lọc chuyên biệt (`Tất cả`, `Chưa đọc`, `Cảnh báo ngân sách`, `Nhắc nhở`, `Hệ thống`) và **Browser Native Push Notification** (`/favicon.svg`).
 - **Cài đặt (Settings)**: Đơn vị tiền tệ chuẩn hóa `VND`, chuyển đổi Theme Sáng/Tối/Hệ thống, nhận diện thiết bị hiện tại và đăng xuất/thu hồi phiên từ xa.
 - **Cổng Quản trị viên độc lập (Admin Portal — `/admin/*`)**: Tổng quan mức độ sử dụng Thu chi & Ngân sách, quản lý vòng đời người dùng (tạo tài khoản gửi email bàn giao, đổi email khôi phục, phân quyền, khóa/mở khóa, thu hồi phiên, xóa phân tán có kiểm chứng), quản trị danh mục mặc định (ẩn/khôi phục & xóa sạch danh mục 0 tham chiếu), phát & thu hồi thông báo hệ thống, cấu hình 4 chính sách mặc định và tra cứu/xuất CSV nhật ký quản trị.
 
-## 3. Danh Mục Ngân Hàng / Ví Điện Tử (Wallet Provider Catalog)
+## 3. Ghi Chú Chi Tiết Thành Phần Giao Diện
 
-Khi tạo ví loại **Tài khoản Ngân hàng** hoặc **Ví điện tử**, form hiển thị danh sách thương hiệu
-kèm logo và ô tìm kiếm (bỏ dấu tiếng Việt) để chọn thay vì gõ tay tên ngân hàng.
-
-- Nguồn dữ liệu chuẩn: API công khai của **VietQR** — `GET https://api.vietqr.io/v2/banks`
-  (72 ngân hàng thành viên NAPAS kèm `code`, `bin`, `logo`) cộng với danh sách ví điện tử phổ biến.
-- Dữ liệu được **snapshot về repo** (không gọi API lúc runtime) để app chạy offline và không bị chậm:
-  - `Backend/finance-core-service/app/finance/data/account_catalog.json` → phục vụ qua REST API
-    `GET /api/finance/catalog/providers` (qua API Gateway như mọi service khác).
-  - `Frontend/src/constants/accountCatalog.json` → bản dự phòng đóng gói sẵn, UI không bao giờ trắng danh sách.
-- Lựa chọn được lưu vào cột `icon` dưới dạng token `bank:<CODE>` hoặc `ewallet:<CODE>`
-  (ví dụ `bank:MB`, `ewallet:MOMO`) nên **không cần migrate database**, dữ liệu cũ dùng icon lucide vẫn hiển thị bình thường.
-- Cập nhật lại danh mục khi VietQR thay đổi:
-
-```bash
-python Backend/scripts/sync_bank_catalog.py
-```
-
-Sau đó build lại frontend (`npm run build`) để cập nhật bản dự phòng bundled.
+Toàn bộ dữ liệu hiển thị trên giao diện được nạp trực tiếp qua API Gateway từ 5 cơ sở dữ liệu MySQL của từng microservice (không nhúng dữ liệu JSON tĩnh hoặc mảng giả lập trong mã nguồn Frontend).
 
 ### 3.1. Số tài khoản: nhập đầy đủ, lưu vào DB, chỉ hiện 4 số cuối
 
 Ô **Số tài khoản** nhận cả số đầy đủ (tối đa 25 chữ số, tự bỏ khoảng trắng và dấu `-` khi dán). Số đầy đủ được
-gửi lên API và lưu ở cột `wallets.account_number`; tên ví vẫn chỉ hiển thị 4 số cuối: `MBBank (****3210)`.
+gửi lên API và lưu ở cột `wallets.account_number` trong `finance_db`.
 
-- Ngay dưới ô nhập hiện số rút gọn `(3210)` kèm icon con mắt: **rê chuột** (hoặc chạm) để xem đầy đủ số đang
+- Ngay dưới ô nhập hiện số rút gọn kèm icon con mắt: **rê chuột** (hoặc chạm) để xem đầy đủ số đang
   lưu, rời chuột tự ẩn lại — tránh lộ số tài khoản ở nơi công cộng. Bấm icon con mắt để ghim/ẩn lại.
-- Thẻ ví trong trang **Ví** hiển thị ngay sau loại ví, dạng `Tài khoản Ngân hàng (3210)` kèm icon con mắt
-  (hover/chạm để xem đầy đủ số).
+- Thẻ ví trong trang **Ví** hiển thị ngay sau loại ví kèm icon con mắt (hover/chạm để xem đầy đủ số).
 - Khi sửa ví, form tự nạp lại số tài khoản đầy đủ từ API; xoá trắng ô rồi lưu sẽ gửi `account_number: null`
   để xoá số đã lưu.
 - Backend chuẩn hoá lại một lần nữa (chỉ giữ chữ số, 4–25 ký tự) nên dữ liệu bẩn không vào DB.
-- Số tài khoản rút gọn dùng chung component `src/components/wallets/AccountNumberBadge.jsx`; helper trong
-  `src/services/accountCatalog.js`: `sanitizeAccountNumber`, `maskAccountNumber`, `groupAccountNumber`,
-  `buildWalletName`.
+- Số tài khoản rút gọn dùng chung component `src/components/wallets/AccountNumberBadge.jsx`; helper định dạng chuỗi trong
+  `src/utils/accountNumber.js`: `sanitizeAccountNumber`, `maskAccountNumber`, `groupAccountNumber`.
 
 ### 3.2. Lưu trữ (xoá) ví
 

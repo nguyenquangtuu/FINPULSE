@@ -144,7 +144,11 @@ async def main():
         # 4. Concurrent Expense Burst + Idempotent Budget Alerting
         # ------------------------------------------------------------------
         cats = extract_data(await c.get(f"{GW}/api/categories?format=flat", headers=H)) or []
-        exp_cat = next((x for x in cats if x["type"] == "EXPENSE"), cats[0])
+        exp_cat = next((x for x in cats if x["type"] == "EXPENSE"), None)
+        if not exp_cat:
+            exp_cat = extract_data(
+                await c.post(f"{GW}/api/categories", headers=H, json={"name": "Conc Expense", "type": "EXPENSE"})
+            )
         today = datetime.date.today()
         start_m = today.replace(day=1).isoformat()
         end_m = (today.replace(day=28) + datetime.timedelta(days=4)).replace(day=1) - datetime.timedelta(days=1)
@@ -191,16 +195,21 @@ async def main():
         if isinstance(notis, dict):
             notis = notis.get("items", [])
         budget_notis = [n for n in notis if n.get("type") == "BUDGET_WARNING"]
+        unique_titles = {n.get("title") for n in budget_notis}
         check(
-            "4c. Idempotent budget alerts under 10x concurrency (at most 2 alerts: threshold + 100%, no spam)",
-            1 <= len(budget_notis) <= 2,
-            f"budget_warnings_count={len(budget_notis)}",
+            "4c. Idempotent budget alerts under 10x concurrency (at most 3 distinct milestones: 80%/90%/100%, 0 duplicates)",
+            1 <= len(budget_notis) <= 3 and len(unique_titles) == len(budget_notis),
+            f"budget_warnings_count={len(budget_notis)}, unique_milestones={len(unique_titles)}",
         )
 
         # ------------------------------------------------------------------
         # 5. Concurrent Recurring Rule Execution (FOR UPDATE SKIP LOCKED)
         # ------------------------------------------------------------------
-        inc_cat = next((x for x in cats if x["type"] == "INCOME"), cats[0])
+        inc_cat = next((x for x in cats if x["type"] == "INCOME"), None)
+        if not inc_cat:
+            inc_cat = extract_data(
+                await c.post(f"{GW}/api/categories", headers=H, json={"name": "Conc Income", "type": "INCOME"})
+            )
         rec_resp = await c.post(
             f"{GW}/api/finance/recurring",
             headers=H,

@@ -60,7 +60,7 @@ for /f "usebackq delims=" %%P in (`powershell -NoProfile -Command "$conn = Get-N
 
 echo [1/3] Dang dung va khoi chay cum 15 Docker Containers...
 pushd "Backend"
-docker compose up -d --build --remove-orphans
+docker compose --profile tunnel up -d --build --remove-orphans
 if errorlevel 1 (
     popd
     echo.

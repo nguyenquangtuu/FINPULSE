@@ -33,7 +33,11 @@ if sys.platform == "win32":
 ROOT_DIR = Path(__file__).resolve().parents[2]
 BACKEND_DIR = ROOT_DIR / "Backend"
 FRONTEND_DIR = ROOT_DIR / "Frontend"
-PYTHON_EXE = sys.executable
+PYTHON_EXE = (
+    str(Path(sys.executable).with_name("python.exe"))
+    if sys.executable.lower().endswith("pythonw.exe")
+    else sys.executable
+)
 
 ANSI_RESET = "\033[0m"
 COLORS = [
@@ -62,6 +66,11 @@ def load_dotenv_file(filepath: Path) -> Dict[str, str]:
     return values
 
 
+def build_local_env_val(key: str, default: str) -> str:
+    dotenv = load_dotenv_file(BACKEND_DIR / ".env")
+    return os.environ.get(key) or dotenv.get(key, default)
+
+
 def build_local_env() -> Dict[str, str]:
     dotenv = load_dotenv_file(BACKEND_DIR / ".env")
     env = os.environ.copy()
@@ -77,9 +86,10 @@ def build_local_env() -> Dict[str, str]:
             "PYTHONUTF8": "1",
             "PYTHONIOENCODING": "utf-8",
             "PYTHONUNBUFFERED": "1",
-            # Secrets
+            # Secrets & CORS
             "JWT_SECRET": jwt_secret,
             "INTERNAL_SERVICE_KEY": internal_key,
+            "CORS_ORIGINS": dotenv.get("CORS_ORIGINS", "http://localhost:3000,http://127.0.0.1:3000"),
             # MySQL (Docker infra exposed on 8552)
             "MYSQL_HOST": "127.0.0.1",
             "MYSQL_PORT": "8552",
@@ -128,7 +138,12 @@ def get_service_specs() -> List[Dict]:
             "port": 8001,
             "cwd": BACKEND_DIR / "auth-service",
             "cmd": [*uvicorn_base, "--port", "8001", "--reload", "--reload-dir", "app"],
-            "env": {"PORT": "8001", "MYSQL_DATABASE": "auth_db"},
+            "env": {
+                "PORT": "8001",
+                "MYSQL_DATABASE": "auth_db",
+                "MYSQL_USER": build_local_env_val("AUTH_DB_USER", "auth_svc"),
+                "MYSQL_PASSWORD": build_local_env_val("AUTH_DB_PASSWORD", "finpulse_auth_db_pass_2026"),
+            },
         },
         {
             "key": "finance",
@@ -137,7 +152,12 @@ def get_service_specs() -> List[Dict]:
             "port": 8002,
             "cwd": BACKEND_DIR / "finance-core-service",
             "cmd": [*uvicorn_base, "--port", "8002", "--reload", "--reload-dir", "app"],
-            "env": {"PORT": "8002", "MYSQL_DATABASE": "finance_db"},
+            "env": {
+                "PORT": "8002",
+                "MYSQL_DATABASE": "finance_db",
+                "MYSQL_USER": build_local_env_val("FINANCE_DB_USER", "finance_svc"),
+                "MYSQL_PASSWORD": build_local_env_val("FINANCE_DB_PASSWORD", "finpulse_finance_db_pass_2026"),
+            },
         },
         {
             "key": "category",
@@ -146,7 +166,12 @@ def get_service_specs() -> List[Dict]:
             "port": 8003,
             "cwd": BACKEND_DIR / "category-service",
             "cmd": [*uvicorn_base, "--port", "8003", "--reload", "--reload-dir", "app"],
-            "env": {"PORT": "8003", "MYSQL_DATABASE": "category_db"},
+            "env": {
+                "PORT": "8003",
+                "MYSQL_DATABASE": "category_db",
+                "MYSQL_USER": build_local_env_val("CATEGORY_DB_USER", "category_svc"),
+                "MYSQL_PASSWORD": build_local_env_val("CATEGORY_DB_PASSWORD", "finpulse_category_db_pass_2026"),
+            },
         },
         {
             "key": "analytics",
@@ -164,7 +189,12 @@ def get_service_specs() -> List[Dict]:
             "port": 8005,
             "cwd": BACKEND_DIR / "attachment-service",
             "cmd": [*uvicorn_base, "--port", "8005", "--reload", "--reload-dir", "app"],
-            "env": {"PORT": "8005", "MYSQL_DATABASE": "attachment_db"},
+            "env": {
+                "PORT": "8005",
+                "MYSQL_DATABASE": "attachment_db",
+                "MYSQL_USER": build_local_env_val("ATTACHMENT_DB_USER", "attachment_svc"),
+                "MYSQL_PASSWORD": build_local_env_val("ATTACHMENT_DB_PASSWORD", "finpulse_attachment_db_pass_2026"),
+            },
         },
         {
             "key": "notification",
@@ -173,7 +203,12 @@ def get_service_specs() -> List[Dict]:
             "port": 8007,
             "cwd": BACKEND_DIR / "notification-service",
             "cmd": [*uvicorn_base, "--port", "8007", "--reload", "--reload-dir", "app"],
-            "env": {"PORT": "8007", "MYSQL_DATABASE": "notification_db"},
+            "env": {
+                "PORT": "8007",
+                "MYSQL_DATABASE": "notification_db",
+                "MYSQL_USER": build_local_env_val("NOTIFICATION_DB_USER", "notification_svc"),
+                "MYSQL_PASSWORD": build_local_env_val("NOTIFICATION_DB_PASSWORD", "finpulse_notification_db_pass_2026"),
+            },
         },
         {
             "key": "gateway",
@@ -228,6 +263,24 @@ def kill_tree(pid: int) -> None:
                 pass
 
 
+_LOG_FILE_HANDLE = None
+_USE_COLOR = True
+
+
+def emit_log(msg: str) -> None:
+    if sys.stdout is not None:
+        try:
+            print(msg, flush=True)
+        except Exception:
+            pass
+    if _LOG_FILE_HANDLE is not None:
+        try:
+            _LOG_FILE_HANDLE.write(msg + "\n")
+            _LOG_FILE_HANDLE.flush()
+        except Exception:
+            pass
+
+
 async def stream_output(stream: asyncio.StreamReader, prefix: str) -> None:
     while True:
         line = await stream.readline()
@@ -235,7 +288,7 @@ async def stream_output(stream: asyncio.StreamReader, prefix: str) -> None:
             break
         text = line.decode("utf-8", errors="replace").rstrip()
         if text:
-            print(f"{prefix} {text}", flush=True)
+            emit_log(f"{prefix} {text}")
 
 
 async def wait_for_mysql(env: Dict[str, str], timeout_sec: int = 45) -> None:
@@ -256,13 +309,13 @@ async def wait_for_mysql(env: Dict[str, str], timeout_sec: int = 45) -> None:
             )
             conn.close()
             if attempt > 0:
-                print(f"  [Infra] MySQL da san sang ket noi sau {attempt}s!", flush=True)
+                emit_log(f"  [Infra] MySQL da san sang ket noi sau {attempt}s!")
             return
         except Exception:
             if attempt == 0:
-                print(f"  [Infra] Dang cho MySQL ({host}:{port}) khoi dong...", flush=True)
+                emit_log(f"  [Infra] Dang cho MySQL ({host}:{port}) khoi dong...")
             await asyncio.sleep(1)
-    print(f"  [CANH BAO] MySQL chua phan hoi sau {timeout_sec}s, tiep tuc khoi chay...", flush=True)
+    emit_log(f"  [CANH BAO] MySQL chua phan hoi sau {timeout_sec}s, tiep tuc khoi chay...")
 
 
 async def run_services(selected_specs: List[Dict]) -> None:
@@ -274,12 +327,12 @@ async def run_services(selected_specs: List[Dict]) -> None:
         ("Mailpit SMTP (finpulse-mailpit)", 1025),
         ("MinIO S3 (finpulse-minio)", 9000),
     ]
-    print("=" * 74, flush=True)
-    print("  FINPULSE LOCAL DEV RUNNER (HOT-RELOAD FE + BE — NO DOCKER REBUILD)", flush=True)
-    print("=" * 74, flush=True)
+    emit_log("=" * 74)
+    emit_log("  FINPULSE LOCAL DEV RUNNER (HOT-RELOAD FE + BE — NO DOCKER REBUILD)")
+    emit_log("=" * 74)
     for name, port in infra_checks:
         status = "OK" if is_port_open("127.0.0.1", port) else "CHUA CHAY (hay bat container ha tang)"
-        print(f"  [Infra] {name:<34} port {port}: {status}", flush=True)
+        emit_log(f"  [Infra] {name:<34} port {port}: {status}")
 
     if any("MYSQL_DATABASE" in sp["env"] for sp in selected_specs):
         await wait_for_mysql(base_env)
@@ -290,24 +343,28 @@ async def run_services(selected_specs: List[Dict]) -> None:
         if spec["port"] and is_port_open("127.0.0.1", spec["port"])
     ]
     if occupied:
-        print(
+        emit_log(
             f"\n  [CANH BAO] Cac port sau dang co tien trinh chiem giu: {', '.join(occupied)}\n"
-            f"  Hay tat Docker app containers hoac chay stop-dev.bat truoc neu bi xung dot port!\n",
-            flush=True,
+            f"  Hay tat Docker app containers hoac chay stop-dev.bat truoc neu bi xung dot port!\n"
         )
 
     procs: List[Tuple[Dict, asyncio.subprocess.Process]] = []
     log_tasks: List[asyncio.Task] = []
 
-    print("-" * 74, flush=True)
+    emit_log("-" * 74)
     for idx, spec in enumerate(selected_specs):
-        color = COLORS[idx % len(COLORS)]
-        prefix = f"{color}[{spec['label']:<13}]{ANSI_RESET}"
+        if _USE_COLOR:
+            color = COLORS[idx % len(COLORS)]
+            prefix = f"{color}[{spec['label']:<13}]{ANSI_RESET}"
+        else:
+            prefix = f"[{spec['label']:<13}]"
         svc_env = base_env.copy()
         svc_env.update(spec["env"])
 
         kwargs = {}
-        if sys.platform != "win32":
+        if sys.platform == "win32":
+            kwargs["creationflags"] = subprocess.CREATE_NO_WINDOW
+        else:
             kwargs["start_new_session"] = True
 
         proc = await asyncio.create_subprocess_exec(
@@ -321,15 +378,15 @@ async def run_services(selected_specs: List[Dict]) -> None:
         procs.append((spec, proc))
         assert proc.stdout is not None
         log_tasks.append(asyncio.create_task(stream_output(proc.stdout, prefix)))
-        print(f"  -> Started {spec['label']:<14} (PID {proc.pid}) cwd={spec['cwd'].name}", flush=True)
+        emit_log(f"  -> Started {spec['label']:<14} (PID {proc.pid}) cwd={spec['cwd'].name}")
 
-    print("-" * 74, flush=True)
-    print("  * Frontend (Vite HMR) : http://localhost:3000", flush=True)
-    print("  * API Gateway         : http://localhost:8000", flush=True)
-    print("  * Mailpit Web UI      : http://localhost:8025", flush=True)
-    print("  * MinIO Console       : http://localhost:9001", flush=True)
-    print("  Nhan Ctrl+C de dung toan bo cac service dev.", flush=True)
-    print("=" * 74, flush=True)
+    emit_log("-" * 74)
+    emit_log("  * Frontend (Vite HMR) : http://localhost:3000")
+    emit_log("  * API Gateway         : http://localhost:8000")
+    emit_log("  * Mailpit Web UI      : http://localhost:8025")
+    emit_log("  * MinIO Console       : http://localhost:9001")
+    emit_log("  Nhan Ctrl+C de dung toan bo cac service dev.")
+    emit_log("=" * 74)
 
     stop_event = asyncio.Event()
 
@@ -348,16 +405,17 @@ async def run_services(selected_specs: List[Dict]) -> None:
     except (KeyboardInterrupt, asyncio.CancelledError):
         pass
     finally:
-        print("\n[dev_runner] Dang dung toan bo cac service FE & BE...", flush=True)
+        emit_log("\n[dev_runner] Dang dung toan bo cac service FE & BE...")
         for spec, proc in procs:
             if proc.returncode is None:
                 kill_tree(proc.pid)
         for task in log_tasks:
             task.cancel()
-        print("[dev_runner] Da giai phong toan bo port.", flush=True)
+        emit_log("[dev_runner] Da giai phong toan bo port.")
 
 
 def main() -> None:
+    global _LOG_FILE_HANDLE, _USE_COLOR
     parser = argparse.ArgumentParser(description="FINPULSE Local Hot-Reload Dev Runner")
     parser.add_argument(
         "services",
@@ -366,7 +424,14 @@ def main() -> None:
     )
     parser.add_argument("--no-cron", action="store_true", help="Khong chay cron-worker")
     parser.add_argument("--no-fe", action="store_true", help="Khong chay Frontend Vite")
+    parser.add_argument("--no-color", action="store_true", help="Tat ma mau ANSI")
+    parser.add_argument("--log-file", type=str, default="", help="Ghi log ra file")
     args = parser.parse_args()
+
+    if args.no_color:
+        _USE_COLOR = False
+    if args.log_file:
+        _LOG_FILE_HANDLE = open(args.log_file, "w", encoding="utf-8", errors="replace")
 
     all_specs = get_service_specs()
     if args.services:
