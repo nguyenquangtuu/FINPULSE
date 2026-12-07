@@ -24,6 +24,8 @@ export const AdminBroadcast = () => {
   const [sending, setSending] = useState(false);
 
   const [history, setHistory] = useState([]);
+  const [historyPage, setHistoryPage] = useState(1);
+  const HISTORY_PAGE_SIZE = 5;
   const [loadingHistory, setLoadingHistory] = useState(true);
   const [recallTarget, setRecallTarget] = useState(null);
   const [recalling, setRecalling] = useState(false);
@@ -438,7 +440,7 @@ export const AdminBroadcast = () => {
               Chưa có thông báo nào được gửi.
             </div>
           ) : (
-            history.map((item) => {
+            history.slice((historyPage - 1) * HISTORY_PAGE_SIZE, historyPage * HISTORY_PAGE_SIZE).map((item) => {
               const targetedEmails = Array.isArray(item.recipient_emails)
                 ? item.recipient_emails
                 : [];
