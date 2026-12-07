@@ -30,18 +30,18 @@ Mỗi dịch vụ nằm ở một thư mục riêng biệt với đầy đủ m�
 
 ---
 
-## 3. Khởi Chạy Hệ Thống Với Docker Compose
+## 3. Khởi Chạy Hệ Thống Với Docker Compose (Tự Động Nạp Dữ Liệu Demo)
 
-Tại thư mục `Backend/`:
+Tại thư mục `Backend/`, chỉ cần chạy **một lệnh duy nhất** — hệ thống tự khởi tạo schema 5 CSDL, tự nạp bản chụp dữ liệu demo chuẩn (`docker-seed/07-demo-snapshot.sql`) vào MySQL và tự đồng bộ 5 tệp hóa đơn chứng từ vào MinIO (`minio-init`):
 
 ```bash
 cd Backend
 cp .env.example .env
 
-# Chạy cụm dịch vụ chuẩn cục bộ (14 container):
+# Chạy toàn bộ cụm dịch vụ cục bộ:
 docker compose up -d --build
 
-# Hoặc bật kèm container ngrok để mở HTTPS công khai ra Internet (15 container):
+# Hoặc bật kèm container ngrok để mở HTTPS công khai ra Internet:
 docker compose --profile tunnel up -d --build
 ```
 
@@ -50,13 +50,15 @@ Kiểm tra trạng thái sức khỏe (`healthy`) của các container:
 docker compose ps
 ```
 
+> **Lưu ý cho thành viên nhóm đã từng dựng Docker volume cũ trên máy:**  
+> MySQL chỉ tự chạy `/docker-entrypoint-initdb.d/` khi volume `mysql_data` chưa tồn tại. Nếu máy đã có volume cũ, chạy `docker compose down -v && docker compose up -d --build` (hoặc chạy `python Backend/scripts/restore_snapshot.py`) để đồng bộ đúng bộ dữ liệu demo mới nhất.
+
 ---
 
-## 4. Tài Khoản Khởi Tạo & Dữ Liệu Ban Đầu
+## 4. Tài Khoản Demo & Kiểm Thử Hộp Thư OTP
 
-* **Tài khoản Quản trị viên khởi tạo (Bootstrap Admin trong `auth_db`)**: `admin@gmail.com`
-* **Cấu hình hệ thống mặc định (`auth_db.system_settings`)**: `allow_registration=true`, `default_alert_threshold=80`, `default_reminder_time=20:00`, `max_attachment_size_mb=10`.
-* **Danh mục hệ thống (`category_db`)**: Khởi tạo sạch không nhúng dữ liệu cứng; Quản trị viên chủ động tạo và phân cấp danh mục mặc định trực tiếp trên cổng **Admin Portal (`/admin/categories`)**, còn người dùng có thể tự tạo ngay danh mục cá nhân khi sử dụng.
+* **Tài khoản Quản trị viên (`ADMIN`)**: `admin@gmail.com` *(Quản lý 24 người dùng phân trang, 16 danh mục hệ thống 2 cấp, 4 chính sách vận hành, phát thông báo hệ thống & 61 bản ghi nhật ký quản trị)*.
+* **Tài khoản Người dùng (`USER`)**: `public@gmail.com` *(Nguyễn Minh Quân — 4 ví đối soát số dư, 61 giao dịch trong 4 tháng, 5 ảnh hóa đơn chứng từ thật trên MinIO, 4 ngân sách tháng đủ 3 mức An toàn / Cảnh báo 80% / Vượt 100%, 3 lịch thu chi định kỳ)*.
 * **Hộp thư kiểm thử (Mailpit UI)**: Truy cập `http://localhost:8025` để nhận mã OTP 6 chữ số và email cảnh báo.
 * **Giao diện quản lý MinIO Console**: `http://localhost:9001` (`minioadmin` / `miniopassword`).
 

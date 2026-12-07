@@ -102,9 +102,12 @@ def main():
     HB = {"Authorization": f"Bearer {tok_b}"}
 
     # 4. B4: Verify OTP is stored HMAC-SHA256 hashed (64 hex chars), NEVER 6-digit plaintext!
+    mysql_cid = "finpulse-mysql"
+    if subprocess.run(["docker", "inspect", mysql_cid], capture_output=True).returncode != 0:
+        mysql_cid = "mysql"
     db_q = subprocess.run(
         [
-            "docker", "exec", "finpulse-mysql", "mysql", "-h", "127.0.0.1", "-P", "8552",
+            "docker", "exec", mysql_cid, "mysql", "-h", "127.0.0.1", "-P", "8552",
             "-uauth_svc", "-pfinpulse_auth_db_pass_2026", "auth_db", "-N", "-e",
             f"SELECT CHAR_LENGTH(otp_code) FROM email_otps WHERE email='{email_a}' LIMIT 1;",
         ],
@@ -116,7 +119,7 @@ def main():
     # 5. B3: Verify least-privilege DB isolation (auth_svc CANNOT read finance_db)
     cross_db = subprocess.run(
         [
-            "docker", "exec", "finpulse-mysql", "mysql", "-h", "127.0.0.1", "-P", "8552",
+            "docker", "exec", mysql_cid, "mysql", "-h", "127.0.0.1", "-P", "8552",
             "-uauth_svc", "-pfinpulse_auth_db_pass_2026", "-e", "SELECT COUNT(*) FROM finance_db.wallets;",
         ],
         capture_output=True, text=True,
@@ -242,6 +245,53 @@ def main():
         headers={"X-Internal-Service-Key": INTERNAL_KEY},
     ))
     check("A16 [notification]: reminder catch-up window (08:15 catches 08:00 schedule) dispatches cleanly", r_disp.get("sent_count", 0) >= 1, str(r_disp))
+
+    # 21. BIZ-01: Deleting INCOME or TRANSFER that would drive a wallet negative is strictly blocked (400)
+    wa_tight = data(c.post(f"{GW}/api/finance/wallets", headers=HA, json={"name": "A Tight Wallet", "wallet_type": "CASH", "initial_balance": 0}))["wallet_id"]
+    inc_tx = data(c.post(f"{GW}/api/finance/transactions", headers=HA, json={"type": "INCOME", "amount": 100000, "category_id": cat_a_inc, "wallet_id": wa_tight}))["transaction_id"]
+    c.post(f"{GW}/api/finance/transactions", headers=HA, json={"type": "EXPENSE", "amount": 80000, "category_id": cat_a, "wallet_id": wa_tight})
+    r_del_inc_neg = c.delete(f"{GW}/api/finance/transactions/{inc_tx}", headers=HA)
+    check("BIZ-01 [finance]: deleting INCOME whose funds were already spent is blocked (400)", r_del_inc_neg.status_code == 400, f"{r_del_inc_neg.status_code} {r_del_inc_neg.text[:150]}")
+
+    # 22. BIZ-02: Updating an EXPENSE transaction with an INCOME category (without passing type) is rejected (400)
+    exp_tx_check = data(c.post(f"{GW}/api/finance/transactions", headers=HA, json={"type": "EXPENSE", "amount": 5000, "category_id": cat_a, "wallet_id": wa_1}))["transaction_id"]
+    r_mismatch = c.put(f"{GW}/api/finance/transactions/{exp_tx_check}", headers=HA, json={"category_id": cat_a_inc})
+    check("BIZ-02 [finance]: updating EXPENSE with INCOME category rejected (400 CATEGORY_TYPE_MISMATCH)", r_mismatch.status_code == 400, f"{r_mismatch.status_code} {r_mismatch.text[:150]}")
+
+    # 23. BIZ-04: Overdue EXPENSE recurring rule with insufficient balance preserves unpaid cycle & sends warning
+    wa_empty = data(c.post(f"{GW}/api/finance/wallets", headers=HA, json={"name": "Empty Rec Wallet", "wallet_type": "BANK", "initial_balance": 1000}))["wallet_id"]
+    yesterday_iso = (datetime.date.today() - datetime.timedelta(days=1)).isoformat()
+    rec_unpaid = data(c.post(f"{GW}/api/finance/recurring", headers=HA, json={
+        "category_id": cat_a,
+        "wallet_id": wa_empty,
+        "amount": 50000,
+        "type": "EXPENSE",
+        "frequency": "DAILY",
+        "next_run_date": yesterday_iso,
+        "note": "Unpaid rent test",
+    }))["recurring_id"]
+    c.post(f"{GW}/api/finance/recurring/execute-due", headers=HA)
+    rules_after = data(c.get(f"{GW}/api/finance/recurring", headers=HA)) or []
+    unpaid_rule = next((r for r in rules_after if r["recurring_id"] == rec_unpaid), {})
+    check("BIZ-04 [finance]: insufficient-balance recurring rule does NOT skip unpaid due date", str(unpaid_rule.get("next_run_date", "")).startswith(yesterday_iso), str(unpaid_rule))
+
+    # 24. BIZ-06 & BIZ-12: 3rd-level category blocked (max 2 levels) & archiving parent cascades to child
+    r_lvl3 = c.post(f"{GW}/api/categories", headers=HA, json={"name": "Grandchild Cat", "type": "EXPENSE", "parent_id": cat_child})
+    check("BIZ-06 [category]: 3rd-level category rejected (400 MAX_DEPTH_EXCEEDED)", r_lvl3.status_code == 400, f"{r_lvl3.status_code} {r_lvl3.text[:120]}")
+    c.delete(f"{GW}/api/categories/{cat_a}", headers=HA)
+    flat_active = data(c.get(f"{GW}/api/categories?format=flat", headers=HA)) or []
+    check("BIZ-12 [category]: archiving parent category cascades archive to child category", not any(x["category_id"] == cat_child for x in flat_active), str([x["category_id"] for x in flat_active]))
+    c.post(f"{GW}/api/categories/{cat_child}/restore", headers=HA)
+
+    # 25. SEC-07 & OPS-02: Short-lived WebSocket ticket (/api/auth/ws-ticket) & Gateway-routed signed attachment view
+    r_ticket = c.post(f"{GW}/api/auth/ws-ticket", headers=HA)
+    ws_ticket = (data(r_ticket) or {}).get("ticket")
+    check("SEC-07 [auth]: /api/auth/ws-ticket issues short-lived one-purpose WS ticket", r_ticket.status_code == 200 and bool(ws_ticket), r_ticket.text[:120])
+
+    att_view = data(c.post(f"{GW}/api/attachments/upload", headers=HA, files={"file": ("v.png", png, "image/png")}))
+    signed_rel = (att_view or {}).get("presigned_url", "")
+    r_view = c.get(f"{GW}{signed_rel}") if signed_rel.startswith("/") else httpx.get(signed_rel)
+    check("OPS-02 [attachment/gateway]: HMAC-signed attachment view streams PNG via Gateway (LAN/Ngrok-safe)", signed_rel.startswith("/api/attachments/") and r_view.status_code == 200 and r_view.content[:4] == b"\x89PNG", f"url={signed_rel} status={r_view.status_code}")
 
     passed = sum(1 for _, ok, _ in results if ok)
     print(f"\n=== AUDIT & SECURITY REGRESSION SUITE: {passed}/{len(results)} PASSED ===", flush=True)

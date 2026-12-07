@@ -1,15 +1,15 @@
 services:
 
   mysql:
-    image: mysql:8.0
+    image: mysql:8.0.46
     container_name: finpulse-mysql
     restart: unless-stopped
-    command: --port=8552 --default-time-zone='+07:00' --character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci --init-connect='SET NAMES utf8mb4'
+    command: --port=8552 --default-time-zone='+07:00' --character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci --init-connect='SET NAMES utf8mb4' --innodb-flush-method=fsync --innodb-use-native-aio=0 --innodb-buffer-pool-size=128M
     ports:
       - "127.0.0.1:8552:8552"
     environment:
       TZ: Asia/Ho_Chi_Minh
-      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-rootpassword}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?MYSQL_ROOT_PASSWORD is required in .env}
     volumes:
       - mysql_data:/var/lib/mysql
       - ./auth-service/db/init.sql:/docker-entrypoint-initdb.d/01-auth.sql:ro
@@ -18,6 +18,7 @@ services:
       - ./attachment-service/db/init.sql:/docker-entrypoint-initdb.d/04-attachment.sql:ro
       - ./notification-service/db/init.sql:/docker-entrypoint-initdb.d/05-notification.sql:ro
       - ./scripts/db_grants.sql:/docker-entrypoint-initdb.d/06-grants.sql:ro
+      - ./docker-seed/07-demo-snapshot.sql:/docker-entrypoint-initdb.d/07-demo-snapshot.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -P 8552 -uroot -p$$MYSQL_ROOT_PASSWORD --silent"]
       interval: 5s
@@ -27,8 +28,28 @@ services:
     networks:
       - finpulse-net
 
+  db-migrate:
+    build:
+      context: ./auth-service
+    container_name: finpulse-db-migrate
+    restart: "no"
+    environment:
+      MYSQL_HOST: mysql
+      MYSQL_PORT: 8552
+      MYSQL_USER: root
+      MYSQL_PASSWORD: ${MYSQL_ROOT_PASSWORD:?MYSQL_ROOT_PASSWORD is required in .env}
+      BACKEND_MOUNT: /backend-src
+    volumes:
+      - ./:/backend-src:ro
+    command: ["python", "/backend-src/scripts/run_migrations.py"]
+    depends_on:
+      mysql:
+        condition: service_healthy
+    networks:
+      - finpulse-net
+
   mailpit:
-    image: axllent/mailpit:latest
+    image: axllent/mailpit:v1.21.8
     container_name: finpulse-mailpit
     restart: unless-stopped
     ports:
@@ -51,11 +72,31 @@ services:
       - "127.0.0.1:9000:9000"
       - "127.0.0.1:9001:9001"
     environment:
-      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-minioadmin}
-      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-miniopassword}
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:?MINIO_ROOT_USER is required in .env}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?MINIO_ROOT_PASSWORD is required in .env}
     command: server /data --console-address ":9001"
     volumes:
       - minio_data:/data
+    networks:
+      - finpulse-net
+
+  minio-init:
+    build:
+      context: ./attachment-service
+    container_name: finpulse-minio-init
+    restart: "no"
+    environment:
+      MINIO_ENDPOINT: minio:9000
+      MINIO_ACCESS_KEY: ${MINIO_ROOT_USER:?MINIO_ROOT_USER is required in .env}
+      MINIO_SECRET_KEY: ${MINIO_ROOT_PASSWORD:?MINIO_ROOT_PASSWORD is required in .env}
+      MINIO_BUCKET: finance-attachments
+      SEED_ROOT: /seed-minio/finance-attachments
+    volumes:
+      - ./docker-seed/seed_minio.py:/seed_minio.py:ro
+      - ./docker-seed/minio:/seed-minio:ro
+    command: ["python", "/seed_minio.py"]
+    depends_on:
+      - minio
     networks:
       - finpulse-net
 
@@ -82,8 +123,8 @@ services:
     environment:
       TZ: Asia/Ho_Chi_Minh
       PORT: 8000
-      JWT_SECRET: ${JWT_SECRET:-finpulse_jwt_super_secret_key_2026}
-      INTERNAL_SERVICE_KEY: ${INTERNAL_SERVICE_KEY:-finpulse_internal_service_secret_token_2026}
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is required in .env}
+      INTERNAL_SERVICE_KEY: ${INTERNAL_SERVICE_KEY:?INTERNAL_SERVICE_KEY is required in .env}
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000,http://127.0.0.1:3000}
       AUTH_SERVICE_URL: http://auth-service:8001
       FINANCE_SERVICE_URL: http://finance-core-service:8002
@@ -126,12 +167,12 @@ services:
       MYSQL_HOST: mysql
       MYSQL_PORT: 8552
       MYSQL_USER: ${AUTH_DB_USER:-auth_svc}
-      MYSQL_PASSWORD: ${AUTH_DB_PASSWORD:-finpulse_auth_db_pass_2026}
+      MYSQL_PASSWORD: ${AUTH_DB_PASSWORD:?AUTH_DB_PASSWORD is required in .env}
       MYSQL_DATABASE: auth_db
-      JWT_SECRET: ${JWT_SECRET:-finpulse_jwt_super_secret_key_2026}
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is required in .env}
       JWT_ACCESS_EXPIRE_MINUTES: 60
       JWT_REFRESH_EXPIRE_DAYS: 7
-      INTERNAL_SERVICE_KEY: ${INTERNAL_SERVICE_KEY:-finpulse_internal_service_secret_token_2026}
+      INTERNAL_SERVICE_KEY: ${INTERNAL_SERVICE_KEY:?INTERNAL_SERVICE_KEY is required in .env}
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000,http://127.0.0.1:3000}
       SMTP_HOST: mailpit
       SMTP_PORT: 1025
@@ -149,6 +190,8 @@ services:
     depends_on:
       mysql:
         condition: service_healthy
+      db-migrate:
+        condition: service_completed_successfully
       mailpit:
         condition: service_healthy
     networks:
@@ -167,10 +210,10 @@ services:
       MYSQL_HOST: mysql
       MYSQL_PORT: 8552
       MYSQL_USER: ${FINANCE_DB_USER:-finance_svc}
-      MYSQL_PASSWORD: ${FINANCE_DB_PASSWORD:-finpulse_finance_db_pass_2026}
+      MYSQL_PASSWORD: ${FINANCE_DB_PASSWORD:?FINANCE_DB_PASSWORD is required in .env}
       MYSQL_DATABASE: finance_db
-      JWT_SECRET: ${JWT_SECRET:-finpulse_jwt_super_secret_key_2026}
-      INTERNAL_SERVICE_KEY: ${INTERNAL_SERVICE_KEY:-finpulse_internal_service_secret_token_2026}
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is required in .env}
+      INTERNAL_SERVICE_KEY: ${INTERNAL_SERVICE_KEY:?INTERNAL_SERVICE_KEY is required in .env}
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000,http://127.0.0.1:3000}
       NOTIFICATION_SERVICE_URL: http://notification-service:8007
       CATEGORY_SERVICE_URL: http://category-service:8003
@@ -184,6 +227,8 @@ services:
     depends_on:
       mysql:
         condition: service_healthy
+      db-migrate:
+        condition: service_completed_successfully
     networks:
       - finpulse-net
 
@@ -200,10 +245,10 @@ services:
       MYSQL_HOST: mysql
       MYSQL_PORT: 8552
       MYSQL_USER: ${CATEGORY_DB_USER:-category_svc}
-      MYSQL_PASSWORD: ${CATEGORY_DB_PASSWORD:-finpulse_category_db_pass_2026}
+      MYSQL_PASSWORD: ${CATEGORY_DB_PASSWORD:?CATEGORY_DB_PASSWORD is required in .env}
       MYSQL_DATABASE: category_db
-      JWT_SECRET: ${JWT_SECRET:-finpulse_jwt_super_secret_key_2026}
-      INTERNAL_SERVICE_KEY: ${INTERNAL_SERVICE_KEY:-finpulse_internal_service_secret_token_2026}
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is required in .env}
+      INTERNAL_SERVICE_KEY: ${INTERNAL_SERVICE_KEY:?INTERNAL_SERVICE_KEY is required in .env}
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000,http://127.0.0.1:3000}
       AUTH_SERVICE_URL: http://auth-service:8001
       FINANCE_SERVICE_URL: http://finance-core-service:8002
@@ -216,6 +261,8 @@ services:
     depends_on:
       mysql:
         condition: service_healthy
+      db-migrate:
+        condition: service_completed_successfully
     networks:
       - finpulse-net
 
@@ -229,8 +276,8 @@ services:
     environment:
       TZ: Asia/Ho_Chi_Minh
       PORT: 8004
-      JWT_SECRET: ${JWT_SECRET:-finpulse_jwt_super_secret_key_2026}
-      INTERNAL_SERVICE_KEY: ${INTERNAL_SERVICE_KEY:-finpulse_internal_service_secret_token_2026}
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is required in .env}
+      INTERNAL_SERVICE_KEY: ${INTERNAL_SERVICE_KEY:?INTERNAL_SERVICE_KEY is required in .env}
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000,http://127.0.0.1:3000}
       FINANCE_SERVICE_URL: http://finance-core-service:8002
       CATEGORY_SERVICE_URL: http://category-service:8003
@@ -259,16 +306,15 @@ services:
       MYSQL_HOST: mysql
       MYSQL_PORT: 8552
       MYSQL_USER: ${ATTACHMENT_DB_USER:-attachment_svc}
-      MYSQL_PASSWORD: ${ATTACHMENT_DB_PASSWORD:-finpulse_attachment_db_pass_2026}
+      MYSQL_PASSWORD: ${ATTACHMENT_DB_PASSWORD:?ATTACHMENT_DB_PASSWORD is required in .env}
       MYSQL_DATABASE: attachment_db
-      JWT_SECRET: ${JWT_SECRET:-finpulse_jwt_super_secret_key_2026}
-      INTERNAL_SERVICE_KEY: ${INTERNAL_SERVICE_KEY:-finpulse_internal_service_secret_token_2026}
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is required in .env}
+      INTERNAL_SERVICE_KEY: ${INTERNAL_SERVICE_KEY:?INTERNAL_SERVICE_KEY is required in .env}
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000,http://127.0.0.1:3000}
       AUTH_SERVICE_URL: http://auth-service:8001
       MINIO_ENDPOINT: minio:9000
-      MINIO_PUBLIC_ENDPOINT: localhost:9000
-      MINIO_ACCESS_KEY: ${MINIO_ROOT_USER:-minioadmin}
-      MINIO_SECRET_KEY: ${MINIO_ROOT_PASSWORD:-miniopassword}
+      MINIO_ACCESS_KEY: ${MINIO_ROOT_USER:?MINIO_ROOT_USER is required in .env}
+      MINIO_SECRET_KEY: ${MINIO_ROOT_PASSWORD:?MINIO_ROOT_PASSWORD is required in .env}
       MINIO_BUCKET: finance-attachments
       MINIO_SECURE: "false"
     healthcheck:
@@ -280,8 +326,12 @@ services:
     depends_on:
       mysql:
         condition: service_healthy
+      db-migrate:
+        condition: service_completed_successfully
       minio:
         condition: service_started
+      minio-init:
+        condition: service_completed_successfully
     networks:
       - finpulse-net
 
@@ -298,10 +348,10 @@ services:
       MYSQL_HOST: mysql
       MYSQL_PORT: 8552
       MYSQL_USER: ${NOTIFICATION_DB_USER:-notification_svc}
-      MYSQL_PASSWORD: ${NOTIFICATION_DB_PASSWORD:-finpulse_notification_db_pass_2026}
+      MYSQL_PASSWORD: ${NOTIFICATION_DB_PASSWORD:?NOTIFICATION_DB_PASSWORD is required in .env}
       MYSQL_DATABASE: notification_db
-      JWT_SECRET: ${JWT_SECRET:-finpulse_jwt_super_secret_key_2026}
-      INTERNAL_SERVICE_KEY: ${INTERNAL_SERVICE_KEY:-finpulse_internal_service_secret_token_2026}
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is required in .env}
+      INTERNAL_SERVICE_KEY: ${INTERNAL_SERVICE_KEY:?INTERNAL_SERVICE_KEY is required in .env}
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000,http://127.0.0.1:3000}
       SMTP_HOST: mailpit
       SMTP_PORT: 1025
@@ -318,6 +368,8 @@ services:
     depends_on:
       mysql:
         condition: service_healthy
+      db-migrate:
+        condition: service_completed_successfully
       mailpit:
         condition: service_healthy
     networks:
@@ -330,9 +382,11 @@ services:
     restart: unless-stopped
     environment:
       TZ: Asia/Ho_Chi_Minh
+      AUTH_SERVICE_URL: http://auth-service:8001
       FINANCE_SERVICE_URL: http://finance-core-service:8002
+      ATTACHMENT_SERVICE_URL: http://attachment-service:8005
       NOTIFICATION_SERVICE_URL: http://notification-service:8007
-      INTERNAL_SERVICE_KEY: ${INTERNAL_SERVICE_KEY:-finpulse_internal_service_secret_token_2026}
+      INTERNAL_SERVICE_KEY: ${INTERNAL_SERVICE_KEY:?INTERNAL_SERVICE_KEY is required in .env}
     healthcheck:
       test: ["CMD", "python", "-c", "import os, time; assert time.time() - os.path.getmtime('/tmp/cron_heartbeat') < 180"]
       interval: 30s
@@ -348,7 +402,7 @@ services:
       - finpulse-net
 
   prometheus:
-    image: prom/prometheus:latest
+    image: prom/prometheus:v2.54.1
     container_name: finpulse-prometheus
     restart: unless-stopped
     ports:
@@ -359,30 +413,40 @@ services:
     command:
       - "--config.file=/etc/prometheus/prometheus.yml"
       - "--storage.tsdb.path=/prometheus"
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:9090/-/healthy"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
     networks:
       - finpulse-net
 
   grafana:
-    image: grafana/grafana:latest
+    image: grafana/grafana:11.2.2
     container_name: finpulse-grafana
     restart: unless-stopped
     ports:
       - "127.0.0.1:3001:3000"
     environment:
       GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
-      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?GRAFANA_ADMIN_PASSWORD is required in .env}
       GF_USERS_ALLOW_SIGN_UP: "false"
     volumes:
       - grafana_data:/var/lib/grafana
       - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
       - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3000/api/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
     depends_on:
       - prometheus
     networks:
       - finpulse-net
 
   ngrok:
-    image: ngrok/ngrok:latest
+    image: ngrok/ngrok:3
     container_name: finpulse-ngrok
     profiles:
       - tunnel

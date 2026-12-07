@@ -216,7 +216,8 @@ def main():
         url = (data(r) or {}).get("presigned_url")
         check("attachment: presigned url returned", bool(url), r.text[:200])
         if url:
-            g = httpx.get(url, timeout=10)
+            full_url = f"{GW}{url}" if url.startswith("/") else url
+            g = httpx.get(full_url, timeout=10)
             check("attachment: presigned url downloadable", g.status_code == 200 and g.content[:4] == b"\x89PNG", f"status={g.status_code}")
 
         # Attach att1 to t_exp2, then detach (attachment_id: None) -> att1 must be cleaned up!

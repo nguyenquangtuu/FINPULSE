@@ -24,10 +24,8 @@ soa/
 ├── docs/
 │   ├── rubric-finalproject.pdf
 │   └── bai_lam/
-├── start.bat
-├── stop.bat
-├── start-dev.bat
-└── stop-dev.bat
+├── Phân tích yêu cầu SOA CK.txt
+└── start.bat
 ```
 
 ---
@@ -65,7 +63,7 @@ soa/
 
 - Docker Desktop hoặc Docker Engine kèm Docker Compose v2
 - Tài khoản [ngrok](https://dashboard.ngrok.com/get-started/your-authtoken) để lấy mã `NGROK_AUTHTOKEN` (nếu muốn mở đường dẫn truy cập từ Internet)
-- Python 3.11+ và Node.js 18+ (nếu chạy chế độ phát triển cục bộ `start-dev.bat` hoặc script kiểm thử)
+- Python 3.11+ (nếu chạy các script kiểm thử tự động trong `Backend/scripts/`)
 
 ---
 
@@ -75,9 +73,7 @@ soa/
 
 1. Điền sẵn `NGROK_AUTHTOKEN=<mã_token_của_bạn>` vào tệp `Backend/.env` *(hoặc bỏ trống, script sẽ tự hỏi trong lần chạy đầu tiên và lưu lại cho các lần sau)*.
 2. Nhấp đúp chuột chạy tệp **`start.bat`** ở thư mục gốc để dựng toàn bộ **15 container** (`--profile tunnel`) và tự động hiển thị đường dẫn Internet công khai của `ngrok`.
-3. Khi cần tắt toàn bộ hệ thống và giải phóng port, nhấp đúp chuột chạy tệp **`stop.bat`**.
-
-*(Nếu phát triển nhanh trên máy cục bộ chỉ dùng Docker cho MySQL/MinIO/Mailpit và chạy trực tiếp Python/Vite trên host, sử dụng **`start-dev.bat`** và **`stop-dev.bat`**).*
+3. Khi cần tắt toàn bộ hệ thống và giải phóng port, chạy `start.bat stop`.
 
 ### Cách 2: Khởi chạy bằng dòng lệnh Docker Compose
 
@@ -119,7 +115,7 @@ docker compose --profile tunnel down
 
 ## 7. Truy cập từ Internet (ngrok)
 
-Container `finpulse-ngrok` (`ngrok/ngrok:latest`, thuộc profile `tunnel`) mở đường hầm HTTPS công khai trỏ tới `http://frontend:3000`. Bạn có thể xem đường dẫn `https://*.ngrok-free.app` bằng một trong ba cách:
+Container `ngrok` (`ngrok/ngrok:latest`, thuộc profile `tunnel`) mở đường hầm HTTPS công khai trỏ tới `http://frontend:3000`. Bạn có thể xem đường dẫn `https://*.ngrok-free.app` bằng một trong ba cách:
 
 1. Xem trực tiếp trên cửa sổ màn hình khi chạy `start.bat`.
 2. Mở giao diện quản trị cục bộ của ngrok tại `http://localhost:4040`.
