@@ -125,7 +125,7 @@ export const getMobileMoreItems = (unreadCount = 0) => [
   },
   {
     label: 'Cài đặt & Bảo mật',
-    desc: 'Tài khoản, tiền tệ & mật khẩu',
+    desc: 'Hồ sơ, giao diện & phiên đăng nhập',
     path: '/settings',
     icon: Settings,
     fullWidth: true,

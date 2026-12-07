@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   Wallet,
   Plus,
@@ -26,6 +26,7 @@ import {
 } from '../../components/wallets/WalletFormModal';
 import { AccountNumberBadge } from '../../components/wallets/AccountNumberBadge';
 import { TransferWalletFields } from '../../components/wallets/TransferWalletFields';
+import { getOrCreateAttemptIdempotencyKey } from '../../utils/idempotency';
 
 /**
  * Tên ví hiển thị trên thẻ: bỏ hậu tố "(****1234)" khi thẻ đã có AccountNumberBadge
@@ -70,6 +71,7 @@ export const Wallets = () => {
   const [transferNote, setTransferNote] = useState('');
   const [transferSubmitting, setTransferSubmitting] = useState(false);
   const [transferError, setTransferError] = useState('');
+  const transferIdempotencyRef = useRef(null);
 
   const loadWallets = async () => {
     setLoading(true);
@@ -79,7 +81,7 @@ export const Wallets = () => {
       setWallets(data.wallets || []);
       setTotalBalance(data.total_balance || 0);
     } catch (err) {
-      console.error('Error loading wallets:', err);
+      showToast('Không thể tải danh sách ví', err.message || 'Thất bại', 'ERROR');
     } finally {
       setLoading(false);
     }
@@ -120,6 +122,7 @@ export const Wallets = () => {
     setTransferAmount('');
     setTransferNote('');
     setTransferError('');
+    transferIdempotencyRef.current = null;
     setTransferModalOpen(true);
   };
 
@@ -212,13 +215,26 @@ export const Wallets = () => {
     setTransferSubmitting(true);
     setTransferError('');
 
+    const transferFingerprint = [
+      fromWalletId,
+      toWalletId,
+      Number(transferAmount),
+      transferNote.trim(),
+    ].join('|');
+    const idemKey = getOrCreateAttemptIdempotencyKey(transferIdempotencyRef, transferFingerprint);
+
     try {
-      await api.post('/api/finance/transfers', {
-        from_wallet_id: fromWalletId,
-        to_wallet_id: toWalletId,
-        amount: Number(transferAmount),
-        note: transferNote.trim() || undefined,
-      });
+      await api.post(
+        '/api/finance/transfers',
+        {
+          from_wallet_id: fromWalletId,
+          to_wallet_id: toWalletId,
+          amount: Number(transferAmount),
+          note: transferNote.trim() || undefined,
+        },
+        { headers: { 'Idempotency-Key': idemKey } }
+      );
+      transferIdempotencyRef.current = null;
       setTransferModalOpen(false);
       showToast('Chuyển tiền thành công');
       await loadWallets();

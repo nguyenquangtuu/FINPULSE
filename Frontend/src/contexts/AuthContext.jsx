@@ -14,18 +14,15 @@ export const AuthProvider = ({ children }) => {
   });
   const [loading, setLoading] = useState(() => {
     const hasCachedUser = Boolean(localStorage.getItem('finpulse_user'));
-    const hasToken = Boolean(
-      localStorage.getItem('finpulse_access_token') ||
-        localStorage.getItem('finpulse_refresh_token')
-    );
+    const hasToken = Boolean(localStorage.getItem('finpulse_access_token'));
     return !(hasCachedUser && hasToken);
   });
 
   useEffect(() => {
     const initAuth = async () => {
       const token = localStorage.getItem('finpulse_access_token');
-      const refreshToken = localStorage.getItem('finpulse_refresh_token');
-      if (token || refreshToken) {
+      const hasCachedUser = Boolean(localStorage.getItem('finpulse_user'));
+      if (token || hasCachedUser) {
         try {
           const res = await api.get('/api/auth/me');
           if (res?.data) {
@@ -63,22 +60,21 @@ export const AuthProvider = ({ children }) => {
       otp_code: otpCode,
       device_info: navigator.userAgent.slice(0, 100),
     });
-    const { access_token, refresh_token, user: userData } = res.data;
+    const { access_token, user: userData } = res.data;
     localStorage.setItem('finpulse_access_token', access_token);
-    localStorage.setItem('finpulse_refresh_token', refresh_token);
+    // Refresh token is managed exclusively via HttpOnly cookie set by /api/auth/verify-otp
+    localStorage.removeItem('finpulse_refresh_token');
     localStorage.setItem('finpulse_user', JSON.stringify(userData));
     setUser(userData);
     return userData;
   };
 
   const logout = async () => {
-    const refreshToken = localStorage.getItem('finpulse_refresh_token');
-    if (refreshToken) {
-      try {
-        await api.post('/api/auth/logout', { refresh_token: refreshToken });
-      } catch {
-        // Ignore network/revocation errors during client logout cleanup
-      }
+    const legacyRefresh = localStorage.getItem('finpulse_refresh_token');
+    try {
+      await api.post('/api/auth/logout', legacyRefresh ? { refresh_token: legacyRefresh } : {});
+    } catch {
+      // Ignore network/revocation errors during client logout cleanup
     }
     localStorage.removeItem('finpulse_access_token');
     localStorage.removeItem('finpulse_refresh_token');

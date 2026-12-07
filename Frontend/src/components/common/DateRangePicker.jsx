@@ -30,6 +30,7 @@ export const DateRangePicker = ({
   const [preset, setPreset] = useState(initialPreset);
   const [showCalendar, setShowCalendar] = useState(false);
   const [hoverDate, setHoverDate] = useState(null);
+  const [draftStart, setDraftStart] = useState('');
   const [popupStyle, setPopupStyle] = useState(null);
 
   const triggerRef = useRef(null);
@@ -140,13 +141,16 @@ export const DateRangePicker = ({
 
   const handleDayClick = (iso) => {
     setPreset('custom');
-    if (!fromDate || (fromDate && toDate)) {
-      onChange(iso, '');
-    } else if (iso < fromDate) {
-      onChange(iso, fromDate);
-    } else {
-      onChange(fromDate, iso);
+    if (!draftStart) {
+      setDraftStart(iso);
+      return;
     }
+    const start = iso < draftStart ? iso : draftStart;
+    const end = iso < draftStart ? draftStart : iso;
+    setDraftStart('');
+    onChange(start, end, 'custom');
+    setShowCalendar(false);
+    setOpen(false);
   };
 
   const applyPreset = (type) => {
@@ -193,6 +197,7 @@ export const DateRangePicker = ({
       setShowCalendar(false);
       setOpen(false);
     } else if (type === 'custom') {
+      setDraftStart('');
       setShowCalendar(true);
     }
   };
@@ -215,7 +220,9 @@ export const DateRangePicker = ({
     }
   };
 
-  const rangeEnd = toDate || (fromDate && hoverDate && hoverDate >= fromDate ? hoverDate : '');
+  const activeStart = draftStart || fromDate;
+  const activeEnd = draftStart ? '' : toDate;
+  const rangeEnd = activeEnd || (activeStart && hoverDate ? hoverDate : '');
 
   const getLabel = () => {
     if (preset === 'all') return 'Tất cả thời gian';
@@ -366,9 +373,11 @@ export const DateRangePicker = ({
                   {cells.map((iso, idx) => {
                     if (!iso) return <div key={`empty-${idx}`} />;
                     const dayNum = Number(iso.slice(8));
-                    const isStart = iso === fromDate;
-                    const isEnd = iso === toDate;
-                    const isInRange = fromDate && rangeEnd && iso > fromDate && iso < rangeEnd;
+                    const lo = activeStart && rangeEnd ? (activeStart < rangeEnd ? activeStart : rangeEnd) : activeStart;
+                    const hi = activeStart && rangeEnd ? (activeStart < rangeEnd ? rangeEnd : activeStart) : activeEnd;
+                    const isStart = iso === lo && Boolean(lo);
+                    const isEnd = iso === hi && Boolean(hi);
+                    const isInRange = Boolean(lo && hi && iso > lo && iso < hi);
 
                     return (
                       <button

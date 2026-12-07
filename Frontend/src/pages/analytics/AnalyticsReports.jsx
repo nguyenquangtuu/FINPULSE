@@ -82,27 +82,42 @@ export const AnalyticsReports = () => {
     return {};
   };
 
-  const loadAnalytics = async () => {
-    setLoading(true);
-    try {
-      const params = { include_insights: true, ...getDateRange(period) };
-      const res = await api.get('/api/analytics/overview', { params });
-      const data = res.data || {};
-
-      setSummary(data.cashflow || {});
-      setTrends(data.trends || []);
-      setBreakdown(data.breakdown || []);
-      setInsights(data.insights || null);
-    } catch (err) {
-      console.error(err);
-    } finally {
-      setLoading(false);
-    }
-  };
-
   useEffect(() => {
-    loadAnalytics();
-  }, [period, customFrom, customTo]);
+    if (period === 'CUSTOM' && customFrom && !customTo) {
+      return undefined;
+    }
+    let cancelled = false;
+    const controller = new AbortController();
+
+    const fetchAnalytics = async () => {
+      setLoading(true);
+      try {
+        const params = { include_insights: true, ...getDateRange(period) };
+        const res = await api.get('/api/analytics/overview', {
+          params,
+          signal: controller.signal,
+        });
+        if (cancelled) return;
+        const data = res.data || {};
+        setSummary(data.cashflow || {});
+        setTrends(data.trends || []);
+        setBreakdown(data.breakdown || []);
+        setInsights(data.insights || null);
+      } catch (err) {
+        if (!cancelled && err?.code !== 'ERR_CANCELED') {
+          showToast('Không thể tải báo cáo phân tích', err.message || 'Thất bại', 'ERROR');
+        }
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    };
+
+    fetchAnalytics();
+    return () => {
+      cancelled = true;
+      controller.abort();
+    };
+  }, [period, customFrom, customTo, showToast]);
 
   const handleExport = async (format) => {
     setExporting(format);

@@ -70,12 +70,33 @@ export const Settings = () => {
 
   // Notification Preferences
   const THRESHOLD_OPTIONS = [50, 70, 80, 90, 100];
+  const TIME_PRESETS = ['08:00', '12:30', '20:00', '21:30'];
   const [emailAlerts, setEmailAlerts] = useState(true);
   const [alertThreshold, setAlertThreshold] = useState(80);
   const [dailyReminder, setDailyReminder] = useState(true);
   const [reminderTime, setReminderTime] = useState('20:00');
   const [savingPrefs, setSavingPrefs] = useState(false);
   const [prefsSuccess, setPrefsSuccess] = useState('');
+
+  const clampThreshold = (rawVal, fallback = 80) => {
+    const digits = String(rawVal ?? '').replace(/\D/g, '');
+    if (!digits) return '';
+    const num = Number(digits);
+    if (Number.isNaN(num)) return fallback;
+    return Math.min(100, Math.max(1, num));
+  };
+
+  const normalizeTimeHHMM = (val, fallback = '20:00') => {
+    const clean = String(val || '').trim().slice(0, 5);
+    return /^([01][0-9]|2[0-3]):[0-5][0-9]$/.test(clean) ? clean : fallback;
+  };
+
+  const getNextMinuteHHMM = () => {
+    const next = new Date(Date.now() + 60 * 1000);
+    const hh = String(next.getHours()).padStart(2, '0');
+    const mm = String(next.getMinutes()).padStart(2, '0');
+    return `${hh}:${mm}`;
+  };
 
   // Active Sessions
   const [sessions, setSessions] = useState([]);
@@ -97,12 +118,9 @@ export const Settings = () => {
 
     const loadPrefsAndSessions = async () => {
       try {
-        const refreshToken = localStorage.getItem('finpulse_refresh_token');
         const [pRes, sRes, sysRes] = await Promise.all([
           isAdmin ? Promise.resolve({ data: null }) : api.get('/api/notifications/preferences'),
-          api.get('/api/auth/sessions', {
-            headers: refreshToken ? { 'X-Refresh-Token': refreshToken } : {},
-          }),
+          api.get('/api/auth/sessions'),
           isAdmin ? api.get('/api/auth/admin/settings') : Promise.resolve({ data: null }),
         ]);
         if (pRes.data) {
@@ -155,16 +173,29 @@ export const Settings = () => {
 
   const handleSavePrefs = async (e) => {
     e.preventDefault();
+    const safeThreshold = Number(alertThreshold);
+    if (!safeThreshold || safeThreshold < 1 || safeThreshold > 100) {
+      showToast('Mốc cảnh báo không hợp lệ', 'Vui lòng nhập giá trị từ 1% đến 100%.', 'ERROR');
+      return;
+    }
+    const safeTime = normalizeTimeHHMM(reminderTime, '');
+    if (!safeTime) {
+      showToast('Giờ nhắc không hợp lệ', 'Vui lòng nhập đúng định dạng giờ:phút (00:00 – 23:59).', 'ERROR');
+      return;
+    }
+
     setSavingPrefs(true);
     setPrefsSuccess('');
 
     try {
       await api.put('/api/notifications/preferences', {
         email_alerts_enabled: emailAlerts,
-        alert_threshold: alertThreshold,
+        alert_threshold: safeThreshold,
         daily_reminder_enabled: dailyReminder,
-        daily_reminder_time: reminderTime,
+        daily_reminder_time: safeTime,
       });
+      setAlertThreshold(safeThreshold);
+      setReminderTime(safeTime);
       showToast('Đã lưu cài đặt thông báo');
       setPrefsSuccess('Đã cập nhật tùy chọn nhận thông báo!');
       setTimeout(() => setPrefsSuccess(''), 3000);
@@ -215,14 +246,27 @@ export const Settings = () => {
 
   const handleSaveSystemPolicies = async (e) => {
     e.preventDefault();
+    const safeThreshold = Number(defaultAlertThreshold);
+    if (!safeThreshold || safeThreshold < 1 || safeThreshold > 100) {
+      showToast('Mốc cảnh báo mặc định không hợp lệ', 'Vui lòng nhập giá trị từ 1% đến 100%.', 'ERROR');
+      return;
+    }
+    const safeTime = normalizeTimeHHMM(defaultReminderTime, '');
+    if (!safeTime) {
+      showToast('Giờ nhắc mặc định không hợp lệ', 'Vui lòng nhập đúng định dạng 00:00 – 23:59.', 'ERROR');
+      return;
+    }
+
     setSavingSystemSettings(true);
     try {
       await api.put('/api/auth/admin/settings', {
         allow_registration: allowRegistration,
-        default_alert_threshold: defaultAlertThreshold,
-        default_reminder_time: defaultReminderTime,
+        default_alert_threshold: safeThreshold,
+        default_reminder_time: safeTime,
         max_attachment_size_mb: Number(maxAttachmentSizeMb) || 10,
       });
+      setDefaultAlertThreshold(safeThreshold);
+      setDefaultReminderTime(safeTime);
       showToast('Đã lưu chính sách mặc định của hệ thống');
     } catch (err) {
       showToast('Không thể lưu chính sách', err.message || 'Thất bại', 'ERROR');
@@ -451,19 +495,19 @@ export const Settings = () => {
                 </div>
 
                 {emailAlerts && (
-                  <div className="pt-1">
-                    <div className="text-[11px] font-medium text-text-secondary mb-2">
-                      Mốc cảnh báo hạn mức
+                  <div className="pt-1 space-y-2">
+                    <div className="text-[11px] font-medium text-text-secondary">
+                      Mốc cảnh báo hạn mức (chọn nhanh hoặc tự nhập 1% – 100%)
                     </div>
-                    <div className="flex flex-wrap gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
                       {THRESHOLD_OPTIONS.map((t) => {
-                        const active = alertThreshold === t;
+                        const active = Number(alertThreshold) === t;
                         return (
                           <button
                             key={t}
                             type="button"
                             onClick={() => setAlertThreshold(t)}
-                            className={`px-3 py-1.5 rounded text-xs font-medium border transition-colors cursor-pointer tabular-nums ${
+                            className={`h-9 px-3 rounded text-xs font-medium border transition-colors cursor-pointer tabular-nums ${
                               active
                                 ? 'border-accent-primary bg-accent-primary/10 text-accent-primary font-semibold'
                                 : 'border-border-subtle bg-bg-elevated text-text-secondary hover:text-text-primary'
@@ -473,6 +517,28 @@ export const Settings = () => {
                           </button>
                         );
                       })}
+
+                      <div className="relative flex items-center">
+                        <input
+                          type="text"
+                          inputMode="numeric"
+                          aria-label="Nhập mốc phần trăm cảnh báo tùy chỉnh"
+                          placeholder="VD: 75"
+                          value={alertThreshold}
+                          onChange={(e) => setAlertThreshold(clampThreshold(e.target.value))}
+                          onBlur={() => {
+                            if (!alertThreshold) setAlertThreshold(80);
+                          }}
+                          className={`h-10 sm:h-9 w-24 pl-3 pr-7 rounded text-base sm:text-xs font-semibold tabular-nums bg-bg-surface text-text-primary border transition-colors focus:outline-none focus:border-accent-primary focus:ring-2 focus:ring-accent-primary/20 ${
+                            alertThreshold && !THRESHOLD_OPTIONS.includes(Number(alertThreshold))
+                              ? 'border-accent-primary ring-1 ring-accent-primary/20'
+                              : 'border-border-subtle'
+                          }`}
+                        />
+                        <span className="absolute right-2.5 text-xs font-semibold text-text-secondary pointer-events-none">
+                          %
+                        </span>
+                      </div>
                     </div>
                   </div>
                 )}
@@ -502,36 +568,46 @@ export const Settings = () => {
                 </div>
 
                 {dailyReminder && (
-                  <div className="pt-1">
-                    <div className="text-[11px] font-medium text-text-secondary mb-2">
-                      Giờ nhắc
+                  <div className="pt-1 space-y-2">
+                    <div className="text-[11px] font-medium text-text-secondary">
+                      Giờ nhắc (nhập trực tiếp từng phút 00:00 – 23:59 hoặc chọn mốc nhanh)
                     </div>
-                    <div className="flex items-center gap-2 max-w-[240px]">
-                      <Select
-                        value={(reminderTime || '20:00').split(':')[0]}
-                        onChange={(e) => {
-                          const mins = (reminderTime || '20:00').split(':')[1] || '00';
-                          setReminderTime(`${e.target.value}:${mins}`);
-                        }}
-                        containerClassName="flex-1"
+                    <div className="flex flex-wrap items-center gap-2">
+                      <input
+                        type="time"
+                        step="60"
+                        value={reminderTime || '20:00'}
+                        onChange={(e) => setReminderTime(e.target.value)}
+                        aria-label="Nhập giờ nhắc nhở hàng ngày"
+                        className="h-10 sm:h-9 px-3 rounded text-base sm:text-xs font-semibold tabular-nums bg-bg-surface text-text-primary border border-border-subtle transition-colors focus:outline-none focus:border-accent-primary focus:ring-2 focus:ring-accent-primary/20"
+                      />
+
+                      {TIME_PRESETS.map((preset) => {
+                        const active = reminderTime === preset;
+                        return (
+                          <button
+                            key={preset}
+                            type="button"
+                            onClick={() => setReminderTime(preset)}
+                            className={`h-9 px-2.5 rounded text-xs font-medium border transition-colors cursor-pointer tabular-nums ${
+                              active
+                                ? 'border-accent-primary bg-accent-primary/10 text-accent-primary font-semibold'
+                                : 'border-border-subtle bg-bg-elevated text-text-secondary hover:text-text-primary'
+                            }`}
+                          >
+                            {preset}
+                          </button>
+                        );
+                      })}
+
+                      <button
+                        type="button"
+                        onClick={() => setReminderTime(getNextMinuteHHMM())}
+                        title="Đặt giờ nhắc thành phút kế tiếp tính từ hiện tại"
+                        className="h-9 px-2.5 rounded text-xs font-medium border border-dashed border-accent-primary/60 bg-accent-primary/5 text-accent-primary hover:bg-accent-primary/10 transition-colors cursor-pointer"
                       >
-                        {Array.from({ length: 24 }, (_, i) => String(i).padStart(2, '0')).map((h) => (
-                          <option key={h} value={h}>{h} giờ</option>
-                        ))}
-                      </Select>
-                      <span className="text-text-secondary font-semibold">:</span>
-                      <Select
-                        value={(reminderTime || '20:00').split(':')[1] || '00'}
-                        onChange={(e) => {
-                          const hrs = (reminderTime || '20:00').split(':')[0] || '20';
-                          setReminderTime(`${hrs}:${e.target.value}`);
-                        }}
-                        containerClassName="flex-1"
-                      >
-                        {Array.from({ length: 12 }, (_, i) => String(i * 5).padStart(2, '0')).map((m) => (
-                          <option key={m} value={m}>{m} phút</option>
-                        ))}
-                      </Select>
+                        +1 phút
+                      </button>
                     </div>
                   </div>
                 )}
@@ -627,18 +703,18 @@ export const Settings = () => {
                     Mốc cảnh báo ngân sách mặc định
                   </div>
                   <p className="text-[11px] text-text-secondary mt-0.5">
-                    Áp dụng mặc định cho tài khoản người dùng mới tạo.
+                    Áp dụng mặc định cho tài khoản người dùng mới tạo (chọn nhanh hoặc tự nhập 1% – 100%).
                   </p>
                 </div>
-                <div className="flex flex-wrap gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   {THRESHOLD_OPTIONS.map((t) => {
-                    const active = defaultAlertThreshold === t;
+                    const active = Number(defaultAlertThreshold) === t;
                     return (
                       <button
                         key={t}
                         type="button"
                         onClick={() => setDefaultAlertThreshold(t)}
-                        className={`px-3 py-1.5 rounded text-xs font-medium border transition-colors cursor-pointer tabular-nums ${
+                        className={`h-9 px-3 rounded text-xs font-medium border transition-colors cursor-pointer tabular-nums ${
                           active
                             ? 'border-accent-primary bg-accent-primary/10 text-accent-primary font-semibold'
                             : 'border-border-subtle bg-bg-elevated text-text-secondary hover:text-text-primary'
@@ -648,6 +724,28 @@ export const Settings = () => {
                       </button>
                     );
                   })}
+
+                  <div className="relative flex items-center">
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      aria-label="Nhập mốc cảnh báo mặc định tùy chỉnh"
+                      placeholder="VD: 75"
+                      value={defaultAlertThreshold}
+                      onChange={(e) => setDefaultAlertThreshold(clampThreshold(e.target.value))}
+                      onBlur={() => {
+                        if (!defaultAlertThreshold) setDefaultAlertThreshold(80);
+                      }}
+                      className={`h-10 sm:h-9 w-24 pl-3 pr-7 rounded text-base sm:text-xs font-semibold tabular-nums bg-bg-surface text-text-primary border transition-colors focus:outline-none focus:border-accent-primary focus:ring-2 focus:ring-accent-primary/20 ${
+                        defaultAlertThreshold && !THRESHOLD_OPTIONS.includes(Number(defaultAlertThreshold))
+                          ? 'border-accent-primary ring-1 ring-accent-primary/20'
+                          : 'border-border-subtle'
+                      }`}
+                    />
+                    <span className="absolute right-2.5 text-xs font-semibold text-text-secondary pointer-events-none">
+                      %
+                    </span>
+                  </div>
                 </div>
               </div>
 
@@ -656,32 +754,29 @@ export const Settings = () => {
                   <div className="text-xs font-semibold text-text-primary mb-1.5">
                     Giờ nhắc ghi chép mặc định
                   </div>
-                  <div className="flex items-center gap-2">
-                    <Select
-                      value={(defaultReminderTime || '20:00').split(':')[0]}
-                      onChange={(e) => {
-                        const mins = (defaultReminderTime || '20:00').split(':')[1] || '00';
-                        setDefaultReminderTime(`${e.target.value}:${mins}`);
-                      }}
-                      containerClassName="flex-1"
-                    >
-                      {Array.from({ length: 24 }, (_, i) => String(i).padStart(2, '0')).map((h) => (
-                        <option key={h} value={h}>{h} giờ</option>
-                      ))}
-                    </Select>
-                    <span className="text-text-secondary font-semibold">:</span>
-                    <Select
-                      value={(defaultReminderTime || '20:00').split(':')[1] || '00'}
-                      onChange={(e) => {
-                        const hrs = (defaultReminderTime || '20:00').split(':')[0] || '20';
-                        setDefaultReminderTime(`${hrs}:${e.target.value}`);
-                      }}
-                      containerClassName="flex-1"
-                    >
-                      {Array.from({ length: 12 }, (_, i) => String(i * 5).padStart(2, '0')).map((m) => (
-                        <option key={m} value={m}>{m} phút</option>
-                      ))}
-                    </Select>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <input
+                      type="time"
+                      step="60"
+                      value={defaultReminderTime || '20:00'}
+                      onChange={(e) => setDefaultReminderTime(e.target.value)}
+                      aria-label="Nhập giờ nhắc ghi chép mặc định"
+                      className="h-10 sm:h-9 px-3 rounded text-base sm:text-xs font-semibold tabular-nums bg-bg-surface text-text-primary border border-border-subtle transition-colors focus:outline-none focus:border-accent-primary focus:ring-2 focus:ring-accent-primary/20"
+                    />
+                    {['08:00', '20:00'].map((preset) => (
+                      <button
+                        key={preset}
+                        type="button"
+                        onClick={() => setDefaultReminderTime(preset)}
+                        className={`h-9 px-2.5 rounded text-xs font-medium border transition-colors cursor-pointer tabular-nums ${
+                          defaultReminderTime === preset
+                            ? 'border-accent-primary bg-accent-primary/10 text-accent-primary font-semibold'
+                            : 'border-border-subtle bg-bg-elevated text-text-secondary hover:text-text-primary'
+                        }`}
+                      >
+                        {preset}
+                      </button>
+                    ))}
                   </div>
                 </div>
 

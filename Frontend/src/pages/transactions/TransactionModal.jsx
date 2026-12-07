@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Modal } from '../../components/common/Modal';
 import { Button } from '../../components/common/Button';
 import { Input } from '../../components/common/Input';
@@ -10,6 +10,7 @@ import { Upload, CheckCircle2, ArrowRightLeft, Plus, FileText, X } from 'lucide-
 import api from '../../services/api';
 import { useNotifications } from '../../contexts/NotificationContext';
 import { formatCurrency } from '../../utils/formatters';
+import { getOrCreateAttemptIdempotencyKey } from '../../utils/idempotency';
 
 const ADD_WALLET_OPTION = '__ADD_WALLET__';
 const ADD_CATEGORY_OPTION = '__ADD_CATEGORY__';
@@ -33,6 +34,7 @@ export const TransactionModal = ({ isOpen, onClose, onSuccess, initialData = nul
   const [attachmentId, setAttachmentId] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const idempotencyAttemptRef = useRef(null);
 
   // Quick-add wallet modal state
   const [walletModalOpen, setWalletModalOpen] = useState(false);
@@ -80,7 +82,11 @@ export const TransactionModal = ({ isOpen, onClose, onSuccess, initialData = nul
       loadData();
       if (initialData) {
         setType(initialData.type || 'EXPENSE');
-        setAmount(initialData.amount ? String(initialData.amount) : '');
+        setAmount(
+          initialData.amount !== undefined && initialData.amount !== null
+            ? String(Math.round(Number(initialData.amount) || 0))
+            : ''
+        );
         setCategoryId(initialData.category_id || '');
         setWalletId(initialData.wallet_id || '');
         setToWalletId(initialData.to_wallet_id || '');
@@ -102,6 +108,7 @@ export const TransactionModal = ({ isOpen, onClose, onSuccess, initialData = nul
         setAttachmentId(null);
       }
       setError('');
+      idempotencyAttemptRef.current = null;
     }
   }, [isOpen, initialData]);
 
@@ -247,6 +254,37 @@ export const TransactionModal = ({ isOpen, onClose, onSuccess, initialData = nul
     }
 
     setLoading(true);
+    const buildEffectiveTimestamp = () => {
+      if (initialData?.transaction_date) {
+        const origStr = String(initialData.transaction_date);
+        const origYmd = origStr.slice(0, 10);
+        const origTime = origStr.length >= 19 ? origStr.slice(11, 19) : '';
+        if (origYmd === transactionDate && origTime) {
+          return `${transactionDate}T${origTime}`;
+        }
+        if (origTime) {
+          return `${transactionDate}T${origTime}`;
+        }
+      }
+      const now = new Date();
+      const hh = String(now.getHours()).padStart(2, '0');
+      const mm = String(now.getMinutes()).padStart(2, '0');
+      const ss = String(now.getSeconds()).padStart(2, '0');
+      return `${transactionDate}T${hh}:${mm}:${ss}`;
+    };
+    const effectiveTxDate = buildEffectiveTimestamp();
+
+    const attemptFingerprint = [
+      type,
+      walletId || '',
+      type === 'TRANSFER' ? toWalletId || '' : '',
+      type !== 'TRANSFER' ? categoryId || '' : '',
+      Number(amount),
+      transactionDate || '',
+      note.trim(),
+      type !== 'TRANSFER' ? attachmentId || '' : '',
+    ].join('|');
+
     try {
       if (type === 'TRANSFER') {
         if (initialData?.transaction_id) {
@@ -258,16 +296,21 @@ export const TransactionModal = ({ isOpen, onClose, onSuccess, initialData = nul
             attachment_id: null,
             amount: Number(amount),
             note: note.trim(),
-            transaction_date: `${transactionDate}T12:00:00`,
+            transaction_date: effectiveTxDate,
           });
         } else {
-          await api.post('/api/finance/transfers', {
-            from_wallet_id: walletId,
-            to_wallet_id: toWalletId,
-            amount: Number(amount),
-            note: note.trim() || undefined,
-            transaction_date: `${transactionDate}T12:00:00`,
-          });
+          const idemKey = getOrCreateAttemptIdempotencyKey(idempotencyAttemptRef, attemptFingerprint);
+          await api.post(
+            '/api/finance/transfers',
+            {
+              from_wallet_id: walletId,
+              to_wallet_id: toWalletId,
+              amount: Number(amount),
+              note: note.trim() || undefined,
+              transaction_date: effectiveTxDate,
+            },
+            { headers: { 'Idempotency-Key': idemKey } }
+          );
         }
       } else {
         const payload = {
@@ -275,7 +318,7 @@ export const TransactionModal = ({ isOpen, onClose, onSuccess, initialData = nul
           amount: Number(amount),
           category_id: categoryId,
           wallet_id: walletId || undefined,
-          transaction_date: `${transactionDate}T12:00:00`,
+          transaction_date: effectiveTxDate,
           note,
           attachment_id: attachmentId,
         };
@@ -283,9 +326,14 @@ export const TransactionModal = ({ isOpen, onClose, onSuccess, initialData = nul
         if (initialData?.transaction_id) {
           await api.put(`/api/finance/transactions/${initialData.transaction_id}`, payload);
         } else {
-          await api.post('/api/finance/transactions', payload);
+          const idemKey = getOrCreateAttemptIdempotencyKey(idempotencyAttemptRef, attemptFingerprint);
+          await api.post('/api/finance/transactions', payload, {
+            headers: { 'Idempotency-Key': idemKey },
+          });
         }
       }
+
+      idempotencyAttemptRef.current = null;
 
       showToast(
         initialData?.transaction_id
@@ -398,7 +446,7 @@ export const TransactionModal = ({ isOpen, onClose, onSuccess, initialData = nul
           )}
 
           {/* 3-Way Type Toggle: Chi - Thu - Chuyển */}
-          {!initialData && (
+          {(!initialData || !String(initialData.note || '').startsWith('[Điều chỉnh số dư]')) && (
             <div>
               <label className="text-xs font-medium text-text-secondary mb-1.5 block">
                 Loại giao dịch
@@ -407,8 +455,10 @@ export const TransactionModal = ({ isOpen, onClose, onSuccess, initialData = nul
                 <button
                   type="button"
                   onClick={() => {
-                    setType('EXPENSE');
-                    setCategoryId('');
+                    if (type !== 'EXPENSE') {
+                      setType('EXPENSE');
+                      setCategoryId('');
+                    }
                   }}
                   className={`py-2 px-2 text-xs font-semibold rounded border transition-colors cursor-pointer ${
                     type === 'EXPENSE'
@@ -421,8 +471,10 @@ export const TransactionModal = ({ isOpen, onClose, onSuccess, initialData = nul
                 <button
                   type="button"
                   onClick={() => {
-                    setType('INCOME');
-                    setCategoryId('');
+                    if (type !== 'INCOME') {
+                      setType('INCOME');
+                      setCategoryId('');
+                    }
                   }}
                   className={`py-2 px-2 text-xs font-semibold rounded border transition-colors cursor-pointer ${
                     type === 'INCOME'
@@ -435,8 +487,14 @@ export const TransactionModal = ({ isOpen, onClose, onSuccess, initialData = nul
                 <button
                   type="button"
                   onClick={() => {
-                    setType('TRANSFER');
-                    setCategoryId('');
+                    if (type !== 'TRANSFER') {
+                      setType('TRANSFER');
+                      setCategoryId('');
+                      if (!toWalletId || toWalletId === walletId) {
+                        const other = wallets.find((w) => w.wallet_id !== walletId);
+                        if (other) setToWalletId(other.wallet_id);
+                      }
+                    }
                   }}
                   className={`py-2 px-2 text-xs font-semibold rounded border transition-colors cursor-pointer ${
                     type === 'TRANSFER'

@@ -59,7 +59,7 @@ export const Transactions = () => {
     }
   };
 
-  const loadTransactions = async () => {
+  const loadTransactions = async (signal) => {
     setLoading(true);
     try {
       const params = {
@@ -73,13 +73,16 @@ export const Transactions = () => {
       if (toDate) params.to_date = `${toDate}T23:59:59`;
       if (debouncedKeyword.trim()) params.keyword = debouncedKeyword.trim();
 
-      const res = await api.get('/api/finance/transactions', { params });
+      const res = await api.get('/api/finance/transactions', { params, signal });
+      if (signal?.aborted) return;
       setTransactions(res.data.items || []);
       setTotal(res.data.total || 0);
     } catch (err) {
-      console.error(err);
+      if (!signal?.aborted && err?.code !== 'ERR_CANCELED') {
+        showToast('Không thể tải sổ giao dịch', err.message || 'Thất bại', 'ERROR');
+      }
     } finally {
-      setLoading(false);
+      if (!signal?.aborted) setLoading(false);
     }
   };
 
@@ -96,7 +99,10 @@ export const Transactions = () => {
   }, [keyword]);
 
   useEffect(() => {
-    loadTransactions();
+    if (fromDate && !toDate) return undefined;
+    const controller = new AbortController();
+    loadTransactions(controller.signal);
+    return () => controller.abort();
   }, [page, typeFilter, categoryFilter, walletFilter, fromDate, toDate, debouncedKeyword]);
 
   const handleSearch = (e) => {

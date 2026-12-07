@@ -5,8 +5,9 @@ import { ProtectedRoute, UserRoute, AdminRoute } from './components/layout/Prote
 import { useAuth } from './contexts/AuthContext';
 
 import { Login } from './pages/auth/Login';
-import { Dashboard } from './pages/dashboard/Dashboard';
-import { Transactions } from './pages/transactions/Transactions';
+
+const Dashboard = lazy(() => import('./pages/dashboard/Dashboard').then((m) => ({ default: m.Dashboard })));
+const Transactions = lazy(() => import('./pages/transactions/Transactions').then((m) => ({ default: m.Transactions })));
 
 const Budgets = lazy(() => import('./pages/budgets/Budgets').then((m) => ({ default: m.Budgets })));
 const Categories = lazy(() => import('./pages/categories/Categories').then((m) => ({ default: m.Categories })));

@@ -5,13 +5,14 @@ import api from '../services/api';
 const NotificationContext = createContext();
 
 export const NotificationProvider = ({ children }) => {
-  const { user, isAuthenticated } = useAuth();
+  const { isAuthenticated } = useAuth();
   const [notifications, setNotifications] = useState([]);
   const [loading, setLoading] = useState(false);
   const [toastAlert, setToastAlert] = useState(null);
   const [browserPermission, setBrowserPermission] = useState('default');
   const wsRef = useRef(null);
   const reconnectTimerRef = useRef(null);
+  const heartbeatTimerRef = useRef(null);
 
   const unreadCount = notifications.filter((n) => !n.is_read).length;
 
@@ -43,8 +44,7 @@ export const NotificationProvider = ({ children }) => {
     }
   };
 
-  // Fetch initial notifications
-  const loadNotifications = async () => {
+  const loadNotifications = useCallback(async () => {
     if (!isAuthenticated) return;
     setLoading(true);
     try {
@@ -56,35 +56,69 @@ export const NotificationProvider = ({ children }) => {
     } finally {
       setLoading(false);
     }
-  };
+  }, [isAuthenticated]);
 
   useEffect(() => {
     loadNotifications();
-  }, [isAuthenticated]);
+  }, [loadNotifications]);
 
-  // Connect WebSocket with automatic reconnect
+  // Connect WebSocket using short-lived 30s WS ticket + 30s ping/pong heartbeat
   useEffect(() => {
+    const clearTimers = () => {
+      if (reconnectTimerRef.current) {
+        clearTimeout(reconnectTimerRef.current);
+        reconnectTimerRef.current = null;
+      }
+      if (heartbeatTimerRef.current) {
+        clearInterval(heartbeatTimerRef.current);
+        heartbeatTimerRef.current = null;
+      }
+    };
+
     if (!isAuthenticated) {
-      if (reconnectTimerRef.current) clearTimeout(reconnectTimerRef.current);
+      clearTimers();
       if (wsRef.current) wsRef.current.close();
-      return;
+      return undefined;
     }
 
     let cancelled = false;
     let attempt = 0;
 
-    const connectWs = () => {
+    const connectWs = async () => {
       if (cancelled) return;
-      const token = localStorage.getItem('finpulse_access_token');
-      if (!token) return;
+      const accessToken = localStorage.getItem('finpulse_access_token');
+      if (!accessToken) return;
+
+      let queryParam = '';
+      try {
+        const ticketRes = await api.post('/api/auth/ws-ticket');
+        const ticket = ticketRes?.data?.ticket;
+        if (ticket) {
+          queryParam = `ticket=${encodeURIComponent(ticket)}`;
+        }
+      } catch {
+        // Fallback if ws-ticket endpoint is momentarily unreachable
+      }
+      if (cancelled) return;
+      if (!queryParam) {
+        const freshTok = localStorage.getItem('finpulse_access_token');
+        if (!freshTok) return;
+        queryParam = `token=${encodeURIComponent(freshTok)}`;
+      }
 
       const wsProtocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
       const wsBase = import.meta.env.VITE_WS_URL || `${wsProtocol}//${window.location.host}`;
-      const ws = new WebSocket(`${wsBase}/ws?token=${token}`);
+      const ws = new WebSocket(`${wsBase}/ws?${queryParam}`);
       wsRef.current = ws;
 
       ws.onopen = () => {
         attempt = 0;
+        if (heartbeatTimerRef.current) clearInterval(heartbeatTimerRef.current);
+        heartbeatTimerRef.current = setInterval(() => {
+          if (ws.readyState === WebSocket.OPEN) {
+            ws.send('ping');
+          }
+        }, 30000);
       };
 
       ws.onmessage = (event) => {
@@ -118,8 +152,11 @@ export const NotificationProvider = ({ children }) => {
       };
 
       ws.onclose = (closeEvt) => {
+        if (heartbeatTimerRef.current) {
+          clearInterval(heartbeatTimerRef.current);
+          heartbeatTimerRef.current = null;
+        }
         if (cancelled) return;
-        // Policy violation (1008) means token expired/revoked or account locked — stop hammering if logged out
         if (!localStorage.getItem('finpulse_access_token')) return;
         if (closeEvt?.code === 1008) {
           api.get('/api/auth/me').catch(() => {});
@@ -134,7 +171,7 @@ export const NotificationProvider = ({ children }) => {
 
     return () => {
       cancelled = true;
-      if (reconnectTimerRef.current) clearTimeout(reconnectTimerRef.current);
+      clearTimers();
       if (wsRef.current) wsRef.current.close();
     };
   }, [isAuthenticated]);

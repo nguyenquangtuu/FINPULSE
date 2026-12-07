@@ -29,7 +29,6 @@ export const RecurringTransactions = () => {
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [deleting, setDeleting] = useState(false);
   const [runningManual, setRunningManual] = useState(false);
-  const [statusMessage, setStatusMessage] = useState('');
 
   const getTodayLocalYMD = () => {
     const d = new Date();
@@ -156,7 +155,6 @@ export const RecurringTransactions = () => {
 
   const handleTriggerManualCron = async () => {
     setRunningManual(true);
-    setStatusMessage('');
     try {
       const res = await api.post('/api/finance/recurring/execute-due');
       await loadData();
@@ -205,7 +203,17 @@ export const RecurringTransactions = () => {
             Lập lịch tự động cho các khoản thu chi cố định theo chu kỳ.
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          {rules.some((r) => r.is_active) && (
+            <Button
+              variant="secondary"
+              size="sm"
+              loading={runningManual}
+              onClick={handleTriggerManualCron}
+            >
+              Quét kỳ đến hạn
+            </Button>
+          )}
           <Button
             variant="primary"
             size="sm"

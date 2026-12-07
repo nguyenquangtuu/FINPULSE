@@ -25,6 +25,7 @@ import {
 import api from '../../services/api';
 import { formatCurrency, formatDate } from '../../utils/formatters';
 import { useAuth } from '../../contexts/AuthContext';
+import { useNotifications } from '../../contexts/NotificationContext';
 import { Button } from '../../components/common/Button';
 import { Select } from '../../components/common/Select';
 import { DateRangePicker } from '../../components/common/DateRangePicker';
@@ -34,6 +35,7 @@ import { TransactionModal } from '../transactions/TransactionModal';
 
 export const Dashboard = () => {
   const { user } = useAuth();
+  const { showToast } = useNotifications();
   const [loading, setLoading] = useState(true);
   const [txModalOpen, setTxModalOpen] = useState(false);
   const [refreshTick, setRefreshTick] = useState(0);
@@ -50,6 +52,7 @@ export const Dashboard = () => {
   const [trends, setTrends] = useState([]);
   const [wallets, setWallets] = useState([]);
   const [netWorth, setNetWorth] = useState(0);
+  const [alertThreshold, setAlertThreshold] = useState(80);
   const [period, setPeriod] = useState('THIS_MONTH'); // 'THIS_MONTH' | 'LAST_MONTH' | 'LAST_3_MONTHS' | 'THIS_YEAR' | 'ALL' | 'CUSTOM'
   const [customFrom, setCustomFrom] = useState('');
   const [customTo, setCustomTo] = useState('');
@@ -92,17 +95,24 @@ export const Dashboard = () => {
   };
 
   useEffect(() => {
+    if (period === 'CUSTOM' && customFrom && !customTo) return;
+    const controller = new AbortController();
+
     const fetchDashboardData = async () => {
       setLoading(true);
       try {
         const params = getDateRange(period);
-        const [analyticsRes, transRes, budgetRes, walletRes, catRes] = await Promise.allSettled([
-          api.get('/api/analytics/overview', { params }),
-          api.get('/api/finance/transactions', { params: { limit: 6, ...params } }),
-          api.get('/api/finance/budgets'),
-          api.get('/api/finance/wallets'),
-          api.get('/api/categories?format=flat'),
+        const results = await Promise.allSettled([
+          api.get('/api/analytics/overview', { params, signal: controller.signal }),
+          api.get('/api/finance/transactions', { params: { limit: 6, ...params }, signal: controller.signal }),
+          api.get('/api/finance/budgets', { signal: controller.signal }),
+          api.get('/api/finance/wallets', { signal: controller.signal }),
+          api.get('/api/categories?format=flat', { signal: controller.signal }),
+          api.get('/api/notifications/preferences', { signal: controller.signal }),
         ]);
+        if (controller.signal.aborted) return;
+
+        const [analyticsRes, transRes, budgetRes, walletRes, catRes, prefRes] = results;
 
         if (analyticsRes.status === 'fulfilled') {
           const aData = analyticsRes.value.data || {};
@@ -113,19 +123,40 @@ export const Dashboard = () => {
         if (transRes.status === 'fulfilled') setRecentTransactions(transRes.value.data.items || []);
         if (budgetRes.status === 'fulfilled') setBudgets(budgetRes.value.data || []);
         if (catRes.status === 'fulfilled') setCategories(catRes.value.data || []);
+        if (prefRes.status === 'fulfilled' && typeof prefRes.value?.data?.alert_threshold === 'number') {
+          setAlertThreshold(prefRes.value.data.alert_threshold);
+        }
         if (walletRes.status === 'fulfilled') {
           const wData = walletRes.value.data || {};
           setWallets(wData.wallets || []);
           setNetWorth(wData.total_balance || 0);
         }
+
+        const realFailures = results.filter(
+          (r) => r.status === 'rejected' && r.reason?.code !== 'ERR_CANCELED' && r.reason?.name !== 'CanceledError'
+        );
+        if (realFailures.length === results.length) {
+          showToast({
+            type: 'error',
+            title: 'Lỗi tải tổng quan',
+            message: 'Không thể kết nối máy chủ để tải dữ liệu tổng quan.',
+          });
+        }
       } catch (err) {
+        if (err?.code === 'ERR_CANCELED' || err?.name === 'CanceledError') return;
         console.error('Error loading dashboard data:', err);
+        showToast({
+          type: 'error',
+          title: 'Lỗi tải tổng quan',
+          message: 'Không thể tải dữ liệu tổng quan.',
+        });
       } finally {
-        setLoading(false);
+        if (!controller.signal.aborted) setLoading(false);
       }
     };
 
     fetchDashboardData();
+    return () => controller.abort();
   }, [period, customFrom, customTo, refreshTick]);
 
   // Compute remaining budget for active (non-expired) budgets (avoid double-counting global + category budgets)
@@ -543,7 +574,7 @@ export const Dashboard = () => {
               activeBudgets.slice(0, 4).map((b) => {
                 const pct = Math.min(100, b.percentage || 0);
                 const isOver = b.percentage >= 100;
-                const isWarning = b.percentage >= 80 && b.percentage < 100;
+                const isWarning = alertThreshold < 100 && b.percentage >= alertThreshold && b.percentage < 100;
                 const bCat = b.category_id ? catMap[b.category_id] : null;
 
                 return (
