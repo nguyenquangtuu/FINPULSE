@@ -19,7 +19,7 @@ export const TopNav = () => {
   const isAdmin = user?.role === 'ADMIN';
 
   return (
-    <header className="md:hidden h-14 bg-bg-surface border-b border-border-subtle flex items-center justify-between px-3.5 sm:px-6 z-20 shrink-0 gap-2">
+    <header className="h-14 bg-bg-surface border-b border-border-subtle flex items-center justify-between px-3.5 sm:px-6 z-20 shrink-0 gap-2">
       {/* Mobile Brand + Active Page Title */}
       <div className="flex items-center gap-2.5 min-w-0">
         <Link to={isAdmin ? '/admin' : '/'} className="flex items-center gap-2 min-w-0">
@@ -39,20 +39,18 @@ export const TopNav = () => {
 
       {/* Right Controls */}
       <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-        {/* Notification Bell (Only for personal USER workspace) */}
-        {!isAdmin && (
-          <Link
-            to="/notifications"
-            aria-label="Thông báo"
-            className="relative w-9 h-9 flex items-center justify-center rounded-lg text-text-secondary hover:text-text-primary hover:bg-bg-elevated transition-colors"
-            title="Thông báo"
-          >
-            <Bell className="w-4 h-4" />
-            {unreadCount > 0 && (
-              <span className="absolute top-2 right-2 w-2 h-2 rounded-full bg-status-negative ring-2 ring-bg-surface" />
-            )}
-          </Link>
-        )}
+        {/* Notification Bell */}
+        <Link
+          to="/notifications"
+          aria-label="Thông báo"
+          className="relative w-9 h-9 flex items-center justify-center rounded-lg text-text-secondary hover:text-text-primary hover:bg-bg-elevated transition-colors"
+          title="Thông báo"
+        >
+          <Bell className="w-4 h-4" />
+          {unreadCount > 0 && (
+            <span className="absolute top-2 right-2 w-2 h-2 rounded-full bg-status-negative ring-2 ring-bg-surface" />
+          )}
+        </Link>
 
         {/* User Dropdown */}
         <div className="relative">
