@@ -141,6 +141,8 @@ Hệ thống Cảnh báo Tài chính FINPULSE
         title: str,
         content: str,
         send_email: bool = False,
+        recipient_emails: list[str] | None = None,
+    ):
         sent_by_email: str = "",
     ) -> Dict[str, Any]:
         broadcast_id = str(uuid.uuid4())
