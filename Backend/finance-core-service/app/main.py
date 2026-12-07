@@ -15,6 +15,7 @@ from app.core.errors import (
     generic_error_handler,
 )
 from app.finance.routes import router as finance_router
+from app.finance.repository import close_http_client
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] [%(name)s] %(message)s")
 
@@ -22,6 +23,7 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] [%(n
 async def lifespan(app: FastAPI):
     await connect_db()
     yield
+    await close_http_client()
     await close_db()
 
 app = FastAPI(

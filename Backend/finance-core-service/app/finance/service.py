@@ -1,9 +1,9 @@
+import asyncio
 import logging
 import datetime
 import calendar
-import httpx
 from typing import Optional, Dict, Any, List
-from app.finance.repository import FinanceRepository
+from app.finance.repository import FinanceRepository, get_http_client
 from app.core.config import settings
 from app.core.errors import AppError
 
@@ -13,35 +13,56 @@ class FinanceService:
     @staticmethod
     async def create_transaction(user_id: str, payload: dict) -> dict:
         transaction, alerts = await FinanceRepository.create_transaction_atomic(user_id, payload)
-        
-        # Fire-and-forget or async notification push (NFR-03: Notification error must not block transaction)
+
+        # Dispatch alerts AFTER DB transaction committed (NFR-03: errors caught so response never fails)
         for alert in alerts:
-            try:
-                await FinanceService._dispatch_budget_alert(alert)
-            except Exception as e:
-                logger.warning(f"Failed to dispatch budget alert to notification-service: {e}")
+            await FinanceService._safe_dispatch_budget_alert(alert)
 
         return transaction
 
     @staticmethod
     async def update_transaction(transaction_id: str, user_id: str, payload: dict) -> dict:
-        transaction, alerts = await FinanceRepository.update_transaction_atomic(transaction_id, user_id, payload)
+        transaction, alerts, removed_attachment_id = await FinanceRepository.update_transaction_atomic(
+            transaction_id, user_id, payload
+        )
         if not transaction:
             raise AppError("TRANSACTION_NOT_FOUND", "Không tìm thấy giao dịch hoặc không có quyền thao tác", status_code=404)
 
+        if removed_attachment_id:
+            await FinanceService._cleanup_attachment(removed_attachment_id, user_id)
+
         for alert in alerts:
-            try:
-                await FinanceService._dispatch_budget_alert(alert)
-            except Exception as e:
-                logger.warning(f"Failed to dispatch budget alert to notification-service: {e}")
+            await FinanceService._safe_dispatch_budget_alert(alert)
 
         return transaction
 
     @staticmethod
     async def delete_transaction(transaction_id: str, user_id: str):
-        success = await FinanceRepository.delete_transaction_atomic(transaction_id, user_id)
-        if not success:
+        deleted, removed_attachment_id = await FinanceRepository.delete_transaction_atomic(transaction_id, user_id)
+        if not deleted:
             raise AppError("TRANSACTION_NOT_FOUND", "Không tìm thấy giao dịch hoặc không có quyền thao tác", status_code=404)
+        if removed_attachment_id:
+            await FinanceService._cleanup_attachment(removed_attachment_id, user_id)
+
+    @staticmethod
+    async def _safe_dispatch_budget_alert(alert: dict):
+        try:
+            await FinanceService._dispatch_budget_alert(alert)
+        except Exception as e:
+            logger.warning(f"Failed to dispatch budget alert to notification-service: {e}")
+
+    @staticmethod
+    async def _cleanup_attachment(attachment_id: str, user_id: str):
+        try:
+            client = get_http_client()
+            await client.delete(
+                f"{settings.ATTACHMENT_SERVICE_URL}/api/attachments/internal/{attachment_id}",
+                params={"user_id": user_id},
+                headers={"X-Internal-Service-Key": settings.INTERNAL_SERVICE_KEY},
+                timeout=10.0,
+            )
+        except Exception as e:
+            logger.warning(f"Failed to clean up orphan attachment {attachment_id}: {repr(e)}")
 
     @staticmethod
     async def create_transfer(user_id: str, payload: dict) -> dict:
@@ -57,29 +78,31 @@ class FinanceService:
         )
 
     @staticmethod
-    async def list_wallets_with_summary(user_id: str) -> dict:
-        wallets = await FinanceRepository.list_wallets(user_id)
-        total_balance = sum(w["balance"] for w in wallets)
+    async def list_wallets_with_summary(user_id: str, include_archived: bool = False) -> dict:
+        wallets = await FinanceRepository.list_wallets(user_id, include_archived=include_archived)
+        active_wallets = [w for w in wallets if w.get("status") == "ACTIVE"]
+        total_balance = sum(w["balance"] for w in active_wallets)
         return {
             "wallets": wallets,
             "total_balance": total_balance,
-            "wallet_count": len(wallets),
+            "wallet_count": len(active_wallets),
         }
 
     @staticmethod
     async def _dispatch_budget_alert(alert: dict):
         # Fetch category name from category-service if category_id exists
         category_name = "Tổng chi tiêu toàn hệ thống"
+        client = get_http_client()
         if alert.get("category_id"):
             try:
-                async with httpx.AsyncClient(timeout=3.0) as client:
-                    resp = await client.get(
-                        f"{settings.CATEGORY_SERVICE_URL}/api/categories/internal/{alert['category_id']}",
-                        headers={"X-Internal-Service-Key": settings.INTERNAL_SERVICE_KEY},
-                    )
-                    if resp.status_code == 200:
-                        cat_data = resp.json().get("data", {})
-                        category_name = cat_data.get("name", "Danh mục")
+                resp = await client.get(
+                    f"{settings.CATEGORY_SERVICE_URL}/api/categories/internal/{alert['category_id']}",
+                    headers={"X-Internal-Service-Key": settings.INTERNAL_SERVICE_KEY},
+                    timeout=3.0,
+                )
+                if resp.status_code == 200:
+                    cat_data = resp.json().get("data", {})
+                    category_name = cat_data.get("name", "Danh mục")
             except Exception:
                 pass
 
@@ -93,51 +116,96 @@ class FinanceService:
             "percentage": alert["percentage"],
         }
 
-        async with httpx.AsyncClient(timeout=4.0) as client:
+        await client.post(
+            f"{settings.NOTIFICATION_SERVICE_URL}/api/notifications/internal/budget-alert",
+            json=payload,
+            headers={"X-Internal-Service-Key": settings.INTERNAL_SERVICE_KEY},
+            timeout=8.0,
+        )
+
+    @staticmethod
+    async def create_budget(user_id: str, payload: dict) -> dict:
+        budget, alerts = await FinanceRepository.create_budget(user_id, payload)
+        for alert in alerts:
+            await FinanceService._safe_dispatch_budget_alert(alert)
+        return budget
+
+    @staticmethod
+    async def update_budget(budget_id: str, user_id: str, payload: dict) -> dict:
+        budget, alerts = await FinanceRepository.update_budget(budget_id, user_id, payload)
+        for alert in alerts:
+            await FinanceService._safe_dispatch_budget_alert(alert)
+        return budget
+
+    @staticmethod
+    async def _safe_notify_recurring_execution(meta: dict):
+        try:
+            client = get_http_client()
+            cat_name = "Giao dịch định kỳ"
+            if meta.get("category_id"):
+                try:
+                    r_cat = await client.get(
+                        f"{settings.CATEGORY_SERVICE_URL}/api/categories/internal/{meta['category_id']}",
+                        headers={"X-Internal-Service-Key": settings.INTERNAL_SERVICE_KEY},
+                        timeout=2.5,
+                    )
+                    if r_cat.status_code == 200:
+                        cat_name = r_cat.json().get("data", {}).get("name") or cat_name
+                except Exception:
+                    pass
+            is_income = meta.get("type") == "INCOME"
+            amt_str = f"{int(round(float(meta.get('amount', 0)))):,}".replace(",", ".") + " ₫"
+            sign = "+" if is_income else "-"
+            label = meta.get("note") or cat_name
+            wallet_name = meta.get("wallet_name") or "Ví mặc định"
             await client.post(
-                f"{settings.NOTIFICATION_SERVICE_URL}/api/notifications/internal/budget-alert",
-                json=payload,
+                f"{settings.NOTIFICATION_SERVICE_URL}/api/notifications/internal/notify-user",
+                json={
+                    "user_id": meta["user_id"],
+                    "type": "REMINDER",
+                    "title": f"Đã tự động hạch toán: {label}",
+                    "content": f"Khoản {'thu' if is_income else 'chi'} định kỳ {sign}{amt_str} đã được ghi nhận vào {wallet_name}.",
+                },
                 headers={"X-Internal-Service-Key": settings.INTERNAL_SERVICE_KEY},
+                timeout=3.5,
             )
+        except Exception as e:
+            logger.warning(f"Could not push recurring execution notification: {e}")
 
     @staticmethod
     async def execute_due_recurring(user_id: Optional[str] = None) -> dict:
         due_rules = await FinanceRepository.list_due_recurring_rules(user_id=user_id)
         executed_count = 0
-
         today = datetime.date.today()
 
+        if not due_rules:
+            return {"executed_count": 0, "date": str(today)}
+
+        # Pre-fetch inter-service metadata OUTSIDE any DB transaction
+        category_hierarchy = await FinanceRepository.fetch_category_hierarchy()
+        threshold_cache: Dict[str, int] = {}
+
         for rule in due_rules:
-            # 1. Create transaction
-            trans_payload = {
-                "category_id": rule["category_id"],
-                "wallet_id": rule.get("wallet_id"),
-                "amount": rule["amount"],
-                "type": rule["type"],
-                "transaction_date": datetime.datetime.now(),
-                "note": f"[Tự động] {rule.get('note', '')}".strip(),
-                "recurring_id": rule["recurring_id"],
-            }
-            await FinanceService.create_transaction(rule["user_id"], trans_payload)
-            executed_count += 1
+            try:
+                r_uid = rule["user_id"]
+                if rule["type"] == "EXPENSE" and r_uid not in threshold_cache:
+                    threshold_cache[r_uid] = await FinanceRepository.fetch_user_alert_threshold(r_uid)
 
-            # 2. Advance next_run_date
-            freq = rule["frequency"]
-            cur_next = rule["next_run_date"]
-            if freq == "DAILY":
-                new_next = cur_next + datetime.timedelta(days=1)
-            elif freq == "WEEKLY":
-                new_next = cur_next + datetime.timedelta(weeks=1)
-            elif freq == "MONTHLY":
-                # Advance 1 month
-                month = cur_next.month % 12 + 1
-                year = cur_next.year + (cur_next.month // 12)
-                max_days = calendar.monthrange(year, month)[1]
-                day = min(cur_next.day, max_days)
-                new_next = datetime.date(year, month, day)
-            else:
-                new_next = cur_next + datetime.timedelta(days=1)
-
-            await FinanceRepository.update_recurring_next_run(rule["recurring_id"], new_next)
+                executed, alerts, meta = await FinanceRepository.execute_single_recurring_rule_atomic(
+                    recurring_id=rule["recurring_id"],
+                    category_hierarchy=category_hierarchy,
+                    alert_threshold=threshold_cache.get(r_uid, 80),
+                )
+                if executed:
+                    executed_count += 1
+                    for alert in alerts:
+                        try:
+                            await FinanceService._dispatch_budget_alert(alert)
+                        except Exception as e:
+                            logger.warning(f"Failed to dispatch recurring budget alert: {e}")
+                    if meta:
+                        await FinanceService._safe_notify_recurring_execution(meta)
+            except Exception as e:
+                logger.warning(f"Failed executing recurring rule {rule.get('recurring_id')}: {e}")
 
         return {"executed_count": executed_count, "date": str(today)}

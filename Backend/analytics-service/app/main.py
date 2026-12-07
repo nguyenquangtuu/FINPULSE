@@ -13,6 +13,7 @@ from app.core.errors import (
     generic_error_handler,
 )
 from app.analytics.routes import router as analytics_router
+from app.analytics.service import close_http_client
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] [%(name)s] %(message)s")
 
@@ -36,6 +37,11 @@ app.add_exception_handler(RequestValidationError, validation_error_handler)
 app.add_exception_handler(Exception, generic_error_handler)
 
 app.include_router(analytics_router, prefix="/api/analytics", tags=["Analytics & Reports"])
+
+@app.on_event("shutdown")
+async def on_shutdown():
+    await close_http_client()
+
 
 @app.get("/health")
 async def health_check():

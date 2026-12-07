@@ -1,3 +1,4 @@
+import asyncio
 from typing import Optional
 from fastapi import APIRouter, Depends, Query, Response
 from app.analytics.service import AnalyticsService
@@ -6,6 +7,19 @@ from app.core.security import get_current_user_claims
 from app.core.errors import success, AppError
 
 router = APIRouter()
+
+
+@router.get("/overview")
+async def get_analytics_overview(
+    from_date: Optional[str] = Query(None),
+    to_date: Optional[str] = Query(None),
+    include_insights: bool = Query(False),
+    claims: dict = Depends(get_current_user_claims),
+):
+    overview = await AnalyticsService.get_overview(
+        claims["sub"], from_date, to_date, include_insights=include_insights
+    )
+    return success(data=overview)
 
 @router.get("/cashflow")
 async def get_cashflow(
@@ -51,8 +65,10 @@ async def export_report(
     claims: dict = Depends(get_current_user_claims),
 ):
     user_id = claims["sub"]
-    transactions = await AnalyticsService.fetch_user_transactions(user_id, from_date, to_date)
-    cat_map = await AnalyticsService.fetch_category_map()
+    transactions, cat_map = await asyncio.gather(
+        AnalyticsService.fetch_user_transactions(user_id, from_date, to_date),
+        AnalyticsService.fetch_user_category_map(user_id),
+    )
 
     if format == "csv":
         content = FinancialExporter.export_csv(transactions, cat_map)
