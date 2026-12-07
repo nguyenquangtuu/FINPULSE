@@ -1,7 +1,12 @@
 import React, { useState, useEffect } from 'react';
 import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { LayoutGrid, X, LogOut, ChevronRight } from 'lucide-react';
-import { MOBILE_PRIMARY_TABS, getMobileMoreItems } from './navConfig';
+import {
+  MOBILE_PRIMARY_TABS,
+  getMobileMoreItems,
+  ADMIN_MOBILE_PRIMARY_TABS,
+  getAdminMobileMoreItems,
+} from './navConfig';
 import { useNotifications } from '../../contexts/NotificationContext';
 import { useAuth } from '../../contexts/AuthContext';
 
@@ -11,8 +16,10 @@ export const MobileBottomNav = () => {
   const { user, logout } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
+  const isAdmin = user?.role === 'ADMIN';
 
-  const moreItems = getMobileMoreItems(unreadCount);
+  const primaryTabs = isAdmin ? ADMIN_MOBILE_PRIMARY_TABS : MOBILE_PRIMARY_TABS;
+  const moreItems = isAdmin ? getAdminMobileMoreItems() : getMobileMoreItems(unreadCount);
   const isMoreRouteActive = moreItems.some((item) => item.path === location.pathname);
 
   // Close sheet automatically on navigation
@@ -155,13 +162,13 @@ export const MobileBottomNav = () => {
           aria-label="Điều hướng chính trên di động"
           className="grid grid-cols-5 h-16 max-w-lg mx-auto px-1"
         >
-          {MOBILE_PRIMARY_TABS.map((tab) => {
+          {primaryTabs.map((tab) => {
             const Icon = tab.icon;
             return (
               <NavLink
                 key={tab.path}
                 to={tab.path}
-                end={tab.path === '/'}
+                end={tab.path === '/' || tab.path === '/admin'}
                 className={({ isActive }) =>
                   `relative flex flex-col items-center justify-center gap-1 rounded-lg transition-colors ${
                     isActive && !moreOpen
@@ -221,7 +228,7 @@ export const MobileBottomNav = () => {
                 className="w-[18px] h-[18px]"
                 strokeWidth={moreOpen || isMoreRouteActive ? 2.25 : 1.85}
               />
-              {unreadCount > 0 && (
+              {!isAdmin && unreadCount > 0 && (
                 <span className="absolute top-0.5 right-2 w-2 h-2 rounded-full bg-status-negative ring-2 ring-bg-surface" />
               )}
             </div>

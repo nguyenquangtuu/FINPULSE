@@ -8,7 +8,50 @@ import {
   Bell,
   Settings,
   Wallet,
+  Users,
+  ScrollText,
 } from 'lucide-react';
+
+export const getAdminNavGroups = () => [
+  {
+    title: 'Quản trị',
+    items: [
+      { label: 'Tổng quan', shortLabel: 'Tổng quan', path: '/admin', icon: LayoutDashboard },
+      { label: 'Người dùng', shortLabel: 'Người dùng', path: '/admin/users', icon: Users },
+      { label: 'Danh mục', shortLabel: 'Danh mục', path: '/admin/categories', icon: FolderTree },
+      { label: 'Thông báo', shortLabel: 'Thông báo', path: '/admin/broadcast', icon: Bell },
+      { label: 'Nhật ký', shortLabel: 'Nhật ký', path: '/admin/audit', icon: ScrollText },
+    ],
+  },
+  {
+    title: 'Tài khoản',
+    items: [
+      { label: 'Cài đặt', shortLabel: 'Cài đặt', path: '/admin/settings', icon: Settings },
+    ],
+  },
+];
+
+export const ADMIN_MOBILE_PRIMARY_TABS = [
+  { label: 'Tổng quan', path: '/admin', icon: LayoutDashboard },
+  { label: 'Người dùng', path: '/admin/users', icon: Users },
+  { label: 'Danh mục', path: '/admin/categories', icon: FolderTree },
+  { label: 'Thông báo', path: '/admin/broadcast', icon: Bell },
+];
+
+export const getAdminMobileMoreItems = () => [
+  {
+    label: 'Nhật ký quản trị',
+    desc: 'Lịch sử thao tác trên hệ thống',
+    path: '/admin/audit',
+    icon: ScrollText,
+  },
+  {
+    label: 'Cài đặt & Bảo mật',
+    desc: 'Hồ sơ, chính sách & phiên đăng nhập',
+    path: '/admin/settings',
+    icon: Settings,
+  },
+];
 
 export const getNavGroups = (unreadCount = 0) => [
   {
@@ -90,7 +133,10 @@ export const getMobileMoreItems = (unreadCount = 0) => [
 ];
 
 export const getRouteTitle = (pathname) => {
-  const allItems = getNavGroups().flatMap((g) => g.items);
+  const allItems = [
+    ...getNavGroups().flatMap((g) => g.items),
+    ...getAdminNavGroups().flatMap((g) => g.items),
+  ];
   const match = allItems.find((item) => item.path === pathname);
   return match ? match.label : 'FINPULSE';
 };
@@ -110,6 +156,12 @@ export const ROUTE_DOCUMENT_TITLES = {
   '/analytics': 'Phân tích & Báo cáo',
   '/notifications': 'Thông báo',
   '/settings': 'Cài đặt & Bảo mật',
+  '/admin': 'Tổng quan',
+  '/admin/users': 'Người dùng',
+  '/admin/categories': 'Danh mục',
+  '/admin/broadcast': 'Thông báo',
+  '/admin/audit': 'Nhật ký',
+  '/admin/settings': 'Cài đặt & Bảo mật',
   '/login': 'Đăng nhập',
 };
 
