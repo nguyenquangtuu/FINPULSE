@@ -4,7 +4,7 @@ import datetime
 import hmac
 import jwt
 from typing import Optional
-from fastapi import Header, HTTPException, status
+from fastapi import Depends, Header, HTTPException, status
 from app.core.config import settings
 from app.core.errors import AppError
 
