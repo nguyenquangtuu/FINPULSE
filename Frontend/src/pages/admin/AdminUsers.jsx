@@ -7,7 +7,7 @@ import {
   LogOut,
   Shield,
   Mail,
-  Trash2,
+  Eye,
   ChevronLeft,
   ChevronRight,
 } from 'lucide-react';
@@ -52,9 +52,28 @@ export const AdminUsers = () => {
   const [savingEmail, setSavingEmail] = useState(false);
   const [emailError, setEmailError] = useState('');
 
-  // Confirm action modal: 'LOCK' | 'UNLOCK' | 'REVOKE' | 'ROLE' | 'DELETE'
+  // Confirm action modal: 'LOCK' | 'UNLOCK' | 'REVOKE' | 'ROLE'
   const [confirmAction, setConfirmAction] = useState(null);
   const [submitting, setSubmitting] = useState(false);
+  const [detailUser, setDetailUser] = useState(null);
+  const [userLogs, setUserLogs] = useState([]);
+  const [logsLoading, setLogsLoading] = useState(false);
+
+  const openUserDetail = async (u) => {
+    setDetailUser(u);
+    setLogsLoading(true);
+    try {
+      const res = await api.get('/api/auth/admin/audit-logs?limit=50');
+      const all = res?.data?.items || res?.data || [];
+      setUserLogs(
+        all.filter((l) => l.target_label === u.email || l.admin_email === u.email).slice(0, 10)
+      );
+    } catch {
+      setUserLogs([]);
+    } finally {
+      setLogsLoading(false);
+    }
+  };
 
   useEffect(() => {
     const t = setTimeout(() => {
@@ -158,9 +177,6 @@ export const AdminUsers = () => {
         const nextRole = target.role === 'ADMIN' ? 'USER' : 'ADMIN';
         await api.put(`/api/auth/admin/users/${target.user_id}/role`, { role: nextRole });
         showToast('Đã cập nhật vai trò');
-      } else if (type === 'DELETE') {
-        await api.delete(`/api/auth/admin/users/${target.user_id}`);
-        showToast('Đã xóa tài khoản');
       }
       setConfirmAction(null);
       loadUsers();
@@ -372,11 +388,12 @@ export const AdminUsers = () => {
                         </button>
                         <button
                           type="button"
-                          onClick={() => setConfirmAction({ type: 'DELETE', target: u })}
-                          className="p-2 rounded text-text-secondary hover:text-status-negative hover:bg-status-negative/10 transition-colors cursor-pointer"
-                          title="Xóa tài khoản"
+                          onClick={() => openUserDetail(u)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded text-xs font-medium text-accent-primary bg-accent-primary/10 hover:bg-accent-primary/20 transition-colors cursor-pointer"
+                          title="Xem chi tiết"
                         >
-                          <Trash2 className="w-4 h-4" />
+                          <Eye className="w-3.5 h-3.5" />
+                          <span>Xem</span>
                         </button>
                       </div>
                     )}
@@ -482,11 +499,12 @@ export const AdminUsers = () => {
                             </button>
                             <button
                               type="button"
-                              onClick={() => setConfirmAction({ type: 'DELETE', target: u })}
-                              className="p-1 rounded text-text-secondary hover:text-status-negative hover:bg-status-negative/10 transition-colors cursor-pointer"
-                              title="Xóa tài khoản"
+                              onClick={() => openUserDetail(u)}
+                              className="inline-flex items-center gap-1 px-2 py-1 rounded text-xs font-medium text-accent-primary bg-accent-primary/10 hover:bg-accent-primary/20 transition-colors cursor-pointer"
+                              title="Xem chi tiết"
                             >
-                              <Trash2 className="w-4 h-4" />
+                              <Eye className="w-3.5 h-3.5" />
+                              <span>Xem</span>
                             </button>
                           </>
                         )}
@@ -634,6 +652,81 @@ export const AdminUsers = () => {
         confirmLabel={confirmConfig.label || 'Xác nhận'}
         loading={submitting}
       />
+
+      {detailUser && (
+        <Modal
+          isOpen={!!detailUser}
+          onClose={() => setDetailUser(null)}
+          title={`Chi tiết người dùng: ${detailUser.full_name || detailUser.email}`}
+          size="lg"
+        >
+          <div className="space-y-4">
+            <div className="grid grid-cols-2 gap-3 p-3 rounded-lg bg-bg-elevated border border-border-subtle text-xs">
+              <div><span className="text-text-secondary">Email:</span> <span className="font-medium">{detailUser.email}</span></div>
+              <div><span className="text-text-secondary">Vai trò:</span> <span className="font-medium">{detailUser.role === 'ADMIN' ? 'Quản trị viên' : 'Người dùng'}</span></div>
+              <div><span className="text-text-secondary">Trạng thái:</span> <span className="font-medium">{detailUser.status === 'LOCKED' ? 'Đã khóa' : 'Hoạt động'}</span></div>
+              <div><span className="text-text-secondary">Phiên hoạt động:</span> <span className="font-medium">{detailUser.active_sessions ?? 0}</span></div>
+            </div>
+
+            <div className="flex flex-wrap gap-2">
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={() => {
+                  setDetailUser(null);
+                  setConfirmAction({ type: 'ROLE', target: detailUser });
+                }}
+              >
+                <Shield className="w-3.5 h-3.5 mr-1.5" />
+                {detailUser.role === 'ADMIN' ? 'Hạ xuống User' : 'Nâng cấp Admin'}
+              </Button>
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={() => {
+                  setDetailUser(null);
+                  setConfirmAction({ type: detailUser.status === 'LOCKED' ? 'UNLOCK' : 'LOCK', target: detailUser });
+                }}
+              >
+                {detailUser.status === 'LOCKED' ? <Unlock className="w-3.5 h-3.5 mr-1.5" /> : <Lock className="w-3.5 h-3.5 mr-1.5" />}
+                {detailUser.status === 'LOCKED' ? 'Mở khóa tài khoản' : 'Khóa tài khoản'}
+              </Button>
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={() => {
+                  setDetailUser(null);
+                  setConfirmAction({ type: 'REVOKE', target: detailUser });
+                }}
+              >
+                <LogOut className="w-3.5 h-3.5 mr-1.5" />
+                Thu hồi phiên
+              </Button>
+            </div>
+
+            <div>
+              <h4 className="text-xs font-semibold text-text-secondary uppercase mb-2">Nhật ký gần đây</h4>
+              {logsLoading ? (
+                <p className="text-xs text-text-secondary">Đang tải nhật ký...</p>
+              ) : userLogs.length === 0 ? (
+                <p className="text-xs text-text-secondary">Chưa có nhật ký hoạt động liên quan.</p>
+              ) : (
+                <div className="max-h-48 overflow-y-auto divide-y divide-border-subtle border border-border-subtle rounded-lg">
+                  {userLogs.map((log, idx) => (
+                    <div key={log.log_id || idx} className="p-2.5 text-xs flex justify-between gap-2">
+                      <div>
+                        <span className="font-semibold text-text-primary">{log.action}</span>
+                        <span className="text-text-secondary ml-1.5">{log.detail}</span>
+                      </div>
+                      <span className="text-[11px] text-text-secondary shrink-0">{log.created_at ? new Date(log.created_at).toLocaleString('vi-VN') : ''}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        </Modal>
+      )}
     </div>
   );
 };

@@ -335,26 +335,6 @@ async def admin_revoke_user_sessions(
     )
     return success(data={"revoked_count": revoked_count}, message="Đã thu hồi toàn bộ phiên đăng nhập của người dùng")
 
-@router.delete("/admin/users/{user_id}")
-async def admin_delete_user(
-    user_id: str,
-    request: Request,
-    claims: dict = Depends(require_admin_claims),
-):
-    if user_id == claims["sub"]:
-        raise AppError("CANNOT_DELETE_SELF", "Quản trị viên không thể tự xóa tài khoản của chính mình", status_code=400)
-    deleted_user = await AuthService.delete_user_distributed(user_id)
-    await AuthRepository.create_audit_log(
-        admin_id=claims["sub"],
-        admin_email=claims.get("email", "admin"),
-        action="DELETE_USER",
-        target_type="USER",
-        target_label=deleted_user["email"],
-        detail="Xóa tài khoản và thu dọn toàn bộ dữ liệu liên dịch vụ",
-        ip_address=_client_ip(request),
-    )
-    return success(message="Đã xóa vĩnh viễn tài khoản và dữ liệu liên quan")
-
 @router.get("/admin/settings")
 async def admin_get_system_settings(claims: dict = Depends(require_admin_claims)):
     data = await AuthRepository.get_system_settings()
