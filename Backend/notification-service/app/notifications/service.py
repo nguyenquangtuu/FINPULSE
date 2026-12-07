@@ -155,7 +155,11 @@ Hệ thống Cảnh báo Tài chính FINPULSE
             )
             if resp.status_code == 200:
                 all_active = resp.json().get("data", [])
-                recipients = [u for u in all_active if u.get("role") != "ADMIN"]
+                if recipient_emails:
+                    wanted = {e.strip().lower() for e in recipient_emails if e and e.strip()}
+                    recipients = [u for u in all_active if (u.get("email") or "").lower() in wanted]
+                else:
+                    recipients = [u for u in all_active if u.get("role") != "ADMIN"]
         except Exception as e:
             logger.warning(f"Error fetching active users for system broadcast: {e}")
 
