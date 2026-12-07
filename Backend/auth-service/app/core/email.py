@@ -31,3 +31,30 @@ Trân trọng,
         logger.info(f"Sent {otp_type} OTP email to {to_email}")
     except Exception as e:
         logger.warning(f"Could not deliver email via SMTP ({settings.SMTP_HOST}:{settings.SMTP_PORT}): {e}. Local fallback log: OTP={otp_code} for {to_email}")
+
+async def send_welcome_email(to_email: str, full_name: str, role: str = "USER"):
+    role_label = "Quản trị viên" if role == "ADMIN" else "Người dùng cá nhân"
+    msg = EmailMessage()
+    msg["From"] = settings.MAIL_FROM
+    msg["To"] = to_email
+    msg["Subject"] = "[FINPULSE] Tài khoản của bạn đã sẵn sàng"
+    msg.set_content(
+        f"""Xin chào {full_name},
+
+Tài khoản FINPULSE ({role_label}) gắn với địa chỉ {to_email} đã được kích hoạt trên hệ thống.
+
+Bạn có thể truy cập ứng dụng và nhập địa chỉ email này để nhận mã OTP đăng nhập một lần mà không cần mật khẩu.
+
+Trân trọng,
+Đội ngũ FINPULSE Platform
+"""
+    )
+    try:
+        await aiosmtplib.send(
+            msg,
+            hostname=settings.SMTP_HOST,
+            port=settings.SMTP_PORT,
+        )
+        logger.info(f"Sent welcome email to {to_email}")
+    except Exception as e:
+        logger.warning(f"Could not deliver welcome email via SMTP: {e}")

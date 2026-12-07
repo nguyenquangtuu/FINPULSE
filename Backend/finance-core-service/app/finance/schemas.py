@@ -92,6 +92,10 @@ class WalletUpdate(BaseModel):
     def _validate_account_number(cls, value: Optional[str]) -> Optional[str]:
         return _normalize_account_number(value)
 
+class WalletAdjustBalance(BaseModel):
+    actual_balance: Decimal = Field(..., description="Số dư thực tế cần đối soát")
+    note: Optional[str] = ""
+
 class WalletResponse(BaseModel):
     wallet_id: str
     user_id: str
@@ -139,9 +143,6 @@ class BudgetResponse(BaseModel):
     spent_amount: Decimal = Decimal(0)
     remaining_amount: Decimal = Decimal(0)
     percentage: float = 0.0
-    alert_threshold_80: bool = False
-    alert_threshold_90: bool = False
-    alert_threshold_100: bool = False
 
 class RecurringRuleCreate(BaseModel):
     category_id: str

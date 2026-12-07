@@ -16,6 +16,12 @@ services:
       - ./category-service/db/init.sql:/docker-entrypoint-initdb.d/03-category.sql:ro
       - ./attachment-service/db/init.sql:/docker-entrypoint-initdb.d/04-attachment.sql:ro
       - ./notification-service/db/init.sql:/docker-entrypoint-initdb.d/05-notification.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -P 8552 -uroot -p$$MYSQL_ROOT_PASSWORD --silent"]
+      interval: 5s
+      timeout: 10s
+      retries: 20
+      start_period: 30s
     networks:
       - finpulse-net
 
@@ -101,9 +107,15 @@ services:
       SMTP_HOST: mailpit
       SMTP_PORT: 1025
       MAIL_FROM: noreply@finpulse.local
+      FINANCE_SERVICE_URL: http://finance-core-service:8002
+      CATEGORY_SERVICE_URL: http://category-service:8003
+      ATTACHMENT_SERVICE_URL: http://attachment-service:8005
+      NOTIFICATION_SERVICE_URL: http://notification-service:8007
     depends_on:
-      - mysql
-      - mailpit
+      mysql:
+        condition: service_healthy
+      mailpit:
+        condition: service_healthy
     networks:
       - finpulse-net
 
@@ -125,8 +137,10 @@ services:
       INTERNAL_SERVICE_KEY: ${INTERNAL_SERVICE_KEY:-finpulse_internal_service_secret_token_2026}
       NOTIFICATION_SERVICE_URL: http://notification-service:8007
       CATEGORY_SERVICE_URL: http://category-service:8003
+      ATTACHMENT_SERVICE_URL: http://attachment-service:8005
     depends_on:
-      - mysql
+      mysql:
+        condition: service_healthy
     networks:
       - finpulse-net
 
@@ -146,8 +160,11 @@ services:
       MYSQL_DATABASE: category_db
       JWT_SECRET: ${JWT_SECRET:-finpulse_jwt_super_secret_key_2026}
       INTERNAL_SERVICE_KEY: ${INTERNAL_SERVICE_KEY:-finpulse_internal_service_secret_token_2026}
+      AUTH_SERVICE_URL: http://auth-service:8001
+      FINANCE_SERVICE_URL: http://finance-core-service:8002
     depends_on:
-      - mysql
+      mysql:
+        condition: service_healthy
     networks:
       - finpulse-net
 
@@ -185,6 +202,7 @@ services:
       MYSQL_DATABASE: attachment_db
       JWT_SECRET: ${JWT_SECRET:-finpulse_jwt_super_secret_key_2026}
       INTERNAL_SERVICE_KEY: ${INTERNAL_SERVICE_KEY:-finpulse_internal_service_secret_token_2026}
+      AUTH_SERVICE_URL: http://auth-service:8001
       MINIO_ENDPOINT: minio:9000
       MINIO_PUBLIC_ENDPOINT: localhost:9000
       MINIO_ACCESS_KEY: ${MINIO_ROOT_USER:-minioadmin}
@@ -192,8 +210,10 @@ services:
       MINIO_BUCKET: finance-attachments
       MINIO_SECURE: "false"
     depends_on:
-      - mysql
-      - minio
+      mysql:
+        condition: service_healthy
+      minio:
+        condition: service_started
     networks:
       - finpulse-net
 
@@ -216,10 +236,14 @@ services:
       SMTP_HOST: mailpit
       SMTP_PORT: 1025
       MAIL_FROM: noreply@finpulse.local
+      AUTH_SERVICE_URL: http://auth-service:8001
+      FINANCE_SERVICE_URL: http://finance-core-service:8002
       FRONTEND_URL: ${FRONTEND_URL:-http://localhost:3000}
     depends_on:
-      - mysql
-      - mailpit
+      mysql:
+        condition: service_healthy
+      mailpit:
+        condition: service_healthy
     networks:
       - finpulse-net
 
@@ -272,11 +296,17 @@ services:
     networks:
       - finpulse-net
 
-  tunnel:
-    image: cloudflare/cloudflared:latest
-    container_name: finpulse-tunnel
+  ngrok:
+    image: ngrok/ngrok:latest
+    container_name: finpulse-ngrok
     restart: unless-stopped
-    command: tunnel --no-autoupdate --url http://frontend:3000
+    command:
+      - "http"
+      - "http://frontend:3000"
+    environment:
+      NGROK_AUTHTOKEN: ${NGROK_AUTHTOKEN:-}
+    ports:
+      - "4040:4040"
     depends_on:
       - frontend
     networks:

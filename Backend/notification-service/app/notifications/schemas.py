@@ -16,6 +16,11 @@ class ReminderPayload(BaseModel):
     title: str
     content: str
 
+class SystemBroadcastPayload(BaseModel):
+    title: str = Field(..., min_length=3, max_length=255)
+    content: str = Field(..., min_length=5, max_length=3000)
+    send_email: bool = False
+
 class NotificationResponse(BaseModel):
     notification_id: str
     user_id: str
@@ -31,3 +36,13 @@ class NotificationPreferenceUpdate(BaseModel):
     alert_threshold: Optional[int] = Field(default=None, ge=1, le=100)
     daily_reminder_enabled: Optional[bool] = None
     daily_reminder_time: Optional[str] = None
+
+class InitPreferencesPayload(BaseModel):
+    alert_threshold: int = Field(default=80, ge=1, le=100)
+    daily_reminder_time: str = Field(default="20:00", pattern=r"^([01][0-9]|2[0-3]):[0-5][0-9]$")
+
+class DirectUserNotificationPayload(BaseModel):
+    user_id: str
+    type: str = Field(default="REMINDER", pattern="^(BUDGET_WARNING|REMINDER|SYSTEM)$")
+    title: str = Field(..., min_length=2, max_length=255)
+    content: str = Field(..., min_length=2, max_length=3000)

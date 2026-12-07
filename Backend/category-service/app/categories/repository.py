@@ -157,3 +157,106 @@ class CategoryRepository:
         async with db_pool.acquire() as conn:
             async with conn.cursor() as cur:
                 await cur.execute("UPDATE categories SET is_archived = FALSE WHERE category_id = %s", (category_id,))
+
+    @staticmethod
+    async def list_system_categories(include_archived: bool = True) -> List[Dict[str, Any]]:
+        sql = "SELECT * FROM categories WHERE user_id IS NULL"
+        if not include_archived:
+            sql += " AND is_archived = FALSE"
+        sql += " ORDER BY parent_id ASC, name ASC"
+        async with db_pool.acquire() as conn:
+            async with conn.cursor(aiomysql.DictCursor) as cur:
+                await cur.execute(sql)
+                return await cur.fetchall()
+
+    @staticmethod
+    async def get_override_counts_map() -> Dict[str, int]:
+        async with db_pool.acquire() as conn:
+            async with conn.cursor(aiomysql.DictCursor) as cur:
+                await cur.execute(
+                    "SELECT category_id, COUNT(*) AS cnt FROM user_category_overrides GROUP BY category_id"
+                )
+                rows = await cur.fetchall()
+                return {r["category_id"]: int(r["cnt"]) for r in rows}
+
+    @staticmethod
+    async def hard_delete_system_category(category_id: str) -> tuple[str, Optional[str]]:
+        """
+        Atomically delete a system category ONLY if it has 0 child categories and 0 user overrides.
+        Returns (status_code, category_name).
+        """
+        async with db_pool.acquire() as conn:
+            await conn.begin()
+            try:
+                async with conn.cursor(aiomysql.DictCursor) as cur:
+                    await cur.execute(
+                        "SELECT * FROM categories WHERE category_id = %s AND user_id IS NULL FOR UPDATE",
+                        (category_id,),
+                    )
+                    target = await cur.fetchone()
+                    if not target:
+                        await conn.rollback()
+                        return "NOT_FOUND", None
+
+                    await cur.execute("SELECT COUNT(*) AS cnt FROM categories WHERE parent_id = %s", (category_id,))
+                    child_cnt = int((await cur.fetchone() or {}).get("cnt", 0))
+                    if child_cnt > 0:
+                        await conn.rollback()
+                        return "HAS_CHILDREN", target["name"]
+
+                    await cur.execute(
+                        "SELECT COUNT(*) AS cnt FROM user_category_overrides WHERE category_id = %s",
+                        (category_id,),
+                    )
+                    ov_cnt = int((await cur.fetchone() or {}).get("cnt", 0))
+                    if ov_cnt > 0:
+                        await conn.rollback()
+                        return "HAS_OVERRIDES", target["name"]
+
+                    await cur.execute("DELETE FROM categories WHERE category_id = %s AND user_id IS NULL", (category_id,))
+                await conn.commit()
+                return "DELETED", target["name"]
+            except Exception as e:
+                await conn.rollback()
+                raise e
+
+    @staticmethod
+    async def get_system_stats() -> Dict[str, Any]:
+        async with db_pool.acquire() as conn:
+            async with conn.cursor(aiomysql.DictCursor) as cur:
+                await cur.execute(
+                    """
+                    SELECT
+                        COUNT(*) AS total_system_categories,
+                        COALESCE(SUM(CASE WHEN type = 'EXPENSE' AND is_archived = FALSE THEN 1 ELSE 0 END), 0) AS active_expense_categories,
+                        COALESCE(SUM(CASE WHEN type = 'INCOME' AND is_archived = FALSE THEN 1 ELSE 0 END), 0) AS active_income_categories,
+                        COALESCE(SUM(CASE WHEN is_archived = TRUE THEN 1 ELSE 0 END), 0) AS archived_system_categories
+                    FROM categories
+                    WHERE user_id IS NULL
+                    """
+                )
+                row = await cur.fetchone() or {}
+                return {
+                    "total_system_categories": int(row.get("total_system_categories", 0)),
+                    "active_expense_categories": int(row.get("active_expense_categories", 0)),
+                    "active_income_categories": int(row.get("active_income_categories", 0)),
+                    "archived_system_categories": int(row.get("archived_system_categories", 0)),
+                }
+
+    @staticmethod
+    async def purge_user_data(user_id: str) -> Dict[str, int]:
+        async with db_pool.acquire() as conn:
+            await conn.begin()
+            try:
+                async with conn.cursor() as cur:
+                    await cur.execute("DELETE FROM user_category_overrides WHERE user_id = %s", (user_id,))
+                    ov_deleted = cur.rowcount
+                    # Clear parent_id first on personal subcategories to avoid self-FK ordering issues
+                    await cur.execute("UPDATE categories SET parent_id = NULL WHERE user_id = %s", (user_id,))
+                    await cur.execute("DELETE FROM categories WHERE user_id = %s", (user_id,))
+                    cat_deleted = cur.rowcount
+                await conn.commit()
+                return {"overrides": ov_deleted, "categories": cat_deleted}
+            except Exception as e:
+                await conn.rollback()
+                raise e

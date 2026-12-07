@@ -46,3 +46,35 @@ class AttachmentRepository:
         async with db_pool.acquire() as conn:
             async with conn.cursor() as cur:
                 await cur.execute("DELETE FROM attachments WHERE attachment_id = %s", (attachment_id,))
+
+    @staticmethod
+    async def get_storage_stats() -> Dict[str, Any]:
+        async with db_pool.acquire() as conn:
+            async with conn.cursor(aiomysql.DictCursor) as cur:
+                await cur.execute(
+                    """
+                    SELECT
+                        COUNT(*) AS total_files,
+                        COALESCE(SUM(file_size), 0) AS total_bytes
+                    FROM attachments
+                    """
+                )
+                row = await cur.fetchone() or {}
+                return {
+                    "total_files": int(row.get("total_files", 0)),
+                    "total_bytes": int(row.get("total_bytes", 0)),
+                }
+
+    @staticmethod
+    async def list_by_user(user_id: str) -> List[Dict[str, Any]]:
+        async with db_pool.acquire() as conn:
+            async with conn.cursor(aiomysql.DictCursor) as cur:
+                await cur.execute("SELECT attachment_id, storage_key FROM attachments WHERE user_id = %s", (user_id,))
+                return await cur.fetchall()
+
+    @staticmethod
+    async def delete_by_user(user_id: str) -> int:
+        async with db_pool.acquire() as conn:
+            async with conn.cursor() as cur:
+                await cur.execute("DELETE FROM attachments WHERE user_id = %s", (user_id,))
+                return cur.rowcount

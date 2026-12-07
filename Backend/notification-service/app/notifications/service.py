@@ -1,6 +1,7 @@
 import logging
+import uuid
 import httpx
-from typing import Dict, Any
+from typing import Dict, Any, List
 from app.notifications.repository import NotificationRepository
 from app.core.websocket import ws_manager
 from app.core.email import send_alert_email
@@ -105,6 +106,61 @@ Hệ thống Cảnh báo Tài chính FINPULSE
         except Exception as e:
             logger.warning(f"Error broadcasting daily reminder: {e}")
         return sent_count
+
+    @staticmethod
+    async def broadcast_system_announcement(
+        title: str,
+        content: str,
+        send_email: bool = False,
+        sent_by_email: str = "",
+    ) -> Dict[str, Any]:
+        broadcast_id = str(uuid.uuid4())
+        recipients: List[Dict[str, Any]] = []
+        try:
+            async with httpx.AsyncClient(timeout=4.0) as client:
+                resp = await client.get(
+                    f"{settings.AUTH_SERVICE_URL}/api/auth/internal/users/active",
+                    headers={"X-Internal-Service-Key": settings.INTERNAL_SERVICE_KEY},
+                )
+                if resp.status_code == 200:
+                    all_active = resp.json().get("data", [])
+                    recipients = [u for u in all_active if u.get("role") != "ADMIN"]
+        except Exception as e:
+            logger.warning(f"Error fetching active users for system broadcast: {e}")
+
+        recipient_count = len(recipients)
+        batch_meta = {
+            "broadcast_id": broadcast_id,
+            "recipient_count": recipient_count,
+            "send_email": send_email,
+            "sent_by_email": sent_by_email,
+        }
+
+        for u in recipients:
+            uid = u["user_id"]
+            record = await NotificationRepository.create(
+                user_id=uid,
+                notif_type="SYSTEM",
+                title=title,
+                content=content,
+                data=batch_meta,
+            )
+            await ws_manager.send_to_user(uid, {"event": "SYSTEM_BROADCAST", "notification": record})
+            if send_email and u.get("email"):
+                await send_alert_email(
+                    u["email"],
+                    f"[FINPULSE] {title}",
+                    f"{content}\n\n---\nThông báo từ Quản trị hệ thống FINPULSE ({settings.FRONTEND_URL})",
+                )
+
+        return {
+            "broadcast_id": broadcast_id,
+            "title": title,
+            "content": content,
+            "recipient_count": recipient_count,
+            "send_email": send_email,
+            "sent_by_email": sent_by_email,
+        }
 
     @staticmethod
     async def _get_user_email(user_id: str) -> str:

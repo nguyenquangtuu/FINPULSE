@@ -10,6 +10,7 @@ from app.finance.schemas import (
     RecurringRuleUpdate,
     WalletCreate,
     WalletUpdate,
+    WalletAdjustBalance,
     TransferCreate,
 )
 from app.finance.service import FinanceService
@@ -85,9 +86,7 @@ async def delete_transaction(
     transaction_id: str,
     claims: dict = Depends(get_current_user_claims),
 ):
-    deleted = await FinanceRepository.delete_transaction_atomic(transaction_id, claims["sub"])
-    if not deleted:
-        raise AppError("TRANSACTION_NOT_FOUND", "Không tìm thấy giao dịch hoặc không có quyền xóa", status_code=404)
+    await FinanceService.delete_transaction(transaction_id, claims["sub"])
     return success(message="Xóa giao dịch thành công")
 
 # --- TRANSFERS ---
@@ -101,8 +100,11 @@ async def create_transfer(
 
 # --- WALLETS ---
 @router.get("/wallets")
-async def list_wallets(claims: dict = Depends(get_current_user_claims)):
-    result = await FinanceService.list_wallets_with_summary(claims["sub"])
+async def list_wallets(
+    include_archived: bool = Query(False),
+    claims: dict = Depends(get_current_user_claims),
+):
+    result = await FinanceService.list_wallets_with_summary(claims["sub"], include_archived=include_archived)
     return success(data=result)
 
 @router.post("/wallets")
@@ -144,6 +146,35 @@ async def archive_wallet(
         raise AppError("WALLET_NOT_FOUND", "Không tìm thấy ví", status_code=404)
     return success(message="Lưu trữ ví thành công")
 
+@router.post("/wallets/{wallet_id}/restore")
+async def restore_wallet(
+    wallet_id: str,
+    claims: dict = Depends(get_current_user_claims),
+):
+    restored = await FinanceRepository.restore_wallet(wallet_id, claims["sub"])
+    if not restored:
+        raise AppError("WALLET_NOT_FOUND", "Không tìm thấy ví cần khôi phục", status_code=404)
+    return success(data=restored, message="Khôi phục ví thành công")
+
+@router.post("/wallets/{wallet_id}/adjust-balance")
+async def adjust_wallet_balance(
+    wallet_id: str,
+    payload: WalletAdjustBalance,
+    claims: dict = Depends(get_current_user_claims),
+):
+    wallet, adj_tx = await FinanceRepository.adjust_wallet_balance_atomic(
+        wallet_id=wallet_id,
+        user_id=claims["sub"],
+        actual_balance=payload.actual_balance,
+        note=payload.note or "",
+    )
+    if not wallet:
+        raise AppError("WALLET_NOT_FOUND", "Không tìm thấy ví đang hoạt động", status_code=404)
+    return success(
+        data={"wallet": wallet, "adjustment_transaction": adj_tx},
+        message="Đã đối soát và điều chỉnh số dư ví",
+    )
+
 # --- PROVIDER CATALOG (Danh mục ngân hàng / ví điện tử dùng chung) ---
 @router.get("/catalog/providers")
 async def get_provider_catalog(claims: dict = Depends(get_current_user_claims)):
@@ -164,7 +195,7 @@ async def create_budget(
     payload: BudgetCreate,
     claims: dict = Depends(get_current_user_claims),
 ):
-    budget = await FinanceRepository.create_budget(claims["sub"], payload.model_dump())
+    budget = await FinanceService.create_budget(claims["sub"], payload.model_dump())
     return success(data=budget, message="Thiết lập ngân sách thành công")
 
 @router.get("/budgets")
@@ -178,7 +209,7 @@ async def update_budget(
     payload: BudgetUpdate,
     claims: dict = Depends(get_current_user_claims),
 ):
-    updated = await FinanceRepository.update_budget(
+    updated = await FinanceService.update_budget(
         budget_id=budget_id,
         user_id=claims["sub"],
         payload=payload.model_dump(exclude_unset=True),
@@ -236,6 +267,31 @@ async def execute_due_recurring_for_user(claims: dict = Depends(get_current_user
     return success(data=res, message="Thực thi quét giao dịch định kỳ thành công")
 
 # --- INTERNAL INTER-SERVICE CALLS ---
+@router.get("/internal/stats", dependencies=[Depends(verify_internal_key)])
+async def get_finance_adoption_stats_internal():
+    stats = await FinanceRepository.get_platform_adoption_stats()
+    return success(data=stats)
+
+@router.post("/internal/users/{user_id}/init-default-wallet", dependencies=[Depends(verify_internal_key)])
+async def init_default_wallet_internal(user_id: str):
+    wallet = await FinanceRepository.init_default_wallet_if_empty(user_id)
+    return success(data=wallet, message="Khởi tạo ví tiền mặt mặc định thành công")
+
+@router.get("/internal/categories/usage-map", dependencies=[Depends(verify_internal_key)])
+async def get_categories_usage_map_internal():
+    usage_map = await FinanceRepository.get_category_usage_map()
+    return success(data=usage_map)
+
+@router.get("/internal/users/logged-today", dependencies=[Depends(verify_internal_key)])
+async def list_users_logged_today_internal():
+    user_ids = await FinanceRepository.list_users_with_transactions_today()
+    return success(data=user_ids)
+
+@router.delete("/internal/users/{user_id}", dependencies=[Depends(verify_internal_key)])
+async def purge_user_finance_internal(user_id: str):
+    purged = await FinanceRepository.purge_user_data(user_id)
+    return success(data=purged, message="Đã thu dọn toàn bộ dữ liệu tài chính của người dùng")
+
 @router.post("/internal/recurring/execute-due", dependencies=[Depends(verify_internal_key)])
 async def execute_due_recurring_internal():
     res = await FinanceService.execute_due_recurring()

@@ -8,6 +8,7 @@ class CategoryCreate(BaseModel):
     icon: Optional[str] = "folder"
     color: Optional[str] = "#3B82F6"
     parent_id: Optional[str] = None
+    is_system: Optional[bool] = False
 
 class CategoryUpdate(BaseModel):
     name: Optional[str] = Field(None, min_length=1, max_length=100)

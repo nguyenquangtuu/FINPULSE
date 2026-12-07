@@ -1,4 +1,5 @@
-from fastapi import APIRouter, Depends, UploadFile, File
+from typing import Optional
+from fastapi import APIRouter, Depends, Query, UploadFile, File
 from app.attachments.service import AttachmentService
 from app.core.security import get_current_user_claims, verify_internal_key
 from app.core.errors import success
@@ -35,7 +36,18 @@ async def delete_attachment(
     await AttachmentService.delete_attachment(attachment_id, claims["sub"])
     return success(message="Xóa tệp chứng từ thành công")
 
-# Internal endpoint for finance-core or ocr-service
+# Internal endpoints for finance-core-service & api-gateway
+@router.get("/internal/stats", dependencies=[Depends(verify_internal_key)])
+async def get_attachment_stats_internal():
+    from app.attachments.repository import AttachmentRepository
+    stats = await AttachmentRepository.get_storage_stats()
+    return success(data=stats)
+
+@router.delete("/internal/users/{user_id}", dependencies=[Depends(verify_internal_key)])
+async def purge_user_attachments_internal(user_id: str):
+    purged_count = await AttachmentService.purge_user_attachments(user_id)
+    return success(data={"deleted_files": purged_count}, message="Đã xóa toàn bộ tệp chứng từ của người dùng")
+
 @router.get("/internal/{attachment_id}", dependencies=[Depends(verify_internal_key)])
 async def get_attachment_internal(attachment_id: str):
     from app.attachments.repository import AttachmentRepository
@@ -47,3 +59,11 @@ async def get_attachment_internal(attachment_id: str):
         raise AppError("NOT_FOUND", "Không tìm thấy tệp đính kèm", status_code=404)
     rec["presigned_url"] = generate_presigned_url(rec["storage_key"])
     return success(data=rec)
+
+@router.delete("/internal/{attachment_id}", dependencies=[Depends(verify_internal_key)])
+async def delete_attachment_internal(
+    attachment_id: str,
+    user_id: Optional[str] = Query(None),
+):
+    deleted = await AttachmentService.delete_attachment_internal(attachment_id, user_id)
+    return success(data={"deleted": deleted}, message="Đã dọn tệp chứng từ nội bộ")
