@@ -16,6 +16,7 @@ import {
 import api from '../../services/api';
 import { useNotifications } from '../../contexts/NotificationContext';
 import { Button } from '../../components/common/Button';
+import { Select } from '../../components/common/Input';
 import { ConfirmModal } from '../../components/common/ConfirmModal';
 
 const ACTION_BADGE = {
@@ -236,17 +237,17 @@ export const AdminUserDetail = () => {
                 className="pl-8 pr-3 py-1.5 text-xs rounded-lg border border-border-subtle bg-bg-elevated text-text-primary focus:outline-none focus:border-accent-primary"
               />
             </div>
-            <select
+            <Select
               value={actionFilter}
               onChange={(e) => setActionFilter(e.target.value)}
-              className="px-2.5 py-1.5 text-xs rounded-lg border border-border-subtle bg-bg-elevated text-text-primary focus:outline-none focus:border-accent-primary"
+              className="!py-1.5 !text-xs w-44"
             >
               {availableActions.map((act) => (
                 <option key={act} value={act}>
                   {act === 'ALL' ? 'Tất cả hành động' : act}
                 </option>
               ))}
-            </select>
+            </Select>
           </div>
         </div>
 
