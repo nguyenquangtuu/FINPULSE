@@ -16,7 +16,7 @@ import {
 import api from '../../services/api';
 import { useNotifications } from '../../contexts/NotificationContext';
 import { Button } from '../../components/common/Button';
-import { Select } from '../../components/common/Input';
+import { Select } from '../../components/common/Select';
 import { ConfirmModal } from '../../components/common/ConfirmModal';
 
 const ACTION_BADGE = {
