@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useSearchParams, useLocation } from 'react-router-dom';
 import {
   Sun,
   Moon,
@@ -48,7 +48,8 @@ export const Settings = () => {
   const { user, updateProfile, logout } = useAuth();
   const { theme, setTheme } = useTheme();
   const { showToast, browserPermission, requestBrowserPermission } = useNotifications();
-  const isAdmin = user?.role === 'ADMIN';
+  const location = useLocation();
+  const isAdmin = user?.role === 'ADMIN' && location.pathname.startsWith('/admin');
 
   const [searchParams] = useSearchParams();
   const requestedTab = searchParams.get('tab');
