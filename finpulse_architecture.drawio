@@ -1,0 +1,106 @@
+<mxfile host="app.diagrams.net" modified="2026-12-06T13:35:00.000Z" agent="Antigravity" version="24.7.17" type="device">
+  <diagram id="finpulse-arch" name="Hình 3.1 - Kiến trúc Microservices">
+    <mxGraphModel dx="1422" dy="794" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1400" pageHeight="760" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+
+        <!-- Client & Gateway -->
+        <mxCell id="client" value="Web Client" style="rounded=0;whiteSpace=wrap;html=1;fontFamily=Times New Roman;fontSize=12;fillColor=#ffffff;strokeColor=#000000;" vertex="1" parent="1">
+          <mxGeometry x="600" y="20" width="140" height="40" as="geometry" />
+        </mxCell>
+        <mxCell id="gateway" value="API Gateway (:8000)" style="rounded=0;whiteSpace=wrap;html=1;fontFamily=Times New Roman;fontSize=12;fillColor=#ffffff;strokeColor=#000000;" vertex="1" parent="1">
+          <mxGeometry x="510" y="110" width="320" height="45" as="geometry" />
+        </mxCell>
+
+        <!-- Monitoring -->
+        <mxCell id="grafana" value="Grafana&#xa;(Monitoring Dashboard)" style="rounded=0;whiteSpace=wrap;html=1;fontFamily=Times New Roman;fontSize=11;fillColor=#ffffff;strokeColor=#000000;" vertex="1" parent="1">
+          <mxGeometry x="1110" y="60" width="170" height="45" as="geometry" />
+        </mxCell>
+        <mxCell id="prometheus" value="Prometheus&#xa;(Metrics Scraper)" style="rounded=0;whiteSpace=wrap;html=1;fontFamily=Times New Roman;fontSize=11;fillColor=#ffffff;strokeColor=#000000;" vertex="1" parent="1">
+          <mxGeometry x="1110" y="155" width="170" height="45" as="geometry" />
+        </mxCell>
+
+        <!-- Microservices (Row y=280) -->
+        <mxCell id="svc_attach" value="Attachment Service&#xa;(:8005)" style="rounded=0;whiteSpace=wrap;html=1;fontFamily=Times New Roman;fontSize=11;fillColor=#ffffff;strokeColor=#000000;" vertex="1" parent="1">
+          <mxGeometry x="50" y="280" width="145" height="45" as="geometry" />
+        </mxCell>
+        <mxCell id="svc_auth" value="Auth Service&#xa;(:8001)" style="rounded=0;whiteSpace=wrap;html=1;fontFamily=Times New Roman;fontSize=11;fillColor=#ffffff;strokeColor=#000000;" vertex="1" parent="1">
+          <mxGeometry x="255" y="280" width="135" height="45" as="geometry" />
+        </mxCell>
+        <mxCell id="svc_notif" value="Notification Service&#xa;(:8007)" style="rounded=0;whiteSpace=wrap;html=1;fontFamily=Times New Roman;fontSize=11;fillColor=#ffffff;strokeColor=#000000;" vertex="1" parent="1">
+          <mxGeometry x="455" y="280" width="145" height="45" as="geometry" />
+        </mxCell>
+        <mxCell id="svc_finance" value="Finance Core Service&#xa;(:8002)" style="rounded=0;whiteSpace=wrap;html=1;fontFamily=Times New Roman;fontSize=11;fillColor=#ffffff;strokeColor=#000000;" vertex="1" parent="1">
+          <mxGeometry x="670" y="280" width="155" height="45" as="geometry" />
+        </mxCell>
+        <mxCell id="svc_category" value="Category Service&#xa;(:8003)" style="rounded=0;whiteSpace=wrap;html=1;fontFamily=Times New Roman;fontSize=11;fillColor=#ffffff;strokeColor=#000000;" vertex="1" parent="1">
+          <mxGeometry x="900" y="280" width="145" height="45" as="geometry" />
+        </mxCell>
+        <mxCell id="svc_analytics" value="Analytics Service&#xa;(:8004)" style="rounded=0;whiteSpace=wrap;html=1;fontFamily=Times New Roman;fontSize=11;fillColor=#ffffff;strokeColor=#000000;" vertex="1" parent="1">
+          <mxGeometry x="1120" y="280" width="145" height="45" as="geometry" />
+        </mxCell>
+
+        <!-- Databases & Infra (Row y=460) -->
+        <mxCell id="db_attach" value="attachment_db" style="shape=cylinder3;whiteSpace=wrap;html=1;boundedLbl=1;backgroundOutline=1;size=8;fontFamily=Times New Roman;fontSize=11;fillColor=#ffffff;strokeColor=#000000;" vertex="1" parent="1">
+          <mxGeometry x="25" y="460" width="90" height="50" as="geometry" />
+        </mxCell>
+        <mxCell id="minio" value="MinIO S3" style="shape=cylinder3;whiteSpace=wrap;html=1;boundedLbl=1;backgroundOutline=1;size=8;fontFamily=Times New Roman;fontSize=11;fillColor=#ffffff;strokeColor=#000000;" vertex="1" parent="1">
+          <mxGeometry x="130" y="460" width="90" height="50" as="geometry" />
+        </mxCell>
+        <mxCell id="db_auth" value="auth_db" style="shape=cylinder3;whiteSpace=wrap;html=1;boundedLbl=1;backgroundOutline=1;size=8;fontFamily=Times New Roman;fontSize=11;fillColor=#ffffff;strokeColor=#000000;" vertex="1" parent="1">
+          <mxGeometry x="250" y="460" width="85" height="50" as="geometry" />
+        </mxCell>
+        <mxCell id="smtp" value="SMTP Server" style="rounded=0;whiteSpace=wrap;html=1;fontFamily=Times New Roman;fontSize=11;fillColor=#ffffff;strokeColor=#000000;" vertex="1" parent="1">
+          <mxGeometry x="355" y="465" width="95" height="40" as="geometry" />
+        </mxCell>
+        <mxCell id="db_notif" value="notification_db" style="shape=cylinder3;whiteSpace=wrap;html=1;boundedLbl=1;backgroundOutline=1;size=8;fontFamily=Times New Roman;fontSize=11;fillColor=#ffffff;strokeColor=#000000;" vertex="1" parent="1">
+          <mxGeometry x="470" y="460" width="105" height="50" as="geometry" />
+        </mxCell>
+        <mxCell id="cron" value="Cron Worker" style="rounded=0;whiteSpace=wrap;html=1;fontFamily=Times New Roman;fontSize=11;fillColor=#ffffff;strokeColor=#000000;" vertex="1" parent="1">
+          <mxGeometry x="595" y="465" width="95" height="40" as="geometry" />
+        </mxCell>
+        <mxCell id="db_finance" value="finance_db" style="shape=cylinder3;whiteSpace=wrap;html=1;boundedLbl=1;backgroundOutline=1;size=8;fontFamily=Times New Roman;fontSize=11;fillColor=#ffffff;strokeColor=#000000;" vertex="1" parent="1">
+          <mxGeometry x="715" y="460" width="95" height="50" as="geometry" />
+        </mxCell>
+        <mxCell id="redis" value="Redis Cache&#xa;(:6379)" style="shape=cylinder3;whiteSpace=wrap;html=1;boundedLbl=1;backgroundOutline=1;size=8;fontFamily=Times New Roman;fontSize=11;fillColor=#ffffff;strokeColor=#000000;" vertex="1" parent="1">
+          <mxGeometry x="835" y="460" width="95" height="50" as="geometry" />
+        </mxCell>
+        <mxCell id="db_category" value="category_db" style="shape=cylinder3;whiteSpace=wrap;html=1;boundedLbl=1;backgroundOutline=1;size=8;fontFamily=Times New Roman;fontSize=11;fillColor=#ffffff;strokeColor=#000000;" vertex="1" parent="1">
+          <mxGeometry x="960" y="460" width="95" height="50" as="geometry" />
+        </mxCell>
+
+        <!-- Client -> Gateway -->
+        <mxCell id="e_c_g" value="HTTP/REST, WS" style="edgeStyle=orthogonalEdgeStyle;endArrow=classic;endSize=5;strokeWidth=1;html=1;fontFamily=Times New Roman;fontSize=10;strokeColor=#000000;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="client" target="gateway"><mxGeometry relative="1" as="geometry" /></mxCell>
+
+        <!-- Gateway -> Services (evenly spaced exitX) -->
+        <mxCell id="e_g_att" value="REST" style="edgeStyle=orthogonalEdgeStyle;exitX=0.08;exitY=1;entryX=0.5;entryY=0;endArrow=classic;endSize=5;strokeWidth=1;html=1;fontFamily=Times New Roman;fontSize=10;strokeColor=#000000;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="gateway" target="svc_attach"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="e_g_auth" value="REST" style="edgeStyle=orthogonalEdgeStyle;exitX=0.25;exitY=1;entryX=0.5;entryY=0;endArrow=classic;endSize=5;strokeWidth=1;html=1;fontFamily=Times New Roman;fontSize=10;strokeColor=#000000;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="gateway" target="svc_auth"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="e_g_not" value="REST, WS" style="edgeStyle=orthogonalEdgeStyle;exitX=0.42;exitY=1;entryX=0.5;entryY=0;endArrow=classic;endSize=5;strokeWidth=1;html=1;fontFamily=Times New Roman;fontSize=10;strokeColor=#000000;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="gateway" target="svc_notif"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="e_g_fin" value="REST" style="edgeStyle=orthogonalEdgeStyle;exitX=0.58;exitY=1;entryX=0.5;entryY=0;endArrow=classic;endSize=5;strokeWidth=1;html=1;fontFamily=Times New Roman;fontSize=10;strokeColor=#000000;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="gateway" target="svc_finance"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="e_g_cat" value="REST" style="edgeStyle=orthogonalEdgeStyle;exitX=0.75;exitY=1;entryX=0.5;entryY=0;endArrow=classic;endSize=5;strokeWidth=1;html=1;fontFamily=Times New Roman;fontSize=10;strokeColor=#000000;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="gateway" target="svc_category"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="e_g_ana" value="REST" style="edgeStyle=orthogonalEdgeStyle;exitX=0.92;exitY=1;entryX=0.5;entryY=0;endArrow=classic;endSize=5;strokeWidth=1;html=1;fontFamily=Times New Roman;fontSize=10;strokeColor=#000000;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="gateway" target="svc_analytics"><mxGeometry relative="1" as="geometry" /></mxCell>
+
+        <!-- Monitoring -->
+        <mxCell id="e_g_graf" value="Admin Proxy" style="edgeStyle=orthogonalEdgeStyle;exitX=1;exitY=0.3;entryX=0;entryY=0.5;endArrow=classic;endSize=5;strokeWidth=1;html=1;fontFamily=Times New Roman;fontSize=10;strokeColor=#000000;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="gateway" target="grafana"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="e_graf_prom" value="PromQL" style="edgeStyle=orthogonalEdgeStyle;endArrow=classic;endSize=5;strokeWidth=1;html=1;fontFamily=Times New Roman;fontSize=10;strokeColor=#000000;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="grafana" target="prometheus"><mxGeometry relative="1" as="geometry" /></mxCell>
+
+        <!-- Services -> DBs & Infra -->
+        <mxCell id="e_att_db" value="SQL" style="edgeStyle=orthogonalEdgeStyle;exitX=0.3;exitY=1;entryX=0.5;entryY=0;endArrow=classic;endSize=5;strokeWidth=1;html=1;fontFamily=Times New Roman;fontSize=10;strokeColor=#000000;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="svc_attach" target="db_attach"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="e_att_s3" value="S3 API" style="edgeStyle=orthogonalEdgeStyle;exitX=0.7;exitY=1;entryX=0.5;entryY=0;endArrow=classic;endSize=5;strokeWidth=1;html=1;fontFamily=Times New Roman;fontSize=10;strokeColor=#000000;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="svc_attach" target="minio"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="e_auth_db" value="SQL" style="edgeStyle=orthogonalEdgeStyle;exitX=0.3;exitY=1;entryX=0.5;entryY=0;endArrow=classic;endSize=5;strokeWidth=1;html=1;fontFamily=Times New Roman;fontSize=10;strokeColor=#000000;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="svc_auth" target="db_auth"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="e_auth_smtp" value="SMTP" style="edgeStyle=orthogonalEdgeStyle;exitX=0.7;exitY=1;entryX=0.3;entryY=0;endArrow=classic;endSize=5;strokeWidth=1;html=1;fontFamily=Times New Roman;fontSize=10;strokeColor=#000000;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="svc_auth" target="smtp"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="e_not_smtp" value="SMTP" style="edgeStyle=orthogonalEdgeStyle;exitX=0.3;exitY=1;entryX=0.7;entryY=0;endArrow=classic;endSize=5;strokeWidth=1;html=1;fontFamily=Times New Roman;fontSize=10;strokeColor=#000000;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="svc_notif" target="smtp"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="e_not_db" value="SQL" style="edgeStyle=orthogonalEdgeStyle;exitX=0.7;exitY=1;entryX=0.5;entryY=0;endArrow=classic;endSize=5;strokeWidth=1;html=1;fontFamily=Times New Roman;fontSize=10;strokeColor=#000000;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="svc_notif" target="db_notif"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="e_fin_db" value="SQL" style="edgeStyle=orthogonalEdgeStyle;exitX=0.4;exitY=1;entryX=0.5;entryY=0;endArrow=classic;endSize=5;strokeWidth=1;html=1;fontFamily=Times New Roman;fontSize=10;strokeColor=#000000;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="svc_finance" target="db_finance"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="e_cat_db" value="SQL" style="edgeStyle=orthogonalEdgeStyle;exitX=0.6;exitY=1;entryX=0.5;entryY=0;endArrow=classic;endSize=5;strokeWidth=1;html=1;fontFamily=Times New Roman;fontSize=10;strokeColor=#000000;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="svc_category" target="db_category"><mxGeometry relative="1" as="geometry" /></mxCell>
+
+        <!-- Cron & Redis -->
+        <mxCell id="e_cron_not" value="REST" style="edgeStyle=orthogonalEdgeStyle;exitX=0.25;exitY=0;entryX=0.85;entryY=1;endArrow=classic;endSize=5;strokeWidth=1;dashed=1;html=1;fontFamily=Times New Roman;fontSize=10;strokeColor=#000000;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="cron" target="svc_notif"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="e_cron_fin" value="REST" style="edgeStyle=orthogonalEdgeStyle;exitX=0.75;exitY=0;entryX=0.2;entryY=1;endArrow=classic;endSize=5;strokeWidth=1;dashed=1;html=1;fontFamily=Times New Roman;fontSize=10;strokeColor=#000000;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="cron" target="svc_finance"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="e_fin_red" value="Cache" style="edgeStyle=orthogonalEdgeStyle;exitX=0.8;exitY=1;entryX=0.3;entryY=0;endArrow=classic;endSize=5;strokeWidth=1;dashed=1;html=1;fontFamily=Times New Roman;fontSize=10;strokeColor=#000000;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="svc_finance" target="redis"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="e_cat_red" value="Cache" style="edgeStyle=orthogonalEdgeStyle;exitX=0.3;exitY=1;entryX=0.7;entryY=0;endArrow=classic;endSize=5;strokeWidth=1;dashed=1;html=1;fontFamily=Times New Roman;fontSize=10;strokeColor=#000000;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="svc_category" target="redis"><mxGeometry relative="1" as="geometry" /></mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

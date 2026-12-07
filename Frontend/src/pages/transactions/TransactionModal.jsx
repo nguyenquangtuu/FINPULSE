@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Modal } from '../../components/common/Modal';
+import { ConfirmModal } from '../../components/common/ConfirmModal';
 import { Button } from '../../components/common/Button';
 import { Input } from '../../components/common/Input';
 import { CurrencyInput } from '../../components/common/CurrencyInput';
@@ -45,6 +46,7 @@ export const TransactionModal = ({ isOpen, onClose, onSuccess, initialData = nul
   const [newCategoryName, setNewCategoryName] = useState('');
   const [creatingCategory, setCreatingCategory] = useState(false);
   const [categoryError, setCategoryError] = useState('');
+  const [confirmOverdraftOpen, setConfirmOverdraftOpen] = useState(false);
 
   const loadWallets = async () => {
     const wRes = await api.get('/api/finance/wallets');
@@ -230,6 +232,10 @@ export const TransactionModal = ({ isOpen, onClose, onSuccess, initialData = nul
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    await submitTransaction(false);
+  };
+
+  const submitTransaction = async (skipOverdraftCheck = false) => {
     setError('');
 
     if (!amount || Number(amount) <= 0) {
@@ -249,6 +255,14 @@ export const TransactionModal = ({ isOpen, onClose, onSuccess, initialData = nul
     } else {
       if (!categoryId) {
         setError('Vui lòng chọn danh mục thu chi');
+        return;
+      }
+    }
+
+    if (!skipOverdraftCheck && type === 'EXPENSE' && walletId) {
+      const selectedWallet = wallets.find((w) => String(w.id) === String(walletId));
+      if (selectedWallet && Number(amount) > Number(selectedWallet.balance || 0)) {
+        setConfirmOverdraftOpen(true);
         return;
       }
     }
@@ -733,6 +747,20 @@ export const TransactionModal = ({ isOpen, onClose, onSuccess, initialData = nul
           </div>
         </form>
       </Modal>
+
+      <ConfirmModal
+        isOpen={confirmOverdraftOpen}
+        onClose={() => setConfirmOverdraftOpen(false)}
+        onConfirm={async () => {
+          setConfirmOverdraftOpen(false);
+          await submitTransaction(true);
+        }}
+        title="Số dư ví không đủ"
+        message="Số dư hiện tại không đủ cho giao dịch chi tiêu này. Bạn có muốn tiếp tục lưu không?"
+        confirmLabel="Tiếp tục lưu"
+        variant="warning"
+        loading={loading}
+      />
     </>
   );
 };

@@ -37,11 +37,10 @@ export const TransferWalletFields = ({
   const transferAmount = Number(amount) > 0 ? Number(amount) : 0;
   const canSwap = Boolean(fromWallet && toWallet);
 
-  const buildOptions = (side) => [
+  const buildOptions = () => [
     ...wallets.map((w) => ({
       value: w.wallet_id,
       label: w.name,
-      disabled: side === 'destination' && w.wallet_id === fromWalletId,
     })),
     { value: ADD_WALLET_OPTION, label: '+ Thêm Ví mới...' },
   ];
@@ -62,6 +61,21 @@ export const TransferWalletFields = ({
       return;
     }
     handler?.(nextId);
+
+    // Tự động điều chỉnh ví còn lại để không bao giờ trùng ví nguồn và ví đích
+    if (side === 'source' && nextId && nextId === toWalletId) {
+      const fallback =
+        fromWalletId && fromWalletId !== nextId
+          ? fromWalletId
+          : wallets.find((w) => w.wallet_id !== nextId)?.wallet_id || '';
+      onToChange?.(fallback);
+    } else if (side === 'destination' && nextId && nextId === fromWalletId) {
+      const fallback =
+        toWalletId && toWalletId !== nextId
+          ? toWalletId
+          : wallets.find((w) => w.wallet_id !== nextId)?.wallet_id || '';
+      onFromChange?.(fallback);
+    }
   };
 
   const swapWalletDirection = () => {
@@ -88,7 +102,7 @@ export const TransferWalletFields = ({
             emptyText="Chưa có ví tiền nào"
             onChange={handleSelect(side, handler)}
             placeholder={placeholderFor(side)}
-            options={buildOptions(side)}
+            options={buildOptions()}
           />
           {showQuickAdd && (
             <button

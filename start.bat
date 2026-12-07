@@ -31,26 +31,20 @@ echo.
 call :require_docker || exit /b 1
 call :ensure_env
 
-:: Kiem tra NGROK_AUTHTOKEN trong Backend\.env
-set "HAS_NGROK_TOKEN=0"
-powershell -NoProfile -Command "$c = Get-Content 'Backend\.env' -ErrorAction SilentlyContinue; if ($c | Where-Object { $_ -match '^NGROK_AUTHTOKEN=\S+' }) { exit 0 } else { exit 1 }"
-if errorlevel 1 goto :ask_ngrok_token
-set "HAS_NGROK_TOKEN=1"
-goto :clean_host_ports
+set "USE_LOCAL_NGROK=0"
+if "%NO_WAIT%"=="1" goto :clean_host_ports
 
-:ask_ngrok_token
-echo [CAU HINH NGROK] Chua co NGROK_AUTHTOKEN trong Backend\.env.
-echo Lay ma mien phi tai: https://dashboard.ngrok.com/get-started/your-authtoken
-set "USER_NGROK_TOKEN="
-set /p "USER_NGROK_TOKEN=Dan NGROK_AUTHTOKEN ^(hoac Enter de chay cuc bo khong dung ngrok^): "
-if not defined USER_NGROK_TOKEN (
-    echo [INFO] Bo qua ngrok - khoi chay cum container cuc bo.
-    echo.
-    goto :clean_host_ports
-)
-powershell -NoProfile -Command "$p = Join-Path (Get-Location) 'Backend\.env'; $t = $env:USER_NGROK_TOKEN.Trim(); $lines = @(Get-Content $p); $found = $false; $out = foreach ($l in $lines) { if ($l -match '^NGROK_AUTHTOKEN=') { 'NGROK_AUTHTOKEN=' + $t; $found = $true } else { $l } }; if (-not $found) { $out += ('NGROK_AUTHTOKEN=' + $t) }; [System.IO.File]::WriteAllLines($p, $out)"
-set "HAS_NGROK_TOKEN=1"
-echo [OK] Da luu NGROK_AUTHTOKEN vao Backend\.env.
+echo Chon che do khoi chay:
+echo   1. Build + Khoi dong localhost
+echo   2. Build + Khoi dong NGROK (local)
+echo   3. Dung toan bo he thong
+echo.
+set "MENU_CHOICE="
+set /p "MENU_CHOICE=Nhap lua chon [1-3] (mac dinh 1): "
+if "%MENU_CHOICE%"=="3" goto :mode_stop
+if "%MENU_CHOICE%"=="2" set "USE_LOCAL_NGROK=1"
+if "%MENU_CHOICE%"=="1" set "FORCE_BUILD=1"
+if "%MENU_CHOICE%"=="2" set "FORCE_BUILD=1"
 echo.
 
 :clean_host_ports
@@ -84,7 +78,14 @@ if not defined BUILD_FLAG (
 )
 
 set "PROFILE_FLAG="
-if "%HAS_NGROK_TOKEN%"=="1" set "PROFILE_FLAG=--profile tunnel"
+if "%USE_LOCAL_NGROK%"=="1" (
+    where ngrok >nul 2>&1
+    if errorlevel 1 (
+        echo [CANH BAO] Chua cai ngrok CLI tren may local. Chi khoi dong localhost.
+    ) else (
+        echo [INFO] Se mo ngrok http 3000 sau khi khoi dong Docker...
+    )
+)
 
 pushd "Backend"
 echo [1/2] Khoi dong MySQL 8.0 va kiem tra an toan du lieu InnoDB...

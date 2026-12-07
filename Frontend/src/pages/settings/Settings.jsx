@@ -318,6 +318,7 @@ export const Settings = () => {
       </div>
 
       {/* Tabs */}
+      {!isAdmin && (
       <div className="flex border-b border-border-subtle text-xs gap-5 overflow-x-auto no-scrollbar">
         <button
           onClick={() => setTab('profile')}
@@ -374,6 +375,7 @@ export const Settings = () => {
           Bảo mật
         </button>
       </div>
+      )}
 
       {/* Tab 1: Profile & Currency */}
       {tab === 'profile' && (
