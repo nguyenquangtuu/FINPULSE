@@ -15,14 +15,14 @@ Truy cập: `http://localhost:3000`
 ## 2. Tính Năng & Phân Hệ Đã Hiện Thực
 - **Passwordless Auth**: Đăng nhập/Đăng ký không mật khẩu qua Email OTP 6 số.
 - **Dashboard**: Chỉ số tài chính, biểu đồ Thu vs Chi, Donut cơ cấu danh mục, tiến độ ngân sách.
-- **Giao dịch (Transactions)**: Sổ giao dịch, bộ lọc ngày/danh mục/loại, tìm kiếm, xem ảnh hóa đơn.
-- **Quét hóa đơn OCR tự động (Receipt Scanner)**: Kéo thả ảnh hóa đơn $\rightarrow$ AI bóc tách số tiền, ngày, nơi bán $\rightarrow$ gợi ý danh mục và lưu 1-click.
-- **Ngân sách (Budgets)**: Thiết lập hạn mức tuần/tháng/năm, thanh tiến độ 3 dải màu semantic (Xanh $<80\%$, Cam $80-99\%$, Đỏ $\ge 100\%$).
-- **Danh mục (Categories)**: Cây phân cấp Cha-Con, đổi icon/màu sắc, cơ chế Soft Delete an toàn.
-- **Giao dịch định kỳ (Recurring)**: Danh sách khoản chi cố định, chạy quét thủ công.
-- **Báo cáo & Phân tích (Analytics)**: Biểu đồ xu hướng, insights tài chính, xuất báo cáo PDF, Excel (.xlsx), CSV.
-- **Thông báo thời gian thực (Notifications)**: Kênh WebSocket đẩy cảnh báo tức thì, hỗ trợ **Browser Native Push Notification** (`Notification.requestPermission()`), nút bắn thử nghiệm.
-- **Cài đặt (Settings)**: Đổi tiền tệ VND/USD, chuyển đổi Theme Sáng/Tối/Hệ thống, quản lý phiên đăng nhập và đăng xuất từ xa.
+- **Giao dịch (Transactions)**: Sổ giao dịch, bộ lọc ngày/danh mục/loại, tìm kiếm, đính kèm và xem hóa đơn chứng từ (MinIO Presigned URL).
+- **Ngân sách (Budgets)**: Thiết lập hạn mức tuần/tháng/năm chống trùng kỳ hạn, thanh tiến độ đồng bộ theo đúng mốc cảnh báo người dùng cấu hình (`50–90%` & `100%`), gia hạn 1 chạm khi hết kỳ.
+- **Danh mục (Categories)**: Cây phân cấp Cha-Con, cá nhân hóa tên/màu riêng, cơ chế Soft Delete an toàn.
+- **Giao dịch định kỳ (Recurring)**: Lập lịch khoản thu/chi cố định gắn ví thanh toán, tạm dừng/kích hoạt lại.
+- **Báo cáo & Phân tích (Analytics)**: Biểu đồ xu hướng, tỷ trọng cơ cấu chi tiêu theo danh mục cá nhân hóa, insights tài chính, xuất báo cáo PDF, Excel (.xlsx), CSV.
+- **Thông báo thời gian thực (Notifications)**: Kênh WebSocket đẩy cảnh báo ngân sách, hạch toán định kỳ và nhắc nhở cuối ngày thông minh; hỗ trợ **Browser Native Push Notification**.
+- **Cài đặt (Settings)**: Đơn vị tiền tệ chuẩn hóa `VND`, chuyển đổi Theme Sáng/Tối/Hệ thống, nhận diện thiết bị hiện tại và đăng xuất/thu hồi phiên từ xa.
+- **Cổng Quản trị viên độc lập (Admin Portal — `/admin/*`)**: Tổng quan mức độ sử dụng Thu chi & Ngân sách, quản lý vòng đời người dùng (tạo tài khoản gửi email bàn giao, đổi email khôi phục, phân quyền, khóa/mở khóa, thu hồi phiên, xóa phân tán có kiểm chứng), quản trị danh mục mặc định (ẩn/khôi phục & xóa sạch danh mục 0 tham chiếu), phát & thu hồi thông báo hệ thống, cấu hình 4 chính sách mặc định và tra cứu/xuất CSV nhật ký quản trị.
 
 ## 3. Danh Mục Ngân Hàng / Ví Điện Tử (Wallet Provider Catalog)
 

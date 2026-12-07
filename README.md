@@ -21,9 +21,11 @@ soa/
 │   ├── scripts/
 │   └── docker-compose.yml
 ├── Frontend/
-└── docs/
-    ├── rubric-finalproject.pdf
-    └── bai_lam/
+├── docs/
+│   ├── rubric-finalproject.pdf
+│   └── bai_lam/
+├── start.bat
+└── stop.bat
 ```
 
 ---
@@ -53,23 +55,32 @@ soa/
 | `mailpit` | `1025`, `8025` | Máy chủ SMTP cục bộ và giao diện xem Email OTP, Email cảnh báo |
 | `prometheus` | `9090` | Thu thập metrics từ endpoint `/metrics` của các dịch vụ FastAPI |
 | `grafana` | `3001` | Hiển thị bảng điều khiển giám sát hoạt động các dịch vụ |
-| `tunnel` | Không | Tạo đường dẫn HTTPS công khai qua Cloudflare Tunnel |
+| `ngrok` | `4040` | Tạo đường dẫn HTTPS công khai truy cập từ Internet qua ngrok chính chủ |
 
 ---
 
 ## 4. Yêu cầu môi trường
 
 - Docker Desktop hoặc Docker Engine kèm Docker Compose v2
+- Tài khoản [ngrok](https://dashboard.ngrok.com/get-started/your-authtoken) để lấy mã `NGROK_AUTHTOKEN`
 - Python 3.11 trở lên để chạy script kiểm thử cục bộ
 
 ---
 
 ## 5. Hướng dẫn khởi chạy
 
-Khởi chạy toàn bộ hệ thống:
+### Cách 1: Khởi chạy tự động 1-click trên Windows (Khuyên dùng)
+
+1. Điền sẵn `NGROK_AUTHTOKEN=<mã_token_của_bạn>` vào tệp `Backend/.env` *(hoặc bỏ trống, script sẽ tự hỏi trong lần chạy đầu tiên và lưu lại cho các lần sau)*.
+2. Nhấp đúp chuột chạy tệp **`start.bat`** ở thư mục gốc để dựng toàn bộ 15 container và tự động hiển thị đường dẫn Internet công khai của `ngrok`.
+3. Khi cần tắt toàn bộ hệ thống và giải phóng port, nhấp đúp chuột chạy tệp **`stop.bat`**.
+
+### Cách 2: Khởi chạy bằng dòng lệnh Docker Compose
 
 ```bash
 cd Backend
+cp .env.example .env
+# Điền NGROK_AUTHTOKEN vào Backend/.env
 docker compose up -d --build
 ```
 
@@ -91,6 +102,7 @@ docker compose down
 
 - Web App: `http://localhost:3000`
 - API Gateway: `http://localhost:8000`
+- ngrok Web Inspector: `http://localhost:4040`
 - Prometheus: `http://localhost:9090`
 - Grafana: `http://localhost:3001` — Tài khoản `admin`, mật khẩu `admin`
 - Mailpit Web UI: `http://localhost:8025`
@@ -98,12 +110,16 @@ docker compose down
 
 ---
 
-## 7. Truy cập từ Internet
+## 7. Truy cập từ Internet (ngrok)
 
-Lấy đường dẫn HTTPS công khai do container `finpulse-tunnel` tạo ra:
+Container `finpulse-ngrok` (`ngrok/ngrok:latest`) tự động mở đường hầm HTTPS công khai trỏ tới `http://frontend:3000`. Bạn có thể xem đường dẫn `https://*.ngrok-free.app` bằng một trong ba cách:
+
+1. Xem trực tiếp trên cửa sổ màn hình khi chạy `start.bat`.
+2. Mở giao diện quản trị cục bộ của ngrok tại `http://localhost:4040`.
+3. Hoặc chạy lệnh PowerShell:
 
 ```powershell
-docker logs finpulse-tunnel 2>&1 | Select-String "trycloudflare.com"
+(Invoke-RestMethod http://localhost:4040/api/tunnels).tunnels.public_url
 ```
 
 ---
@@ -118,10 +134,12 @@ docker logs finpulse-tunnel 2>&1 | Select-String "trycloudflare.com"
 
 ## 9. Kiểm thử
 
-Chạy kiểm thử sức khỏe dịch vụ và luồng liên dịch vụ qua API Gateway:
+Chạy kiểm thử sức khỏe dịch vụ và kiểm thử E2E toàn trình 2 vai trò `USER` + `ADMIN` (98 bước kiểm chứng qua API Gateway, RBAC, thu hồi JWT 0 giây, xóa dữ liệu phân tán 5 DB + MinIO, Audit Log, Mailpit):
 
 ```bash
 python Backend/scripts/verify_backend.py
+python Backend/scripts/e2e_lifecycle.py
+python Backend/scripts/test_concurrency.py
 ```
 
 ---

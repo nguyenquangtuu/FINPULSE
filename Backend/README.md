@@ -1,6 +1,6 @@
 # FINPULSE - Hướng Dẫn Vận Hành & Tài Liệu Kỹ Thuật Backend
 
-Hệ thống Backend được xây dựng hoàn chỉnh theo **Kiến trúc Hướng dịch vụ (SOA / Microservices Architecture)**, đáp ứng 100% các yêu cầu chức năng (FR-01 → FR-28), quy tắc nghiệp vụ (BR-01 → BR-09) và các kịch bản ca sử dụng (UC-01 → UC-11) trong tài liệu [Phân tích yêu cầu SOA CK.txt](../Phân%20tích%20yêu%20cầu%20SOA%20CK.txt).
+Hệ thống Backend được xây dựng hoàn chỉnh theo **Kiến trúc Hướng dịch vụ (SOA / Microservices Architecture)**, đáp ứng 100% các yêu cầu chức năng (FR-01 → FR-26), quy tắc nghiệp vụ (BR-01 → BR-09) và các kịch bản ca sử dụng (UC-01 → UC-10) trong tài liệu [Phân tích yêu cầu SOA CK.txt](../Phân%20tích%20yêu%20cầu%20SOA%20CK.txt).
 
 ---
 
@@ -12,12 +12,11 @@ Mỗi dịch vụ nằm ở một thư mục riêng biệt với đầy đủ m�
 | :--- | :--- | :--- | :--- |
 | **`api-gateway`** | `8000` | *Stateless* | Cổng API tập trung, xác thực Bearer JWT, phân phối WebSocket, kiểm soát CORS |
 | **`auth-service`** | `8001` | `auth_db` | Xác thực không mật khẩu (Email OTP 6 số), cấp phát Access/Refresh JWT, quản lý phiên |
-| **`finance-core-service`** | `8002` | `finance_db` | Quản lý giao dịch thu chi, quy tắc lặp, tự động tính ngân sách & cảnh báo ngưỡng 80/90/100% |
+| **`finance-core-service`** | `8002` | `finance_db` | Quản lý giao dịch thu chi, quy tắc lặp, tự động tính ngân sách & cảnh báo khi chạm ngưỡng người dùng đặt |
 | **`category-service`** | `8003` | `category_db` | Danh mục mặc định chuẩn (Admin) và cá nhân (User), phân tầng Cha - Con, Soft Delete |
 | **`analytics-service`** | `8004` | *Stateless* | Tổng hợp dòng tiền ròng, trực quan biểu đồ và xuất báo cáo tài chính PDF, XLSX, CSV |
-| **`attachment-service`** | `8005` | `attachment_db` | Quản lý chứng từ đính kèm (JPEG, PNG, PDF <= 10MB), tích hợp MinIO S3 Presigned URL |
-| **`ocr-service`** | `8006` | *Stateless* | Nhận diện chữ in trên hóa đơn, bóc tách JSON (số tiền, ngày, nơi bán) & gợi ý danh mục |
-| **`notification-service`** | `8007` | `notification_db` | Đẩy thông báo thời gian thực WebSocket/SSE, Notification Center, gửi Email qua SMTP |
+| **`attachment-service`** | `8005` | `attachment_db` | Quản lý chứng từ đính kèm (JPEG, PNG, PDF <= 10MB), tích hợp MinIO S3 Presigned URL và dọn file mồ côi |
+| **`notification-service`** | `8007` | `notification_db` | Đẩy thông báo thời gian thực WebSocket, Notification Center, gửi Email qua SMTP |
 | **`cron-worker`** | *Daemon* | *Stateless* | Automated Task Worker chạy ngầm kích hoạt sinh giao dịch định kỳ & gửi nhắc nhở |
 
 ---
@@ -100,14 +99,12 @@ docker exec finpulse-mysql sh -c "mysql -uroot -prootpassword < /tmp/001_wallet_
 Script migration là **idempotent** (bỏ qua nếu cột đã tồn tại). Cài mới từ đầu chỉ cần `db/init.sql`
 đã chứa sẵn cột này.
 
-### Lưu trữ ví (xoá mềm)
+### Lưu trữ, khôi phục & đối soát số dư ví
 
-`DELETE /api/finance/wallets/{wallet_id}` **không xoá cứng** mà chuyển ví sang `status = 'ARCHIVED'`
-và bỏ cờ `is_default` (theo BR-06: bảo toàn lịch sử giao dịch).
-
-- `GET /api/finance/wallets` chỉ trả các ví `ACTIVE`, nên ví vừa lưu trữ biến mất khỏi UI ngay sau khi gọi API.
-- Repository khoá dòng ví bằng `SELECT ... FOR UPDATE` trước khi cập nhật (tránh tranh chấp khi 2 request đồng thời).
-- `wallet_id` không tồn tại hoặc không thuộc user → `404 WALLET_NOT_FOUND`; gọi lưu trữ lại lần 2 vẫn `200` (idempotent).
+- `DELETE /api/finance/wallets/{wallet_id}` chuyển ví sang `status = 'ARCHIVED'` và bỏ cờ `is_default` (bảo toàn toàn bộ lịch sử giao dịch theo BR-06).
+- `GET /api/finance/wallets?include_archived=true` trả kèm danh sách ví lưu trữ; mặc định chỉ tính `total_balance` trên các ví `ACTIVE`.
+- `POST /api/finance/wallets/{wallet_id}/restore` khôi phục ví về trạng thái `ACTIVE`.
+- `POST /api/finance/wallets/{wallet_id}/adjust-balance` đối soát số dư thực tế: tự động sinh giao dịch điều chỉnh chênh lệch (`[Điều chỉnh số dư]`) và cập nhật số dư ví nguyên tử trong cùng một DB transaction.
 
 ### Connection pool: `autocommit=True` (bắt buộc)
 

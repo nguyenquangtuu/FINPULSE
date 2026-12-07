@@ -5,22 +5,21 @@
 Trong nhịp sống hiện đại, đặc biệt đối với sinh viên và người đi làm trẻ, việc kiểm soát dòng tiền cá nhân ngày càng trở nên khó khăn khi các khoản chi tiêu nhỏ lẻ diễn ra liên tục mỗi ngày thông qua cả tiền mặt lẫn ví điện tử, chuyển khoản. Tuy nhiên, phần lớn người dùng hiện nay vẫn gặp phải 3 rào cản lớn:
 1. Ghi chép thủ công rời rạc và dễ bỏ cuộc: Việc ghi chú bằng sổ tay, bảng tính Excel hoặc nhập liệu hoàn toàn thủ công trên các ứng dụng truyền thống tốn nhiều thao tác, khiến người dùng nhanh chóng nản lòng và bỏ dở việc theo dõi sau một thời gian ngắn.
 2. Thiếu cảnh báo kiểm soát bội chi kịp thời: Người dùng thường chỉ nhận ra mình đã tiêu quá tay vào cuối tháng khi tổng kết lại số liệu, thay vì được cảnh báo ngay tại thời điểm chi tiêu chạm ngưỡng nguy hiểm.
-3. Thách thức trong việc mở rộng và bảo trì vi dịch vụ (Microservices): Khi phân tách hệ thống thành các dịch vụ độc lập (xác thực, ghi chép giao dịch & ngân sách, xuất báo cáo, xử lý ảnh hóa đơn), việc tổ chức lại các miền nghiệp vụ cốt lõi vào dịch vụ tài chính hợp nhất (finance-core-service) giúp giảm thiểu các lời gọi REST API đồng bộ liên dịch vụ, đảm bảo tính nhất quán dữ liệu giao dịch và ngân sách.
-Xuất phát từ nhu cầu thực tế đó, nhóm đề xuất đề tài "Xây dựng nền tảng quản lý thu chi cá nhân thông minh và hỗ trợ lập ngân sách" áp dụng Kiến trúc Vi dịch vụ (Microservices Architecture). Hệ thống không chỉ giải quyết bài toán ghi chép, lập hạn mức ngân sách, cảnh báo vượt ngưỡng và hỗ trợ nhập liệu nhanh qua quét hóa đơn tự động (OCR), mà còn phân tách rõ ràng từng miền nghiệp vụ thành các dịch vụ độc lập (với finance-core-service quản lý tập trung giao dịch và ngân sách), đảm bảo tính dễ bảo trì và mở rộng độc lập.
+3. Thách thức trong việc mở rộng và bảo trì vi dịch vụ (Microservices): Khi phân tách hệ thống thành các dịch vụ độc lập (xác thực, ghi chép giao dịch & ngân sách, danh mục, xuất báo cáo, lưu trữ chứng từ hóa đơn, thông báo), việc tổ chức lại các miền nghiệp vụ cốt lõi vào dịch vụ tài chính hợp nhất (finance-core-service) giúp giảm thiểu các lời gọi REST API đồng bộ liên dịch vụ, đảm bảo tính nhất quán dữ liệu giao dịch và ngân sách.
+Xuất phát từ nhu cầu thực tế đó, nhóm đề xuất đề tài "Xây dựng nền tảng quản lý thu chi cá nhân thông minh và hỗ trợ lập ngân sách" áp dụng Kiến trúc Vi dịch vụ (Microservices Architecture). Hệ thống không chỉ giải quyết bài toán ghi chép, lập hạn mức ngân sách, cảnh báo vượt ngưỡng và lưu trữ chứng từ hóa đơn an toàn trên Object Storage (MinIO/S3), mà còn phân tách rõ ràng từng miền nghiệp vụ thành các dịch vụ độc lập (với finance-core-service quản lý tập trung ví, giao dịch và ngân sách), đảm bảo tính dễ bảo trì và mở rộng độc lập.
 1.2 Mục đích
 Tài liệu này đặc tả các yêu cầu phần mềm của Personal Finance & Expense Management Platform. Tài liệu xác định phạm vi, tác nhân (actors), yêu cầu chức năng, quy tắc nghiệp vụ, yêu cầu dữ liệu, yêu cầu giao diện ngoài, yêu cầu phi chức năng, ràng buộc và tiêu chí chấp nhận của hệ thống. Đây là baseline dùng cho phân tích, thiết kế kiến trúc vi dịch vụ (microservices), phát triển và kiểm thử hệ thống.
 1.3 Phạm vi sản phẩm
-Hệ thống cung cấp giải pháp tài chính cá nhân toàn diện, cho phép User quản lý thông tin cá nhân, ghi nhận và theo dõi các giao dịch thu/chi linh hoạt. Hệ thống tích hợp công nghệ quét hóa đơn tự động (OCR) hỗ trợ trích xuất thông tin nhanh chóng, thiết lập hạn mức ngân sách và cảnh báo thời gian thực. Bên cạnh đó, hệ thống hỗ trợ lưu trữ tệp tin và kết xuất báo cáo đa dạng.
+Hệ thống cung cấp giải pháp tài chính cá nhân toàn diện, cho phép User quản lý thông tin cá nhân, quản lý nhiều ví/tài khoản, ghi nhận và theo dõi các giao dịch thu/chi linh hoạt. Hệ thống hỗ trợ thiết lập hạn mức ngân sách và cảnh báo thời gian thực. Bên cạnh đó, hệ thống hỗ trợ lưu trữ tệp chứng từ an toàn và kết xuất báo cáo đa dạng.
 1.4 Trong phạm vi áp dụng
 * Đăng ký (nhập Email và Họ tên), đăng nhập không mật khẩu qua mã Email OTP và quản lý phiên làm việc.
 * Quản lý hồ sơ cá nhân, cấu hình đơn vị tiền tệ hiển thị mặc định (VND, USD) và tùy chọn giao diện.
 * Quản lý sổ ghi chép giao dịch thu chi cá nhân (đơn lẻ và định kỳ).
 * Phân cấp và quản trị danh mục thu chi mặc định và tùy biến.
 * Lập ngân sách theo danh mục/thời gian, theo dõi tiến độ chi tiêu theo thời gian thực.
+* Lưu trữ và truy xuất an toàn tệp hóa đơn chứng từ (JPEG, PNG, PDF) trên Cloud Object Storage (MinIO/S3) qua Presigned URL.
 * Thống kê dòng tiền ghi chép, trực quan hóa biểu đồ và xuất báo cáo tài chính (PDF, XLSX, CSV).
 * Hệ thống thông báo nhắc nhở ghi chép và cảnh báo vượt hạn mức ngân sách qua Email / Trung tâm thông báo thời gian thực (Real-time Notification Center) trên Web App sử dụng WebSocket/SSE.
-* Tự động bóc tách và trích xuất thông tin hóa đơn (số tiền, danh mục, ngày phát sinh, nhà cung cấp) thông qua dịch vụ OCR (ocr-service).
-* Hệ thống thông báo nhắc nhở ghi chép và cảnh báo vượt hạn mức ngân sách qua Email / Trung tâm thông báo (Notification Center).
 
 
 1.5 Thuật ngữ và định nghĩa
@@ -58,7 +57,7 @@ Nhóm tác nhân
 	Bản chất & Vai trò thực tế
 	Tác nhân chính (Con người)
 	1. User
-	Nhân vật trung tâm của toàn bộ ứng dụng. Tự quản lý hồ sơ, ghi chép thu chi, quét hóa đơn OCR, lập danh mục riêng, đặt hạn mức ngân sách và xem báo cáo của chính mình.
+	Nhân vật trung tâm của toàn bộ ứng dụng. Tự quản lý hồ sơ, ghi chép thu chi, đính kèm hóa đơn chứng từ, lập danh mục riêng, đặt hạn mức ngân sách và xem báo cáo của chính mình.
 	Tác nhân quản trị (Con người)
 	2. System Admin(Kế thừa từ User)
 	Là một User có quyền quản trị hệ thống (role = ADMIN). Quản lý dữ liệu dùng chung (bộ danh mục mặc định) và trạng thái tài khoản, không truy cập dữ liệu tài chính riêng tư của User.
@@ -67,12 +66,9 @@ Nhóm tác nhân
 	Tác nhân ngầm không có giao diện: tự động quét lịch định kỳ (Cron job) để gọi REST API sinh giao dịch lặp và gửi thông báo nhắc nhở định kỳ.
 	Tác nhân bên ngoài (Third-party APIs)
 	4. External Services
-	• External OCR: Trích xuất thông tin hóa đơn thành JSON.
-• Email Service: Gửi OTP và email cảnh báo.
+	• Email Service: Gửi OTP và email cảnh báo.
 • Cloud Storage (MinIO / S3): Lưu trữ file hóa đơn chứng từ.
 • Web Browser / WebSocket Client: Tiếp nhận và hiển thị thông báo thời gian thực.
-• Email Service: Gửi OTP và email cảnh báo.
-• Cloud Storage (MinIO / S3): Lưu trữ file hóa đơn chứng từ.
 
 
 	
@@ -100,10 +96,6 @@ Nhóm tác nhân
 * Cảnh báo bội chi đồng bộ & thời gian thực: Khi chi tiêu chạm/vượt các mốc cảnh báo (80%, 90%, 100%), finance-core-service sẽ gọi REST API sang notification-service để gửi thông báo trên Web App theo thời gian thực (WebSocket/SSE) và Email đến User.
 3.5 Nghiệp vụ Thống kê Dòng tiền & Xuất Báo cáo Tài chính
 * Thống kê & Xuất báo cáo: Tổng hợp dòng tiền ròng (Thu - Chi), trực quan hóa bằng biểu đồ cơ cấu và biến động theo thời gian; kết xuất bảng kê ra file PDF, XLSX, CSV.
-3.6 Nghiệp vụ Quét & Đọc thông tin hóa đơn tự động (OCR)
-* Tiếp nhận chứng từ: Tiếp nhận tệp ảnh hóa đơn (JPEG, PNG) từ người dùng thông qua attachment-service.
-* Trích xuất thông tin tự động (ocr-service): Kết nối External OCR / Vision API để nhận dạng chữ in trên hóa đơn và bóc tách dữ liệu cấu trúc (JSON) gồm: Số tiền, Ngày giao dịch, Tên đơn vị bán/nhà cung cấp và Gợi ý danh mục phù hợp.
-* Điền tự động và Xác nhận: Điền sẵn dữ liệu bóc tách được vào biểu mẫu nhập giao dịch (UC-04) để người dùng kiểm tra và xác nhận trước khi lưu trữ.
 
 
 4. Phân rã Chức năng Hệ thống (Microservices Architecture)
@@ -137,13 +129,9 @@ Dịch vụ (Service)
 	Kiểm tra định dạng tệp hóa đơn, lưu trữ đối tượng trên MinIO/S3 và sinh Presigned URL truy cập an toàn.
 	FR-21 → FR-23
 	User, External Services
-	ocr-service
-	Kết nối External OCR / Vision API để nhận dạng chữ in trên hóa đơn, bóc tách dữ liệu JSON (số tiền, ngày, nơi bán) và gợi ý danh mục.
-	FR-24 → FR-25
-	User, External Services
 	notification-service
 	Tiếp nhận yêu cầu REST API cảnh báo/nhắc nhở, đẩy thông báo thời gian thực qua WebSocket/SSE lên Web App, gửi Email và quản lý trung tâm thông báo (Notification Center) trên trình duyệt.
-	FR-26 → FR-28
+	FR-24 → FR-26
 	User, Automated Task Worker, External Services
 	
 
@@ -167,22 +155,19 @@ Dịch vụ (Service)
 * FR-10: Cho phép System Admin khởi tạo và duy trì bộ danh mục thu chi mặc định chuẩn hóa (Ăn uống, Mua sắm, Di chuyển, Lương, Giải trí,...) cho người dùng mới.
 * FR-11: Cho phép người dùng tự tạo mới, chỉnh sửa tên, icon, màu sắc và phân cấp danh mục Cha - Con theo nhu cầu cá nhân.
 * FR-12: Hỗ trợ ẩn/lưu trữ (Soft Delete) danh mục không còn sử dụng mà vẫn giữ nguyên tính toàn vẹn dữ liệu cho các giao dịch lịch sử gắn với danh mục đó.
-4.1.5 Dịch vụ Báo cáo & Thống kê (analytics-service)
+4.1.4 Dịch vụ Báo cáo & Thống kê (analytics-service)
 * FR-17: Tính toán tổng thu, tổng chi và mức chênh lệch thặng dư/thâm hụt theo khoảng thời gian tùy chọn.
 * FR-18: Tạo lập biểu đồ tròn cơ cấu chi tiêu theo danh mục và biểu đồ cột/đường biến động thu chi giữa các chu kỳ.
-* FR-19: Bóc tách danh mục chiếm tỷ trọng chi tiêu cao nhất và xác định ngày có biến động chi tiêu đột biến trong kỳ.
+* FR-19: Phân tích danh mục chiếm tỷ trọng chi tiêu cao nhất và xác định ngày có biến động chi tiêu đột biến trong kỳ.
 * FR-20: Xuất bảng kê giao dịch và báo cáo tài chính tổng hợp ra định dạng PDF, XLSX hoặc CSV.
-4.1.6 Dịch vụ Tệp đính kèm (attachment-service)
+4.1.5 Dịch vụ Tệp đính kèm (attachment-service)
 * FR-21: Cho phép người dùng đính kèm ảnh chụp hóa đơn (JPEG, PNG) hoặc tệp PDF (tối đa 10MB) vào giao dịch.
 * FR-22: Đẩy tệp chứng từ lên Cloud Object Storage (MinIO/S3) và cung cấp cơ chế Presigned URL có thời hạn ngắn để xem/tải an toàn.
 * FR-23: Hiển thị tệp chứng từ đính kèm theo giao dịch và xóa tệp trên kho lưu trữ khi người dùng gỡ bỏ.
-4.1.7 Dịch vụ Quét hóa đơn tự động (ocr-service)
-* FR-24: Tiếp nhận ảnh hóa đơn (JPEG, PNG) và gọi External OCR / Vision API để bóc tách dữ liệu cấu trúc (JSON) gồm: Số tiền, Ngày giao dịch và Đơn vị phát hành.
-* FR-25: Ánh xạ nội dung hóa đơn bóc tách được để đề xuất danh mục chi tiêu phù hợp và tự động điền sẵn vào biểu mẫu tạo giao dịch.
-4.1.8 Dịch vụ Thông báo (notification-service)
-* FR-26: Tự động gửi Email và thông báo trong ứng dụng nhắc người dùng cập nhật sổ thu chi theo khung giờ đã cấu hình.
-* FR-27: Cung cấp endpoint REST API để tiếp nhận yêu cầu từ finance-core-service nhằm gửi Email và thông báo cảnh báo vượt hạn mức ngân sách hoặc nhắc lịch giao dịch định kỳ.
-* FR-28: Lưu trữ danh sách thông báo trên giao diện Web App (Notification Center), đẩy thông báo thời gian thực qua kết nối WebSocket/SSE và hỗ trợ người dùng xem chi tiết, đánh dấu đã đọc hoặc xóa thông báo.
+4.1.6 Dịch vụ Thông báo (notification-service)
+* FR-24: Tự động gửi Email và thông báo trong ứng dụng nhắc người dùng cập nhật sổ thu chi theo khung giờ đã cấu hình.
+* FR-25: Cung cấp endpoint REST API để tiếp nhận yêu cầu từ finance-core-service nhằm gửi Email và thông báo cảnh báo vượt hạn mức ngân sách hoặc nhắc lịch giao dịch định kỳ.
+* FR-26: Lưu trữ danh sách thông báo trên giao diện Web App (Notification Center), đẩy thông báo thời gian thực qua kết nối WebSocket/SSE và hỗ trợ người dùng xem chi tiết, đánh dấu đã đọc hoặc xóa thông báo.
    * 5. Quy tắc Nghiệp vụ (Business Rules)
 
 
@@ -248,10 +233,6 @@ Mã UC
 	User, External Services
 	attachment-service
 	UC-10
-	Quét & Đọc thông tin hóa đơn (OCR)
-	User, External Services
-	ocr-service
-	UC-11
 	Nhận & Quản lý thông báo cảnh báo
 	User, Automated Task Worker, External Services
 	notification-service
@@ -295,19 +276,6 @@ UC-07 — Thiết lập & Giám sát ngân sách
       * Nếu tỷ lệ chi tiêu chạm hoặc vượt các mốc cảnh báo (80%, 90%, 100%), finance-core-service gọi REST API đồng bộ sang notification-service để thực hiện gửi thông báo.
       * Luồng thay thế / Ngoại lệ:
       * Hạn mức ngân sách trùng lặp cho cùng một danh mục trong cùng chu kỳ: Hệ thống nhắc nhở cập nhật hạn mức cũ thay vì tạo mới.
-UC-10 — Quét & Đọc thông tin hóa đơn (OCR)
-      * Tác nhân: User, External Services
-      * Sự kiện kích hoạt: Người dùng tải lên ảnh hóa đơn khi nhập giao dịch hoặc chọn tính năng quét hóa đơn tự động.
-      * Điều kiện tiên quyết: Tệp ảnh hóa đơn thuộc định dạng hợp lệ (JPEG, PNG) và dịch vụ ocr-service đang hoạt động.
-      * Điều kiện sau: Các thông tin số tiền, ngày phát sinh, tên nhà cung cấp và gợi ý danh mục được bóc tách và điền tự động vào biểu mẫu giao dịch.
-      * Luồng sự kiện chính:
-      * Người dùng tải ảnh hóa đơn lên hệ thống (kết nối <<include>> với UC-09: Tải lên & Quản lý hóa đơn chứng từ).
-      * ocr-service gửi tệp ảnh sang External Vision / OCR API để phân tích.
-      * External API trả về kết quả dạng JSON chứa các trường dữ liệu được bóc tách (Số tiền, Ngày giao dịch, Nhà cung cấp).
-      * ocr-service xử lý kết quả JSON và ánh xạ đề xuất danh mục thu chi tương ứng.
-      * Tự động điền thông tin vào giao diện ghi chép thu/chi (kết nối <<extend>> vào UC-04) để người dùng xem lại và xác nhận.
-      * Luồng thay thế / Ngoại lệ:
-      * Ảnh mờ hoặc gọi External API quá thời gian chờ (Timeout): Hệ thống phát thông báo không thể bóc tách dữ liệu và chuyển hướng người dùng nhập thủ công thông tin giao dịch.
 8. Yêu cầu Dữ liệu (Data Entities)
 
 
@@ -337,23 +305,14 @@ Thực thể (Entity)
       * Màn hình Nhập Email / Nhập Họ tên đăng ký / Nhập Email OTP đăng nhập trên nền tảng Web App hỗ trợ Responsive đa thiết bị (Desktop, Tablet, Mobile Browser).
       * Dashboard tổng quan tài chính Web App: tổng thu/chi, biểu đồ tương tác thu/chi theo tháng và tiến độ ngân sách.
       * Màn hình sổ giao dịch với bộ lọc tìm kiếm linh hoạt và hỗ trợ phân trang dữ liệu.
-      * Giao diện biểu mẫu thêm mới thu/chi có tính năng tải ảnh hóa đơn và tự động điền từ OCR.
-      * Trung tâm thông báo (Notification Center) tích hợp trên giao diện Web App, hiển thị tức thì các thông điệp cảnh báo vượt ngân sách và nhắc nhở nhờ truyền nhận dữ liệu thời gian thực.
+      * Giao diện biểu mẫu thêm mới thu/chi có tính năng tải lên và đính kèm tệp hóa đơn chứng từ.
+      * Trung tâm thông báo (Notification Center) tích hợp trên giao diện Web App, hiển thị tức thì các thông điệp cảnh báo vượt ngân sách và nhắc nhở nhờ truyền nhận dữ liệu thời gian thực, cùng màn hình cài đặt hạn mức ngân sách.
       * 9.2 Giao diện Lưu trữ Đối tượng (Object Storage Interface):
-      * Tương thích chuẩn API S3 (Amazon S3 / MinIO) cho tác vụ lưu trữ và truy xuất ảnh chứng từ qua Presigned URL.
+      * Tương thích chuẩn API S3 (Amazon S3 / MinIO) cho tác vụ lưu trữ và truy xuất tệp chứng từ qua Presigned URL.
       * 9.3 Giao diện Tích hợp Nội bộ & Truyền nhận Thời gian thực (Real-time Protocols & APIs):
-      * RESTful API đồng bộ (HTTP/HTTPS) qua API Gateway kết nối Web App đến các Microservices và giao tiếp nội bộ giữa các dịch vụ có cơ chế retry và timeout xử lý lỗi.
+      * RESTful API đồng bộ (HTTP/HTTPS) qua API Gateway kết nối Web App đến các Microservices và giao tiếp trực tiếp giữa các Microservices nội bộ với nhau (auth-service, finance-core-service, category-service, analytics-service, attachment-service, notification-service) có cơ chế retry và timeout xử lý lỗi.
       * Giao thức kết nối song công thời gian thực (WebSocket / Server-Sent Events - SSE): Kết nối persistent giữa trình duyệt Web App với notification-service để chủ động đẩy (push) thông báo cảnh báo và nhắc nhở lên Notification Center ngay khi phát sinh sự kiện mà không cần người dùng tải lại trang.
-      * Màn hình Nhập Email / Nhập Họ tên đăng ký / Nhập Email OTP đăng nhập hỗ trợ Responsive đa nền tảng.
-      * Dashboard tổng quan tài chính: tổng thu/chi, biểu đồ thu/chi theo tháng và tiến độ ngân sách.
-      * Màn hình sổ giao dịch với bộ lọc tìm kiếm linh hoạt và hỗ trợ phân trang.
-      * Giao diện biểu mẫu thêm mới thu/chi có tính năng tải ảnh hóa đơn và tự động điền từ OCR.
-      * Trung tâm thông báo (Notification Center) và màn hình cài đặt hạn mức ngân sách.
-      * 9.2 Giao diện Lưu trữ Đối tượng (Object Storage Interface):
-      * Tương thích chuẩn API S3 (Amazon S3 / MinIO) cho tác vụ lưu trữ và truy xuất ảnh chứng từ qua Presigned URL.
-      * 9.3 Giao diện Tích hợp Nội bộ & Xử lý Thời gian thực:
-      * RESTful API đồng bộ (HTTP/HTTPS) qua API Gateway kết nối Client đến các Microservices và giao tiếp trực tiếp giữa các Microservices nội bộ với nhau (auth-service, finance-core-service, category-service, analytics-service, attachment-service, ocr-service, notification-service) có cơ chế retry và timeout xử lý lỗi.
-      * RESTful API kết nối ocr-service với External Vision / OCR API và dịch vụ SMTP/Email gửi OTP cùng cảnh báo tới người dùng.
+      * Giao thức SMTP kết nối auth-service và notification-service với dịch vụ Email/Mailpit gửi mã OTP cùng cảnh báo tới người dùng.
 10. Yêu cầu Phi chức năng
 
 
@@ -362,13 +321,13 @@ Mã YC
 	Mô tả chi tiết
 	NFR-01
 	Hiệu năng (Performance)
-	Thời gian phản hồi cho các thao tác đọc/ghi giao dịch thông thường phải dưới 500ms; thời gian phản hồi của dịch vụ OCR trích xuất thông tin hóa đơn không vượt quá 3–5 giây trong điều kiện mạng bình thường.
+	Thời gian phản hồi cho các thao tác đọc/ghi giao dịch thông thường phải dưới 500ms trong điều kiện mạng bình thường.
 	NFR-02
 	Khả năng mở rộng (Scalability)
 	Các vi dịch vụ độc lập có khả năng mở rộng ngang (Horizontal Scaling) qua container (Docker/Kubernetes) khi lượng người dùng đồng thời tăng đột biến.
 	NFR-03
 	Tính sẵn sàng (Availability)
-	Đạt tỷ lệ uptime tối thiểu 99.5%; sự cố gián đoạn tại ocr-service hoặc attachment-service không được làm ngưng trệ việc ghi chép sổ thu chi cốt lõi.
+	Đạt tỷ lệ uptime tối thiểu 99.5%; sự cố gián đoạn tại notification-service hoặc attachment-service không được làm ngưng trệ việc ghi chép sổ thu chi cốt lõi.
 	NFR-04
 	Độ tin cậy & Toàn vẹn (Reliability)
 	Dữ liệu giao dịch tài chính tuyệt đối không bị thất thoát hoặc sai lệch; áp dụng cơ chế sao lưu dữ liệu tự động định kỳ.
@@ -392,7 +351,7 @@ Mã Ràng buộc
 	AC-01
 	Người dùng có thể sử dụng đồng thời một tài khoản trên nhiều thiết bị (Mobile Browser, Web Browser).
 	AC-02
-	Hệ thống hoạt động trực tuyến và kết nối API ổn định với các dịch vụ bên ngoài (External OCR / Vision API, Cloud Storage MinIO/S3, Email Service).
+	Hệ thống hoạt động trực tuyến và kết nối ổn định với các dịch vụ tích hợp (Cloud Storage MinIO/S3, Email Service SMTP).
 	AC-03
 	Mô hình kiến trúc ứng dụng được chia tách thành các microservices độc lập theo đúng tài liệu thiết kế.
 	AC-04
@@ -412,43 +371,34 @@ Phân vùng chức năng
 	Thiết lập ngân sách thành công; tự động tính phần trăm tiêu thụ theo thời gian thực và kích hoạt cảnh báo chính xác khi chạm ngưỡng.
 	Báo cáo (Report)
 	Dữ liệu biểu đồ trực quan, số liệu thống kê thu/chi khớp hoàn toàn với tổng giao dịch; xuất file PDF/Excel/CSV không bị lỗi font.
-	Lưu trữ & OCR
-	Tải lên hóa đơn và sinh Presigned URL an toàn; dịch vụ ocr-service gọi External API trích xuất thông tin hóa đơn chính xác.
+	Lưu trữ chứng từ (Attachment)
+	Tải lên hóa đơn chứng từ (JPEG, PNG, PDF <= 10MB) lên MinIO/S3, sinh Presigned URL truy cập an toàn và tự động dọn dẹp tệp khi gỡ bỏ.
 	Thông báo (Notification)
 	Nhận thông báo cảnh báo ngân sách thời gian thực qua WebSocket/SSE trên giao diện Web App (Notification Center) và qua Email đúng theo ngưỡng và lịch trình đã cấu hình.
 	13. Tóm tắt Ma trận Truy xuất Yêu cầu
-(Đã cập nhật lại dải mã FR-01  FR-28 và cột Tác nhân chính khớp hoàn toàn với Mục 4)
+(Đã cập nhật lại dải mã FR-01 → FR-26 và cột Tác nhân chính khớp hoàn toàn với Mục 4)
 
 
 Miền chức năng / Dịch vụ
 	Phạm vi Yêu cầu Chức năng
 	Tác nhân chính
 	Authentication (auth-service)
-	FR-01  FR-06
+	FR-01 → FR-06
 	User, System Admin
 	Finance Core (finance-core-service)
-	FR-07  FR-09, FR-13  FR-16
+	FR-07 → FR-09, FR-13 → FR-16
 	User, Automated Task Worker
 	Category (category-service)
-	FR-10  FR-12
+	FR-10 → FR-12
 	User, System Admin
-	
-
-	
-
-	
-
 	Analytics & Report (analytics-service)
-	FR-17  FR-20
+	FR-17 → FR-20
 	User
 	Attachment (attachment-service)
-	FR-21  FR-23
-	User, External Services
-	Optical Character Recognition (ocr-service)
-	FR-24  FR-25
+	FR-21 → FR-23
 	User, External Services
 	Notification (notification-service)
-	FR-26  FR-28
+	FR-24 → FR-26
 	User, Automated Task Worker, External Services
 	
 
@@ -466,39 +416,32 @@ Nhóm sơ đồ
 	1. Use Case Diagram (Phân tích chức năng)
 	1
 	Sơ đồ Use Case Tổng quát (System Use Case)
-	Thể hiện 4 tác nhân (User, System Admin kế thừa từ User, Automated Task Worker, External Services) cùng toàn bộ 11 Use Case (UC-01 → UC-11), bao gồm quan hệ <<include>> (UC-10 với UC-09) và <<extend>> (UC-10 với UC-04).
+	Thể hiện 4 tác nhân (User, System Admin kế thừa từ User, Automated Task Worker, External Services) cùng toàn bộ 10 Use Case (UC-01 → UC-10), bao gồm các quan hệ <<include>> và <<extend>> giữa giao dịch định kỳ, ngân sách và thông báo cảnh báo.
 	2. Architecture Diagram (Kiến trúc hệ thống)
 	1
 	Sơ đồ Kiến trúc Microservices (System Architecture)
-	Thể hiện luồng đi từ Client → API Gateway → 7 Microservices độc lập (với finance-core-service hợp nhất giao dịch & ngân sách) → 5 Database riêng + Redis + MinIO/S3 + Cron Job Scheduler + External Services, kết nối qua RESTful API (HTTP/HTTPS).
+	Thể hiện luồng đi từ Client → API Gateway → 6 Microservices nghiệp vụ độc lập (với finance-core-service hợp nhất ví, giao dịch & ngân sách) + Cron Worker → 5 Database riêng + MinIO/S3 + Mailpit/SMTP + Prometheus/Grafana, kết nối qua RESTful API và WebSocket.
 	3. ERD (Thiết kế dữ liệu)
 	5
 	1. ERD auth-service
-2. ERD finance-core-service (Transaction, Budget, RecurringRule)
+2. ERD finance-core-service (Wallet, Transaction, Budget, BudgetAlert, RecurringRule)
 3. ERD category-service
 4. ERD attachment-service
 5. ERD notification-service
-2. ERD transaction-service
-3. ERD category-service
-4. ERD budget-service
-5. ERD attachment-service
-
-
-	Thể hiện nguyên tắc Database-per-Service: các DB độc lập liên kết qua Logical Reference (userId, categoryId, transactionId,...). Các service analytics-service và ocr-service không dùng DB riêng.
+	Thể hiện nguyên tắc Database-per-Service: 5 DB độc lập liên kết qua Logical Reference (userId, categoryId, transactionId,...). Dịch vụ analytics-service không dùng DB riêng (Stateless).
 	4. Sequence Diagram (Thiết kế tương tác)
 	4
-	1. SD-01: Đăng nhập & Xác thực JWT (UC-02)
-2. SD-02: Quét hóa đơn OCR & MinIO/S3 (UC-10 & UC-09)
+	1. SD-01: Đăng nhập & Xác thực JWT qua Email OTP (UC-02)
+2. SD-02: Tải lên chứng từ & Cấp phát Presigned URL MinIO/S3 (UC-09)
 3. SD-03: Ghi chép & Tự động tính toán ngân sách nội bộ (UC-04 & UC-07)
 4. SD-04: Sinh giao dịch định kỳ Cron Job (FR-09)
 	Chứng minh luồng giao tiếp RESTful API giữa các dịch vụ (finance-core-service → notification-service khi chạm ngưỡng ngân sách) và xử lý ngoại lệ/timeout.
 	5. Activity Diagram (Luồng nghiệp vụ)
-	3
+	2
 	1. AD-01: Luồng Xác thực Không mật khẩu & Email OTP
-2. AD-02: Luồng Quét OCR & Nhập giao dịch
-3. AD-03: Luồng Ngân sách & Cảnh báo đa ngưỡng
+2. AD-02: Luồng Ngân sách & Cảnh báo đa ngưỡng
 	Mô tả chi tiết các điều kiện rẽ nhánh (if/else), kiểm tra quy tắc nghiệp vụ (BR-03, BR-04, BR-07, BR-08) và luồng xử lý lỗi.
 	6. Deployment Diagram (Triển khai)
 	1
 	Sơ đồ Triển khai Container (Docker Deployment)
-	Thể hiện cấu trúc đóng gói thực tế trong môi trường Docker Compose (Frontend, Gateway, 7 Services, các DB, Redis, MinIO và kết nối External API).
+	Thể hiện cấu trúc đóng gói thực tế trong môi trường Docker Compose (Frontend, API Gateway, 6 Microservices nghiệp vụ, Cron Worker, MySQL 5 DB, MinIO, Mailpit, Prometheus, Grafana và ngrok).

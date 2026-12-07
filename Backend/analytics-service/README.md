@@ -11,9 +11,10 @@ Vi dịch vụ phân tích dữ liệu tài chính và kết xuất báo cáo:
 
 ## API Endpoints
 
+- `GET /api/analytics/overview`: Tổng hợp dòng tiền, xu hướng, cơ cấu chi tiêu và điểm nổi bật (đồng bộ tên/màu danh mục cá nhân hóa của từng người dùng)
 - `GET /api/analytics/cashflow`: Dòng tiền ròng tổng quan
 - `GET /api/analytics/breakdown`: Cơ cấu chi tiêu theo danh mục
 - `GET /api/analytics/trends`: Biến động thu chi theo ngày/chu kỳ
 - `GET /api/analytics/insights`: Thống kê điểm đột biến và thói quen chi tiêu
-- `GET /api/analytics/export`: Xuất bảng kê ra tệp (`?format=csv|xlsx|pdf`)
+- `GET /api/analytics/export`: Xuất bảng kê ra tệp (`?format=csv|xlsx|pdf`, đồng bộ tên danh mục cá nhân hóa)
 - `GET /health`: Kiểm tra trạng thái hoạt động của service
