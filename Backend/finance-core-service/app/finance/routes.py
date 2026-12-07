@@ -18,7 +18,40 @@ from app.finance.repository import FinanceRepository
 from app.core.security import get_current_user_claims, verify_internal_key
 from app.core.errors import success, AppError
 
+from app.finance.catalog import get_catalog, list_banks, list_e_wallets
+from app.core.cache import cache_get_json, cache_set_json
+
 router = APIRouter()
+
+
+@router.get("/catalog/providers")
+async def get_provider_catalog(claims: dict = Depends(get_current_user_claims)):
+    cached = await cache_get_json("catalog:providers:all")
+    if cached is not None:
+        return success(data=cached)
+    data = get_catalog()
+    await cache_set_json("catalog:providers:all", data, ttl_seconds=86400)
+    return success(data=data)
+
+
+@router.get("/catalog/banks")
+async def get_bank_catalog(claims: dict = Depends(get_current_user_claims)):
+    cached = await cache_get_json("catalog:providers:banks")
+    if cached is not None:
+        return success(data=cached)
+    data = list_banks()
+    await cache_set_json("catalog:providers:banks", data, ttl_seconds=86400)
+    return success(data=data)
+
+
+@router.get("/catalog/e-wallets")
+async def get_e_wallet_catalog(claims: dict = Depends(get_current_user_claims)):
+    cached = await cache_get_json("catalog:providers:e_wallets")
+    if cached is not None:
+        return success(data=cached)
+    data = list_e_wallets()
+    await cache_set_json("catalog:providers:e_wallets", data, ttl_seconds=86400)
+    return success(data=data)
 
 def _normalize_idempotency_key(raw_key: Optional[str]) -> Optional[str]:
     if raw_key is None:
