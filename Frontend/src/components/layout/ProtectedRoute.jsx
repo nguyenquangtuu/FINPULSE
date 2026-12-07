@@ -16,10 +16,9 @@ export const ProtectedRoute = () => {
 };
 
 export const UserRoute = () => {
-  const { user, isAuthenticated, loading } = useAuth();
+  const { isAuthenticated, loading } = useAuth();
   if (loading) return <FullScreenLoader />;
   if (!isAuthenticated) return <Navigate to="/login" replace />;
-  if (user?.role === 'ADMIN') return <Navigate to="/admin" replace />;
   return <Outlet />;
 };
 
