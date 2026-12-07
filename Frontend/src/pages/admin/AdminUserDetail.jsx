@@ -96,12 +96,12 @@ export const AdminUserDetail = () => {
     setSubmitting(true);
     try {
       if (confirmAction === 'LOCK' || confirmAction === 'UNLOCK') {
-        await api.patch(`/api/auth/admin/users/${userDetail.user_id}/status`, {
+        await api.put(`/api/auth/admin/users/${userDetail.user_id}/status`, {
           status: confirmAction === 'LOCK' ? 'LOCKED' : 'ACTIVE',
         });
         showToast(confirmAction === 'LOCK' ? 'Đã khóa tài khoản' : 'Đã mở khóa tài khoản');
       } else if (confirmAction === 'ROLE') {
-        await api.patch(`/api/auth/admin/users/${userDetail.user_id}/role`, {
+        await api.put(`/api/auth/admin/users/${userDetail.user_id}/role`, {
           role: userDetail.role === 'ADMIN' ? 'USER' : 'ADMIN',
         });
         showToast('Đã cập nhật vai trò');
