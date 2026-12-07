@@ -23,9 +23,7 @@ export const TopNav = () => {
       {/* Mobile Brand + Active Page Title */}
       <div className="flex items-center gap-2.5 min-w-0">
         <Link to={isAdmin ? '/admin' : '/'} className="flex items-center gap-2 min-w-0">
-          <div className="w-7 h-7 rounded-md bg-accent-primary flex items-center justify-center text-white font-bold text-xs shadow-xs shrink-0">
-            FP
-          </div>
+          <img src="/favicon.svg" alt="FINPULSE" className="w-7 h-7 rounded-md shadow-xs shrink-0" />
           <div className="min-w-0">
             <div className="text-xs font-bold tracking-tight text-text-primary leading-tight truncate">
               {pageTitle}
