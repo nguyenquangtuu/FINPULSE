@@ -32,7 +32,7 @@ async def connect_db():
             password=settings.MYSQL_PASSWORD,
             db=settings.MYSQL_DATABASE,
             charset="utf8mb4",
-            init_command="SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci",
+            init_command="SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci, time_zone = '+07:00'",
             # autocommit=True để các câu SELECT (hàm chỉ đọc) KHÔNG mở transaction ngầm.
             # Với autocommit=False, mỗi SELECT mở một transaction REPEATABLE READ và transaction đó
             # bị giữ lại khi connection trả về pool => các request sau dùng lại connection đó sẽ đọc

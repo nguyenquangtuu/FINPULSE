@@ -5,9 +5,14 @@ from app.core.config import settings
 
 logger = logging.getLogger("attachment-service.storage")
 
+
 def get_s3_client(public: bool = False):
     host = settings.MINIO_PUBLIC_ENDPOINT if (public and settings.MINIO_PUBLIC_ENDPOINT) else settings.MINIO_ENDPOINT
-    endpoint_url = f"http://{host}"
+    if host.startswith("http://") or host.startswith("https://"):
+        endpoint_url = host
+    else:
+        scheme = "https" if settings.MINIO_SECURE else "http"
+        endpoint_url = f"{scheme}://{host}"
     return boto3.client(
         "s3",
         endpoint_url=endpoint_url,
@@ -16,6 +21,7 @@ def get_s3_client(public: bool = False):
         config=Config(signature_version="s3v4"),
         region_name="us-east-1",
     )
+
 
 def ensure_bucket_exists():
     try:
@@ -30,6 +36,7 @@ def ensure_bucket_exists():
     except Exception as e:
         logger.warning(f"Failed to verify/create MinIO bucket on startup: {e}")
 
+
 def upload_file_bytes(file_bytes: bytes, storage_key: str, content_type: str):
     s3 = get_s3_client()
     s3.put_object(
@@ -39,6 +46,7 @@ def upload_file_bytes(file_bytes: bytes, storage_key: str, content_type: str):
         ContentType=content_type,
     )
 
+
 def generate_presigned_url(storage_key: str, expires_in: int = 900) -> str:
     s3 = get_s3_client(public=True)
     return s3.generate_presigned_url(
@@ -46,6 +54,7 @@ def generate_presigned_url(storage_key: str, expires_in: int = 900) -> str:
         Params={"Bucket": settings.MINIO_BUCKET, "Key": storage_key},
         ExpiresIn=expires_in,
     )
+
 
 def delete_file_object(storage_key: str):
     s3 = get_s3_client()

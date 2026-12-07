@@ -32,7 +32,7 @@ async def connect_db():
             password=settings.MYSQL_PASSWORD,
             db=settings.MYSQL_DATABASE,
             charset="utf8mb4",
-            init_command="SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci",
+            init_command="SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci, time_zone = '+07:00'",
             autocommit=True,
             minsize=1,
             maxsize=10,

@@ -4,10 +4,11 @@ services:
     image: mysql:8.0
     container_name: finpulse-mysql
     restart: unless-stopped
-    command: --port=8552 --character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci --init-connect='SET NAMES utf8mb4'
+    command: --port=8552 --default-time-zone='+07:00' --character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci --init-connect='SET NAMES utf8mb4'
     ports:
-      - "8552:8552"
+      - "127.0.0.1:8552:8552"
     environment:
+      TZ: Asia/Ho_Chi_Minh
       MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-rootpassword}
     volumes:
       - mysql_data:/var/lib/mysql
@@ -16,6 +17,7 @@ services:
       - ./category-service/db/init.sql:/docker-entrypoint-initdb.d/03-category.sql:ro
       - ./attachment-service/db/init.sql:/docker-entrypoint-initdb.d/04-attachment.sql:ro
       - ./notification-service/db/init.sql:/docker-entrypoint-initdb.d/05-notification.sql:ro
+      - ./scripts/db_grants.sql:/docker-entrypoint-initdb.d/06-grants.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -P 8552 -uroot -p$$MYSQL_ROOT_PASSWORD --silent"]
       interval: 5s
@@ -30,8 +32,14 @@ services:
     container_name: finpulse-mailpit
     restart: unless-stopped
     ports:
-      - "1025:1025"
-      - "8025:8025"
+      - "127.0.0.1:1025:1025"
+      - "127.0.0.1:8025:8025"
+    healthcheck:
+      test: ["CMD", "/mailpit", "readyz"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 5s
     networks:
       - finpulse-net
 
@@ -40,8 +48,8 @@ services:
     container_name: finpulse-minio
     restart: unless-stopped
     ports:
-      - "9000:9000"
-      - "9001:9001"
+      - "127.0.0.1:9000:9000"
+      - "127.0.0.1:9001:9001"
     environment:
       MINIO_ROOT_USER: ${MINIO_ROOT_USER:-minioadmin}
       MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-miniopassword}
@@ -59,7 +67,8 @@ services:
     ports:
       - "3000:3000"
     depends_on:
-      - api-gateway
+      api-gateway:
+        condition: service_healthy
     networks:
       - finpulse-net
 
@@ -71,18 +80,36 @@ services:
     ports:
       - "8000:8000"
     environment:
+      TZ: Asia/Ho_Chi_Minh
       PORT: 8000
       JWT_SECRET: ${JWT_SECRET:-finpulse_jwt_super_secret_key_2026}
       INTERNAL_SERVICE_KEY: ${INTERNAL_SERVICE_KEY:-finpulse_internal_service_secret_token_2026}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000,http://127.0.0.1:3000}
       AUTH_SERVICE_URL: http://auth-service:8001
       FINANCE_SERVICE_URL: http://finance-core-service:8002
       CATEGORY_SERVICE_URL: http://category-service:8003
       ANALYTICS_SERVICE_URL: http://analytics-service:8004
       ATTACHMENT_SERVICE_URL: http://attachment-service:8005
       NOTIFICATION_SERVICE_URL: http://notification-service:8007
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
     depends_on:
-      - auth-service
-      - finance-core-service
+      auth-service:
+        condition: service_healthy
+      finance-core-service:
+        condition: service_healthy
+      category-service:
+        condition: service_healthy
+      analytics-service:
+        condition: service_healthy
+      attachment-service:
+        condition: service_healthy
+      notification-service:
+        condition: service_healthy
     networks:
       - finpulse-net
 
@@ -92,18 +119,20 @@ services:
     container_name: finpulse-auth-service
     restart: unless-stopped
     ports:
-      - "8001:8001"
+      - "127.0.0.1:8001:8001"
     environment:
+      TZ: Asia/Ho_Chi_Minh
       PORT: 8001
       MYSQL_HOST: mysql
       MYSQL_PORT: 8552
-      MYSQL_USER: root
-      MYSQL_PASSWORD: ${MYSQL_ROOT_PASSWORD:-rootpassword}
+      MYSQL_USER: ${AUTH_DB_USER:-auth_svc}
+      MYSQL_PASSWORD: ${AUTH_DB_PASSWORD:-finpulse_auth_db_pass_2026}
       MYSQL_DATABASE: auth_db
       JWT_SECRET: ${JWT_SECRET:-finpulse_jwt_super_secret_key_2026}
       JWT_ACCESS_EXPIRE_MINUTES: 60
       JWT_REFRESH_EXPIRE_DAYS: 7
       INTERNAL_SERVICE_KEY: ${INTERNAL_SERVICE_KEY:-finpulse_internal_service_secret_token_2026}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000,http://127.0.0.1:3000}
       SMTP_HOST: mailpit
       SMTP_PORT: 1025
       MAIL_FROM: noreply@finpulse.local
@@ -111,6 +140,12 @@ services:
       CATEGORY_SERVICE_URL: http://category-service:8003
       ATTACHMENT_SERVICE_URL: http://attachment-service:8005
       NOTIFICATION_SERVICE_URL: http://notification-service:8007
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8001/health', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
     depends_on:
       mysql:
         condition: service_healthy
@@ -125,19 +160,27 @@ services:
     container_name: finpulse-finance-service
     restart: unless-stopped
     ports:
-      - "8002:8002"
+      - "127.0.0.1:8002:8002"
     environment:
+      TZ: Asia/Ho_Chi_Minh
       PORT: 8002
       MYSQL_HOST: mysql
       MYSQL_PORT: 8552
-      MYSQL_USER: root
-      MYSQL_PASSWORD: ${MYSQL_ROOT_PASSWORD:-rootpassword}
+      MYSQL_USER: ${FINANCE_DB_USER:-finance_svc}
+      MYSQL_PASSWORD: ${FINANCE_DB_PASSWORD:-finpulse_finance_db_pass_2026}
       MYSQL_DATABASE: finance_db
       JWT_SECRET: ${JWT_SECRET:-finpulse_jwt_super_secret_key_2026}
       INTERNAL_SERVICE_KEY: ${INTERNAL_SERVICE_KEY:-finpulse_internal_service_secret_token_2026}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000,http://127.0.0.1:3000}
       NOTIFICATION_SERVICE_URL: http://notification-service:8007
       CATEGORY_SERVICE_URL: http://category-service:8003
       ATTACHMENT_SERVICE_URL: http://attachment-service:8005
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8002/health', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
     depends_on:
       mysql:
         condition: service_healthy
@@ -150,18 +193,26 @@ services:
     container_name: finpulse-category-service
     restart: unless-stopped
     ports:
-      - "8003:8003"
+      - "127.0.0.1:8003:8003"
     environment:
+      TZ: Asia/Ho_Chi_Minh
       PORT: 8003
       MYSQL_HOST: mysql
       MYSQL_PORT: 8552
-      MYSQL_USER: root
-      MYSQL_PASSWORD: ${MYSQL_ROOT_PASSWORD:-rootpassword}
+      MYSQL_USER: ${CATEGORY_DB_USER:-category_svc}
+      MYSQL_PASSWORD: ${CATEGORY_DB_PASSWORD:-finpulse_category_db_pass_2026}
       MYSQL_DATABASE: category_db
       JWT_SECRET: ${JWT_SECRET:-finpulse_jwt_super_secret_key_2026}
       INTERNAL_SERVICE_KEY: ${INTERNAL_SERVICE_KEY:-finpulse_internal_service_secret_token_2026}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000,http://127.0.0.1:3000}
       AUTH_SERVICE_URL: http://auth-service:8001
       FINANCE_SERVICE_URL: http://finance-core-service:8002
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8003/health', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
     depends_on:
       mysql:
         condition: service_healthy
@@ -174,15 +225,24 @@ services:
     container_name: finpulse-analytics-service
     restart: unless-stopped
     ports:
-      - "8004:8004"
+      - "127.0.0.1:8004:8004"
     environment:
+      TZ: Asia/Ho_Chi_Minh
       PORT: 8004
       JWT_SECRET: ${JWT_SECRET:-finpulse_jwt_super_secret_key_2026}
       INTERNAL_SERVICE_KEY: ${INTERNAL_SERVICE_KEY:-finpulse_internal_service_secret_token_2026}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000,http://127.0.0.1:3000}
       FINANCE_SERVICE_URL: http://finance-core-service:8002
       CATEGORY_SERVICE_URL: http://category-service:8003
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8004/health', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
     depends_on:
-      - finance-core-service
+      finance-core-service:
+        condition: service_healthy
     networks:
       - finpulse-net
 
@@ -192,16 +252,18 @@ services:
     container_name: finpulse-attachment-service
     restart: unless-stopped
     ports:
-      - "8005:8005"
+      - "127.0.0.1:8005:8005"
     environment:
+      TZ: Asia/Ho_Chi_Minh
       PORT: 8005
       MYSQL_HOST: mysql
       MYSQL_PORT: 8552
-      MYSQL_USER: root
-      MYSQL_PASSWORD: ${MYSQL_ROOT_PASSWORD:-rootpassword}
+      MYSQL_USER: ${ATTACHMENT_DB_USER:-attachment_svc}
+      MYSQL_PASSWORD: ${ATTACHMENT_DB_PASSWORD:-finpulse_attachment_db_pass_2026}
       MYSQL_DATABASE: attachment_db
       JWT_SECRET: ${JWT_SECRET:-finpulse_jwt_super_secret_key_2026}
       INTERNAL_SERVICE_KEY: ${INTERNAL_SERVICE_KEY:-finpulse_internal_service_secret_token_2026}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000,http://127.0.0.1:3000}
       AUTH_SERVICE_URL: http://auth-service:8001
       MINIO_ENDPOINT: minio:9000
       MINIO_PUBLIC_ENDPOINT: localhost:9000
@@ -209,6 +271,12 @@ services:
       MINIO_SECRET_KEY: ${MINIO_ROOT_PASSWORD:-miniopassword}
       MINIO_BUCKET: finance-attachments
       MINIO_SECURE: "false"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8005/health', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
     depends_on:
       mysql:
         condition: service_healthy
@@ -223,22 +291,30 @@ services:
     container_name: finpulse-notification-service
     restart: unless-stopped
     ports:
-      - "8007:8007"
+      - "127.0.0.1:8007:8007"
     environment:
+      TZ: Asia/Ho_Chi_Minh
       PORT: 8007
       MYSQL_HOST: mysql
       MYSQL_PORT: 8552
-      MYSQL_USER: root
-      MYSQL_PASSWORD: ${MYSQL_ROOT_PASSWORD:-rootpassword}
+      MYSQL_USER: ${NOTIFICATION_DB_USER:-notification_svc}
+      MYSQL_PASSWORD: ${NOTIFICATION_DB_PASSWORD:-finpulse_notification_db_pass_2026}
       MYSQL_DATABASE: notification_db
       JWT_SECRET: ${JWT_SECRET:-finpulse_jwt_super_secret_key_2026}
       INTERNAL_SERVICE_KEY: ${INTERNAL_SERVICE_KEY:-finpulse_internal_service_secret_token_2026}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000,http://127.0.0.1:3000}
       SMTP_HOST: mailpit
       SMTP_PORT: 1025
       MAIL_FROM: noreply@finpulse.local
       AUTH_SERVICE_URL: http://auth-service:8001
       FINANCE_SERVICE_URL: http://finance-core-service:8002
       FRONTEND_URL: ${FRONTEND_URL:-http://localhost:3000}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8007/health', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
     depends_on:
       mysql:
         condition: service_healthy
@@ -253,12 +329,21 @@ services:
     container_name: finpulse-cron-worker
     restart: unless-stopped
     environment:
+      TZ: Asia/Ho_Chi_Minh
       FINANCE_SERVICE_URL: http://finance-core-service:8002
       NOTIFICATION_SERVICE_URL: http://notification-service:8007
       INTERNAL_SERVICE_KEY: ${INTERNAL_SERVICE_KEY:-finpulse_internal_service_secret_token_2026}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import os, time; assert time.time() - os.path.getmtime('/tmp/cron_heartbeat') < 180"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
     depends_on:
-      - finance-core-service
-      - notification-service
+      finance-core-service:
+        condition: service_healthy
+      notification-service:
+        condition: service_healthy
     networks:
       - finpulse-net
 
@@ -267,7 +352,7 @@ services:
     container_name: finpulse-prometheus
     restart: unless-stopped
     ports:
-      - "9090:9090"
+      - "127.0.0.1:9090:9090"
     volumes:
       - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
       - prometheus_data:/prometheus
@@ -282,7 +367,7 @@ services:
     container_name: finpulse-grafana
     restart: unless-stopped
     ports:
-      - "3001:3000"
+      - "127.0.0.1:3001:3000"
     environment:
       GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
       GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin}
@@ -299,6 +384,8 @@ services:
   ngrok:
     image: ngrok/ngrok:latest
     container_name: finpulse-ngrok
+    profiles:
+      - tunnel
     restart: unless-stopped
     command:
       - "http"
@@ -306,7 +393,7 @@ services:
     environment:
       NGROK_AUTHTOKEN: ${NGROK_AUTHTOKEN:-}
     ports:
-      - "4040:4040"
+      - "127.0.0.1:4040:4040"
     depends_on:
       - frontend
     networks:
