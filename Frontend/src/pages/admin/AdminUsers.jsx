@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
   Plus,
   Search,
@@ -25,6 +26,7 @@ import { MobileCardsSkeleton, TableRowsSkeleton } from '../../components/common/
 
 export const AdminUsers = () => {
   const { user: currentUser } = useAuth();
+  const navigate = useNavigate();
   const { showToast } = useNotifications();
 
   const [users, setUsers] = useState([]);
@@ -59,20 +61,8 @@ export const AdminUsers = () => {
   const [userLogs, setUserLogs] = useState([]);
   const [logsLoading, setLogsLoading] = useState(false);
 
-  const openUserDetail = async (u) => {
-    setDetailUser(u);
-    setLogsLoading(true);
-    try {
-      const res = await api.get('/api/auth/admin/audit-logs?limit=50');
-      const all = res?.data?.items || res?.data || [];
-      setUserLogs(
-        all.filter((l) => l.target_label === u.email || l.admin_email === u.email).slice(0, 10)
-      );
-    } catch {
-      setUserLogs([]);
-    } finally {
-      setLogsLoading(false);
-    }
+  const openUserDetail = (u) => {
+    navigate(`/admin/users/${u.user_id}`);
   };
 
   useEffect(() => {

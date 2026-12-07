@@ -19,6 +19,7 @@ const Settings = lazy(() => import('./pages/settings/Settings').then((m) => ({ d
 
 const AdminOverview = lazy(() => import('./pages/admin/AdminOverview').then((m) => ({ default: m.AdminOverview })));
 const AdminUsers = lazy(() => import('./pages/admin/AdminUsers').then((m) => ({ default: m.AdminUsers })));
+const AdminUserDetail = lazy(() => import('./pages/admin/AdminUserDetail').then((m) => ({ default: m.AdminUserDetail })));
 const AdminCategories = lazy(() => import('./pages/admin/AdminCategories').then((m) => ({ default: m.AdminCategories })));
 const AdminBroadcast = lazy(() => import('./pages/admin/AdminBroadcast').then((m) => ({ default: m.AdminBroadcast })));
 const AdminAuditLogs = lazy(() => import('./pages/admin/AdminAuditLogs').then((m) => ({ default: m.AdminAuditLogs })));
@@ -54,6 +55,7 @@ export const App = () => {
           <Route element={<AdminRoute />}>
             <Route path="/admin" element={<AdminOverview />} />
             <Route path="/admin/users" element={<AdminUsers />} />
+            <Route path="/admin/users/:userId" element={<AdminUserDetail />} />
             <Route path="/admin/categories" element={<AdminCategories />} />
             <Route path="/admin/broadcast" element={<AdminBroadcast />} />
             <Route path="/admin/audit" element={<AdminAuditLogs />} />
