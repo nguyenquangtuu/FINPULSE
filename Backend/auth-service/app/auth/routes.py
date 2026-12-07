@@ -3,6 +3,7 @@ import hmac
 import io
 import ipaddress
 from typing import Optional
+from fastapi.encoders import jsonable_encoder
 from fastapi import APIRouter, Depends, Header, Query, Request, Response
 from fastapi.responses import JSONResponse
 from app.auth.schemas import (
@@ -114,7 +115,7 @@ async def verify_otp(payload: VerifyOtpRequest, request: Request):
         device_info=payload.device_info or "Web Browser",
         ip_address=_client_ip(request),
     )
-    resp = JSONResponse(content=success(data=result, message="Xác thực đăng nhập thành công"))
+    resp = JSONResponse(content=jsonable_encoder(success(data=result, message="Xác thực đăng nhập thành công")))
     _set_refresh_cookie(resp, result["refresh_token"], request)
     return resp
 
