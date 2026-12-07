@@ -77,12 +77,6 @@ export const getNavGroups = (unreadCount = 0) => [
     ],
   },
   {
-    title: 'Tiện ích',
-    items: [
-      { label: 'Thông báo', shortLabel: 'Thông báo', path: '/notifications', icon: Bell, badge: unreadCount },
-    ],
-  },
-  {
     title: 'Cài đặt',
     items: [
       { label: 'Cài đặt', shortLabel: 'Cài đặt', path: '/settings', icon: Settings },
