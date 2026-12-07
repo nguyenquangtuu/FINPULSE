@@ -20,7 +20,7 @@ export const AdminUserDetail = () => {
     setLoading(true);
     try {
       const [uRes, lRes] = await Promise.all([
-        api.get('/api/auth/admin/users?limit=200'),
+        api.get('/api/auth/admin/users?limit=100'),
         api.get('/api/auth/admin/audit-logs?limit=100'),
       ]);
       const users = uRes?.data?.items || uRes?.data || [];
