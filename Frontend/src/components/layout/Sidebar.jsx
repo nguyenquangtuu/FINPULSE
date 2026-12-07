@@ -53,9 +53,7 @@ export const Sidebar = ({ onClose }) => {
         onClick={onClose}
         className="h-16 flex items-center px-6 gap-2.5 shrink-0 hover:opacity-90 transition-opacity"
       >
-        <div className="w-8 h-8 rounded-lg bg-accent-primary flex items-center justify-center text-white font-bold text-sm shadow-xs">
-          FP
-        </div>
+        <img src="/favicon.svg" alt="FINPULSE" className="w-8 h-8 rounded-lg shadow-xs shrink-0" />
         <span className="font-bold text-[15px] tracking-tight text-text-primary">
           FINPULSE
         </span>
