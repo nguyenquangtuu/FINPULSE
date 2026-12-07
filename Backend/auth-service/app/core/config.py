@@ -20,6 +20,10 @@ class Settings(BaseSettings):
     
     SMTP_HOST: str = os.getenv("SMTP_HOST", "localhost")
     SMTP_PORT: int = int(os.getenv("SMTP_PORT", 1025))
+    SMTP_USERNAME: str = os.getenv("SMTP_USERNAME", "")
+    SMTP_PASSWORD: str = os.getenv("SMTP_PASSWORD", "")
+    SMTP_START_TLS: bool = os.getenv("SMTP_START_TLS", "false").lower() == "true"
+    SMTP_USE_TLS: bool = os.getenv("SMTP_USE_TLS", "false").lower() == "true"
     MAIL_FROM: str = os.getenv("MAIL_FROM", "noreply@finpulse.local")
 
 settings = Settings()

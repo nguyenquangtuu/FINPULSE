@@ -26,5 +26,9 @@ Trân trọng,
         msg,
         hostname=settings.SMTP_HOST,
         port=settings.SMTP_PORT,
+        username=settings.SMTP_USERNAME or None,
+        password=settings.SMTP_PASSWORD or None,
+        start_tls=settings.SMTP_START_TLS,
+        use_tls=settings.SMTP_USE_TLS,
     )
     logger.info("Sent %s OTP email", otp_type)
