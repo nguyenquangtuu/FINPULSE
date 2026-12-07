@@ -14,9 +14,7 @@ export const Sidebar = ({ onClose }) => {
   const location = useLocation();
   const inAdminPortal = isAdmin && location.pathname.startsWith('/admin');
 
-  const allItems = inAdminPortal
-    ? getAdminNavGroups().flatMap((g) => g.items)
-    : getNavGroups(unreadCount).flatMap((g) => g.items);
+  const navGroups = inAdminPortal ? getAdminNavGroups() : getNavGroups(unreadCount);
 
   const renderItem = (item) => {
     const Icon = item.icon;
@@ -64,8 +62,15 @@ export const Sidebar = ({ onClose }) => {
       </NavLink>
 
       {/* Navigation Items */}
-      <nav className="flex-1 overflow-y-auto px-3 pb-2 space-y-1">
-        {allItems.map(renderItem)}
+      <nav className="flex-1 overflow-y-auto px-3 pb-2 space-y-4">
+        {navGroups.map((group) => (
+          <div key={group.title} className="space-y-1">
+            <div className="px-3 text-[11px] font-semibold uppercase tracking-wider text-text-secondary/70">
+              {group.title}
+            </div>
+            {group.items.map(renderItem)}
+          </div>
+        ))}
       </nav>
 
       {isAdmin && (
