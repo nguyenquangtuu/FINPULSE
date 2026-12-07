@@ -123,7 +123,6 @@ services:
       SMTP_PASSWORD: ${SMTP_PASSWORD:-}
       SMTP_START_TLS: ${SMTP_START_TLS:-false}
       SMTP_USE_TLS: ${SMTP_USE_TLS:-false}
-      MAIL_FROM: ${MAIL_FROM:-noreply@finpulse.local}
       MAIL_FROM: noreply@finpulse.local
     depends_on:
       - mysql
@@ -243,7 +242,6 @@ services:
       SMTP_PASSWORD: ${SMTP_PASSWORD:-}
       SMTP_START_TLS: ${SMTP_START_TLS:-false}
       SMTP_USE_TLS: ${SMTP_USE_TLS:-false}
-      MAIL_FROM: ${MAIL_FROM:-noreply@finpulse.local}
       MAIL_FROM: noreply@finpulse.local
     depends_on:
       - mysql
