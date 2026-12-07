@@ -95,9 +95,10 @@ export const TransferWalletFields = ({
               type="button"
               onClick={() => onQuickAdd?.(side)}
               title="Thêm ví mới"
-              className="h-9 w-9 shrink-0 inline-flex items-center justify-center rounded border border-dashed border-accent-primary bg-bg-surface text-accent-primary hover:bg-bg-elevated transition-colors cursor-pointer"
+              aria-label="Thêm ví mới"
+              className="h-10 w-10 sm:h-9 sm:w-9 shrink-0 inline-flex items-center justify-center rounded border border-dashed border-accent-primary bg-bg-surface text-accent-primary hover:bg-bg-elevated transition-colors cursor-pointer"
             >
-              <Plus className="w-3.5 h-3.5" />
+              <Plus className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
             </button>
           )}
         </div>
@@ -126,15 +127,16 @@ export const TransferWalletFields = ({
           wallet: fromWallet,
         })}
 
-        <div className="flex items-center justify-center sm:pt-7">
+        <div className="flex items-center justify-center py-0.5 sm:py-0 sm:pt-7">
           <button
             type="button"
             onClick={swapWalletDirection}
             disabled={!canSwap}
             title="Đảo chiều: đổi ví nguồn và ví đích"
-            className="h-7 w-7 inline-flex items-center justify-center rounded-full border border-border-subtle bg-bg-elevated text-text-secondary transition-colors hover:border-accent-primary hover:text-accent-primary disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+            aria-label="Đảo chiều ví nguồn và ví đích"
+            className="h-9 w-9 sm:h-8 sm:w-8 inline-flex items-center justify-center rounded-full border border-border-subtle bg-bg-elevated text-text-secondary transition-colors hover:border-accent-primary hover:text-accent-primary disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
           >
-            <ArrowLeftRight className="w-3.5 h-3.5" />
+            <ArrowLeftRight className="w-4 h-4 sm:w-3.5 sm:h-3.5 rotate-90 sm:rotate-0 transition-transform" />
           </button>
         </div>
 

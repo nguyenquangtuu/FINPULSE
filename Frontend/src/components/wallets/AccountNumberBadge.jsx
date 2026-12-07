@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Eye, EyeOff } from 'lucide-react';
-import { groupAccountNumber, sanitizeAccountNumber } from '../../services/accountCatalog';
+import { groupAccountNumber, sanitizeAccountNumber } from '../../utils/accountNumber';
 
 /**
  * Số tài khoản dạng gọn "(3354) 👁" — mặc định chỉ hiện 4 số cuối.

@@ -24,11 +24,8 @@ import {
   WALLET_TYPE_OPTIONS,
   WALLET_ICONS,
 } from '../../components/wallets/WalletFormModal';
-import { ProviderLogo } from '../../components/wallets/ProviderLogo';
 import { AccountNumberBadge } from '../../components/wallets/AccountNumberBadge';
 import { TransferWalletFields } from '../../components/wallets/TransferWalletFields';
-import { getProviderByToken } from '../../services/accountCatalog';
-import { useAccountCatalog } from '../../hooks/useAccountCatalog';
 
 /**
  * Tên ví hiển thị trên thẻ: bỏ hậu tố "(****1234)" khi thẻ đã có AccountNumberBadge
@@ -43,8 +40,6 @@ const cleanWalletName = (wallet = {}) => {
 export const Wallets = () => {
   const { user } = useAuth();
   const { showToast } = useNotifications();
-  // Đăng ký catalog thương hiệu (ngân hàng/ví điện tử) để logo luôn là bản mới nhất
-  useAccountCatalog();
   const [wallets, setWallets] = useState([]);
   const [totalBalance, setTotalBalance] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -275,16 +270,19 @@ export const Wallets = () => {
       {/* Net Worth Summary Banner */}
       <div className="bg-bg-surface border border-border-subtle rounded-lg p-5 shadow-xs">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-          <div className="flex items-center gap-3.5">
-            <div className="w-12 h-12 rounded-lg bg-accent-primary/10 text-accent-primary flex items-center justify-center">
+          <div className="flex items-center gap-3.5 min-w-0">
+            <div className="w-12 h-12 rounded-lg bg-accent-primary/10 text-accent-primary flex items-center justify-center shrink-0">
               <Coins className="w-6 h-6" />
             </div>
-            <div>
+            <div className="min-w-0">
               <span className="text-xs text-text-secondary font-medium">Tổng tài sản khả dụng</span>
               {loading ? (
                 <Skeleton className="mt-1.5 h-7 w-44" />
               ) : (
-                <div className="text-2xl font-bold text-text-primary tabular-nums tracking-tight">
+                <div
+                  className="text-xl sm:text-2xl font-bold text-text-primary tabular-nums tracking-tight truncate"
+                  title={formatCurrency(totalBalance, 'VND')}
+                >
                   {formatCurrency(totalBalance, 'VND')}
                 </div>
               )}
@@ -305,7 +303,7 @@ export const Wallets = () => {
       </div>
 
       {/* Filter Tabs */}
-      <div className="flex border-b border-border-subtle text-xs gap-5 overflow-x-auto">
+      <div className="flex border-b border-border-subtle text-xs gap-5 overflow-x-auto no-scrollbar">
         <button
           type="button"
           onClick={() => setActiveTab('ACTIVE')}
@@ -362,7 +360,6 @@ export const Wallets = () => {
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
           {displayedWallets.map((w) => {
             const IconComponent = WALLET_ICONS[w.icon] || Wallet;
-            const provider = getProviderByToken(w.icon);
             const typeLabel = WALLET_TYPE_OPTIONS.find((t) => t.value === w.wallet_type)?.label || 'Khác';
             const isArchived = w.status === 'ARCHIVED';
 
@@ -382,34 +379,25 @@ export const Wallets = () => {
                 <div>
                   <div className="flex items-start justify-between gap-2">
                     <div className="flex items-center gap-2.5 min-w-0">
-                      {provider ? (
-                        <div
-                          className="w-9 h-9 rounded-md flex items-center justify-center shrink-0 bg-bg-elevated border border-border-subtle"
-                          title={provider.name || provider.shortName}
-                        >
-                          <ProviderLogo provider={provider} size="sm" />
-                        </div>
-                      ) : (
-                        <div
-                          className="w-9 h-9 rounded-md flex items-center justify-center shrink-0"
-                          style={{
-                            backgroundColor: `${w.color || '#10B981'}15`,
-                            color: w.color || '#10B981',
-                          }}
-                        >
-                          <IconComponent className="w-5 h-5" />
-                        </div>
-                      )}
+                      <div
+                        className="w-9 h-9 rounded-md flex items-center justify-center shrink-0"
+                        style={{
+                          backgroundColor: `${w.color || '#10B981'}15`,
+                          color: w.color || '#10B981',
+                        }}
+                      >
+                        <IconComponent className="w-5 h-5" />
+                      </div>
                       <div className="min-w-0 truncate">
                         <div className="flex items-center gap-1.5">
                           <h3 className="text-sm font-bold text-text-primary truncate">{cleanWalletName(w)}</h3>
                           {Boolean(w.is_default) && !isArchived && (
-                            <span className="text-[10px] bg-accent-primary/10 text-accent-primary font-medium px-1.5 py-0.2 rounded shrink-0">
+                            <span className="text-[10px] bg-accent-primary/10 text-accent-primary font-medium px-1.5 py-0.5 leading-none rounded shrink-0">
                               Mặc định
                             </span>
                           )}
                           {isArchived && (
-                            <span className="text-[10px] bg-bg-elevated text-text-secondary font-medium px-1.5 py-0.2 rounded shrink-0">
+                            <span className="text-[10px] bg-bg-elevated text-text-secondary font-medium px-1.5 py-0.5 leading-none rounded shrink-0">
                               Đã lưu trữ
                             </span>
                           )}
@@ -421,12 +409,12 @@ export const Wallets = () => {
                       </div>
                     </div>
 
-                    <div className="flex items-center gap-1 shrink-0">
+                    <div className="flex items-center gap-0.5 sm:gap-1 shrink-0">
                       {isArchived ? (
                         <button
                           type="button"
                           onClick={() => handleRestoreWallet(w)}
-                          className="inline-flex items-center gap-1 px-2 py-1 rounded text-xs font-medium text-accent-primary hover:bg-accent-primary/10 transition-colors cursor-pointer"
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 sm:px-2 sm:py-1 rounded text-xs font-medium text-accent-primary hover:bg-accent-primary/10 transition-colors cursor-pointer"
                           title="Khôi phục ví này"
                         >
                           <RotateCcw className="w-3.5 h-3.5" /> Khôi phục
@@ -436,52 +424,55 @@ export const Wallets = () => {
                           <button
                             type="button"
                             onClick={() => openAdjustBalanceModal(w)}
-                            className="text-text-secondary hover:text-accent-primary p-1 rounded hover:bg-bg-elevated transition-colors cursor-pointer"
+                            className="text-text-secondary hover:text-accent-primary p-2 sm:p-1.5 rounded hover:bg-bg-elevated transition-colors cursor-pointer"
                             title="Điều chỉnh số dư thực tế"
                           >
-                            <SlidersHorizontal className="w-3.5 h-3.5" />
+                            <SlidersHorizontal className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
                           </button>
                           <button
                             type="button"
                             onClick={() => openTransferModal(w.wallet_id)}
-                            className="text-text-secondary hover:text-accent-primary p-1 rounded hover:bg-bg-elevated transition-colors cursor-pointer"
+                            className="text-text-secondary hover:text-accent-primary p-2 sm:p-1.5 rounded hover:bg-bg-elevated transition-colors cursor-pointer"
                             title="Chuyển tiền từ ví này"
                           >
-                            <ArrowRightLeft className="w-3.5 h-3.5" />
+                            <ArrowRightLeft className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
                           </button>
                           <button
                             type="button"
                             onClick={() => openEditWalletModal(w)}
-                            className="text-text-secondary hover:text-accent-primary p-1 rounded hover:bg-bg-elevated transition-colors cursor-pointer"
+                            className="text-text-secondary hover:text-accent-primary p-2 sm:p-1.5 rounded hover:bg-bg-elevated transition-colors cursor-pointer"
                             title="Chỉnh sửa thông tin ví"
                           >
-                            <Edit2 className="w-3.5 h-3.5" />
+                            <Edit2 className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
                           </button>
                           <button
                             type="button"
                             onClick={() => openArchiveWalletModal(w)}
                             disabled={archiving}
-                            className="text-text-secondary hover:text-status-negative p-1 rounded hover:bg-bg-elevated transition-colors disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+                            className="text-text-secondary hover:text-status-negative p-2 sm:p-1.5 rounded hover:bg-bg-elevated transition-colors disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
                             title="Lưu trữ ví này"
                           >
-                            <Trash2 className="w-3.5 h-3.5" />
+                            <Trash2 className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
                           </button>
                         </>
                       )}
                     </div>
                   </div>
 
-                  <div className="mt-4">
+                  <div className="mt-4 min-w-0">
                     <span className="text-[11px] text-text-secondary">Số dư hiện tại</span>
-                    <div className="text-xl font-bold text-text-primary tabular-nums mt-0.5">
+                    <div
+                      className="text-lg sm:text-xl font-bold text-text-primary tabular-nums mt-0.5 truncate"
+                      title={formatCurrency(w.balance, user?.currency || 'VND')}
+                    >
                       {formatCurrency(w.balance, user?.currency || 'VND')}
                     </div>
                   </div>
                 </div>
 
-                <div className="mt-3 flex items-center justify-between text-[11px] text-text-secondary pt-2 border-t border-border-subtle/50">
-                  <span>Số dư ban đầu: {formatCurrency(w.initial_balance, user?.currency || 'VND')}</span>
-                  <span>{formatDate(w.created_at)}</span>
+                <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-[11px] text-text-secondary pt-2 border-t border-border-subtle/50">
+                  <span className="truncate">Số dư ban đầu: {formatCurrency(w.initial_balance, user?.currency || 'VND')}</span>
+                  <span className="shrink-0">{formatDate(w.created_at)}</span>
                 </div>
               </div>
             );
