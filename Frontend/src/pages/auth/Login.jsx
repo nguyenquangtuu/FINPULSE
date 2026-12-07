@@ -9,7 +9,7 @@ import { useDocumentTitle } from '../../hooks/useDocumentTitle';
 
 export const Login = () => {
   const navigate = useNavigate();
-  const { requestLogin, requestRegister, verifyOtp, isAuthenticated } = useAuth();
+  const { requestLogin, requestRegister, verifyOtp, isAuthenticated, user } = useAuth();
   useDocumentTitle(getDocumentTitle('/login'));
 
   const [mode, setMode] = useState('login'); // 'login' | 'register'
@@ -25,9 +25,9 @@ export const Login = () => {
 
   useEffect(() => {
     if (isAuthenticated) {
-      navigate('/');
+      navigate(user?.role === 'ADMIN' ? '/admin' : '/');
     }
-  }, [isAuthenticated, navigate]);
+  }, [isAuthenticated, user, navigate]);
 
   useEffect(() => {
     let timer;
@@ -90,8 +90,8 @@ export const Login = () => {
     setLoading(true);
 
     try {
-      await verifyOtp(email, otpCode);
-      navigate('/');
+      const loggedInUser = await verifyOtp(email, otpCode);
+      navigate(loggedInUser?.role === 'ADMIN' ? '/admin' : '/');
     } catch (err) {
       setError(err.message || 'Mã OTP không chính xác hoặc đã hết hạn.');
     } finally {

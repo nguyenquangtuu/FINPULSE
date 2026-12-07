@@ -1,39 +1,28 @@
 import React, { useState } from 'react';
 import {
-  Sun,
-  Moon,
   Bell,
   LogOut,
   User,
   ChevronDown,
 } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
-import { useTheme } from '../../contexts/ThemeContext';
 import { useNotifications } from '../../contexts/NotificationContext';
 import { Link, useLocation } from 'react-router-dom';
 import { getRouteTitle } from './navConfig';
 
 export const TopNav = () => {
   const { user, logout } = useAuth();
-  const { theme, setTheme } = useTheme();
   const { unreadCount } = useNotifications();
   const [profileDropdownOpen, setProfileDropdownOpen] = useState(false);
   const location = useLocation();
   const pageTitle = getRouteTitle(location.pathname);
-
-  const isDark =
-    theme === 'dark' ||
-    (theme === 'system' &&
-      typeof window !== 'undefined' &&
-      window.matchMedia('(prefers-color-scheme: dark)').matches);
-
-  const toggleTheme = () => setTheme(isDark ? 'light' : 'dark');
+  const isAdmin = user?.role === 'ADMIN';
 
   return (
-    <header className="h-14 bg-bg-surface border-b border-border-subtle flex items-center justify-between px-3.5 sm:px-6 z-20 shrink-0">
+    <header className="md:hidden h-14 bg-bg-surface border-b border-border-subtle flex items-center justify-between px-3.5 sm:px-6 z-20 shrink-0">
       {/* Mobile Brand + Active Page Title / Desktop Page Context */}
       <div className="flex items-center gap-2.5 min-w-0">
-        <Link to="/" className="md:hidden flex items-center gap-2 min-w-0">
+        <Link to={isAdmin ? '/admin' : '/'} className="md:hidden flex items-center gap-2 min-w-0">
           <div className="w-7 h-7 rounded-md bg-accent-primary flex items-center justify-center text-white font-bold text-xs shadow-xs shrink-0">
             FP
           </div>
@@ -42,7 +31,7 @@ export const TopNav = () => {
               {pageTitle}
             </div>
             <div className="text-[11px] text-text-secondary leading-tight">
-              FINPULSE &bull; {user?.currency || 'VND'}
+              FINPULSE &bull; {isAdmin ? 'ADMIN' : 'VND'}
             </div>
           </div>
         </Link>
@@ -54,28 +43,19 @@ export const TopNav = () => {
 
       {/* Right Controls */}
       <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-        {/* Single Theme Toggle Button */}
-        <button
-          type="button"
-          onClick={toggleTheme}
-          className="p-2 rounded-lg text-text-secondary hover:text-text-primary hover:bg-bg-elevated transition-colors cursor-pointer"
-          title={isDark ? 'Chuyển sang giao diện Sáng' : 'Chuyển sang giao diện Tối'}
-          aria-label={isDark ? 'Chuyển sang giao diện Sáng' : 'Chuyển sang giao diện Tối'}
-        >
-          {isDark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
-        </button>
-
-        {/* Notification Bell */}
-        <Link
-          to="/notifications"
-          className="relative p-2 rounded-lg text-text-secondary hover:text-text-primary hover:bg-bg-elevated transition-colors"
-          title="Thông báo"
-        >
-          <Bell className="w-4 h-4" />
-          {unreadCount > 0 && (
-            <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-status-negative ring-2 ring-bg-surface" />
-          )}
-        </Link>
+        {/* Notification Bell (Only for personal USER workspace) */}
+        {!isAdmin && (
+          <Link
+            to="/notifications"
+            className="relative p-2 rounded-lg text-text-secondary hover:text-text-primary hover:bg-bg-elevated transition-colors"
+            title="Thông báo"
+          >
+            <Bell className="w-4 h-4" />
+            {unreadCount > 0 && (
+              <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-status-negative ring-2 ring-bg-surface" />
+            )}
+          </Link>
+        )}
 
         {/* User Dropdown */}
         <div className="relative">
@@ -108,7 +88,7 @@ export const TopNav = () => {
                 </div>
 
                 <Link
-                  to="/settings"
+                  to={isAdmin ? '/admin/settings' : '/settings'}
                   onClick={() => setProfileDropdownOpen(false)}
                   className="flex items-center gap-2 px-3 py-2 text-text-secondary hover:text-text-primary hover:bg-bg-elevated"
                 >

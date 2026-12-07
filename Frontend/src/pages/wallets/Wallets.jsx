@@ -7,6 +7,8 @@ import {
   Trash2,
   AlertCircle,
   Coins,
+  RotateCcw,
+  SlidersHorizontal,
 } from 'lucide-react';
 import api from '../../services/api';
 import { useNotifications } from '../../contexts/NotificationContext';
@@ -16,6 +18,7 @@ import { Button } from '../../components/common/Button';
 import { Input } from '../../components/common/Input';
 import { CurrencyInput } from '../../components/common/CurrencyInput';
 import { Modal } from '../../components/common/Modal';
+import { Skeleton, CardGridSkeleton } from '../../components/common/Skeleton';
 import {
   WalletFormModal,
   WALLET_TYPE_OPTIONS,
@@ -45,12 +48,20 @@ export const Wallets = () => {
   const [wallets, setWallets] = useState([]);
   const [totalBalance, setTotalBalance] = useState(0);
   const [loading, setLoading] = useState(true);
+  const [activeTab, setActiveTab] = useState('ACTIVE'); // 'ACTIVE' | 'ARCHIVED'
 
   // Modal states
   const [walletModalOpen, setWalletModalOpen] = useState(false);
   const [walletTarget, setWalletTarget] = useState('destination');
   const [transferModalOpen, setTransferModalOpen] = useState(false);
   const [editingWallet, setEditingWallet] = useState(null);
+
+  // Adjust Balance state
+  const [adjustTarget, setAdjustTarget] = useState(null);
+  const [actualBalance, setActualBalance] = useState('');
+  const [adjustNote, setAdjustNote] = useState('');
+  const [adjusting, setAdjusting] = useState(false);
+  const [adjustError, setAdjustError] = useState('');
 
   // Archive (lưu trữ / xoá mềm) state — dùng modal xác nhận trong app thay cho window.confirm
   const [archiveTarget, setArchiveTarget] = useState(null);
@@ -68,7 +79,7 @@ export const Wallets = () => {
   const loadWallets = async () => {
     setLoading(true);
     try {
-      const res = await api.get('/api/finance/wallets');
+      const res = await api.get('/api/finance/wallets?include_archived=true');
       const data = res.data || {};
       setWallets(data.wallets || []);
       setTotalBalance(data.total_balance || 0);
@@ -106,14 +117,56 @@ export const Wallets = () => {
   };
 
   const openTransferModal = (defaultFromId = '') => {
-    const fromId = defaultFromId || (wallets[0]?.wallet_id || '');
+    const activeList = wallets.filter((w) => w.status === 'ACTIVE');
+    const fromId = defaultFromId || (activeList[0]?.wallet_id || '');
     setFromWalletId(fromId);
-    const nextWallet = wallets.find((w) => w.wallet_id !== fromId);
+    const nextWallet = activeList.find((w) => w.wallet_id !== fromId);
     setToWalletId(nextWallet ? nextWallet.wallet_id : '');
     setTransferAmount('');
     setTransferNote('');
     setTransferError('');
     setTransferModalOpen(true);
+  };
+
+  const openAdjustBalanceModal = (w) => {
+    setAdjustTarget(w);
+    setActualBalance(String(Math.round(Number(w.balance) || 0)));
+    setAdjustNote('');
+    setAdjustError('');
+  };
+
+  const handleAdjustBalance = async (e) => {
+    e.preventDefault();
+    if (!adjustTarget || adjusting) return;
+    if (actualBalance === '' || Number.isNaN(Number(actualBalance))) {
+      setAdjustError('Vui lòng nhập số dư thực tế hợp lệ');
+      return;
+    }
+    setAdjusting(true);
+    setAdjustError('');
+    try {
+      await api.post(`/api/finance/wallets/${adjustTarget.wallet_id}/adjust-balance`, {
+        actual_balance: Number(actualBalance),
+        note: adjustNote.trim() || undefined,
+      });
+      setAdjustTarget(null);
+      showToast('Đã đối soát và điều chỉnh số dư ví');
+      await loadWallets();
+    } catch (err) {
+      setAdjustError(err.message || 'Không thể điều chỉnh số dư');
+    } finally {
+      setAdjusting(false);
+    }
+  };
+
+  const handleRestoreWallet = async (w) => {
+    try {
+      await api.post(`/api/finance/wallets/${w.wallet_id}/restore`);
+      showToast('Đã khôi phục ví');
+      await loadWallets();
+    } catch (err) {
+      showToast('Không thể khôi phục ví', err.message || 'Thất bại', 'ERROR');
+    }
   };
 
   const openArchiveWalletModal = (w) => {
@@ -181,6 +234,10 @@ export const Wallets = () => {
     }
   };
 
+  const activeWallets = wallets.filter((w) => w.status !== 'ARCHIVED');
+  const archivedWallets = wallets.filter((w) => w.status === 'ARCHIVED');
+  const displayedWallets = activeTab === 'ARCHIVED' ? archivedWallets : activeWallets;
+
   return (
     <div className="space-y-6">
       {/* Page Header */}
@@ -194,7 +251,7 @@ export const Wallets = () => {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          {wallets.length >= 2 && (
+          {activeWallets.length >= 2 && (
             <Button
               variant="secondary"
               size="sm"
@@ -224,60 +281,97 @@ export const Wallets = () => {
             </div>
             <div>
               <span className="text-xs text-text-secondary font-medium">Tổng tài sản khả dụng</span>
-              <div className="text-2xl font-bold text-text-primary tabular-nums tracking-tight">
-                {formatCurrency(totalBalance, user?.currency || 'VND')}
-              </div>
+              {loading ? (
+                <Skeleton className="mt-1.5 h-7 w-44" />
+              ) : (
+                <div className="text-2xl font-bold text-text-primary tabular-nums tracking-tight">
+                  {formatCurrency(totalBalance, 'VND')}
+                </div>
+              )}
             </div>
           </div>
 
           <div className="flex items-center gap-6 border-t md:border-t-0 md:border-l border-border-subtle pt-3 md:pt-0 md:pl-6 text-xs text-text-secondary">
             <div>
               <span className="block text-[11px]">Số lượng ví</span>
-              <span className="text-sm font-semibold text-text-primary tabular-nums">{wallets.length} ví hoạt động</span>
+              <span className="text-sm font-semibold text-text-primary tabular-nums">{activeWallets.length} ví hoạt động</span>
             </div>
             <div>
               <span className="block text-[11px]">Đơn vị tiền tệ</span>
-              <span className="text-sm font-semibold text-text-primary">{user?.currency || 'VND'}</span>
+              <span className="text-sm font-semibold text-text-primary">VND</span>
             </div>
           </div>
         </div>
       </div>
 
+      {/* Filter Tabs */}
+      <div className="flex border-b border-border-subtle text-xs gap-5 overflow-x-auto">
+        <button
+          type="button"
+          onClick={() => setActiveTab('ACTIVE')}
+          className={`pb-2.5 font-medium border-b-2 transition-colors cursor-pointer whitespace-nowrap ${
+            activeTab === 'ACTIVE'
+              ? 'border-accent-primary text-accent-primary font-semibold'
+              : 'border-transparent text-text-secondary hover:text-text-primary'
+          }`}
+        >
+          Đang hoạt động ({activeWallets.length})
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveTab('ARCHIVED')}
+          className={`pb-2.5 font-medium border-b-2 transition-colors cursor-pointer whitespace-nowrap ${
+            activeTab === 'ARCHIVED'
+              ? 'border-accent-primary text-accent-primary font-semibold'
+              : 'border-transparent text-text-secondary hover:text-text-primary'
+          }`}
+        >
+          Đã lưu trữ ({archivedWallets.length})
+        </button>
+      </div>
+
       {/* Wallets Grid */}
       {loading ? (
-        <div className="py-16 text-center text-xs text-text-secondary">
-          Đang tải danh sách ví tiền...
-        </div>
-      ) : wallets.length === 0 ? (
+        <CardGridSkeleton count={3} columns={3} />
+      ) : displayedWallets.length === 0 ? (
         <div className="bg-bg-surface border border-border-subtle rounded-lg p-12 text-center">
           <Wallet className="w-10 h-10 text-text-secondary/40 mx-auto mb-3" />
           <h3 className="text-sm font-semibold text-text-primary">
-            Chưa có ví tiền hoặc tài khoản nào
+            {activeTab === 'ARCHIVED'
+              ? 'Không có ví nào trong mục lưu trữ'
+              : 'Chưa có ví tiền hoặc tài khoản nào'}
           </h3>
-          <p className="text-xs text-text-secondary mt-1 max-w-sm mx-auto">
-            Tạo các ví tiền mặt, tài khoản ngân hàng hoặc ví điện tử để bắt đầu quản lý ví tiền.
-          </p>
-          <Button
-            variant="primary"
-            size="sm"
-            className="mt-4"
-            icon={Plus}
-            onClick={() => openCreateWalletModal()}
-          >
-            Tạo ví đầu tiên
-          </Button>
+          {activeTab !== 'ARCHIVED' && (
+            <>
+              <p className="text-xs text-text-secondary mt-1 max-w-sm mx-auto">
+                Tạo các ví tiền mặt, tài khoản ngân hàng hoặc ví điện tử để bắt đầu quản lý ví tiền.
+              </p>
+              <Button
+                variant="primary"
+                size="sm"
+                className="mt-4"
+                icon={Plus}
+                onClick={() => openCreateWalletModal()}
+              >
+                Tạo ví đầu tiên
+              </Button>
+            </>
+          )}
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {wallets.map((w) => {
+          {displayedWallets.map((w) => {
             const IconComponent = WALLET_ICONS[w.icon] || Wallet;
             const provider = getProviderByToken(w.icon);
             const typeLabel = WALLET_TYPE_OPTIONS.find((t) => t.value === w.wallet_type)?.label || 'Khác';
+            const isArchived = w.status === 'ARCHIVED';
 
             return (
               <div
                 key={w.wallet_id}
-                className="bg-bg-surface border border-border-subtle rounded-lg p-5 flex flex-col justify-between hover:border-accent-primary/40 transition-colors shadow-xs relative overflow-hidden"
+                className={`bg-bg-surface border border-border-subtle rounded-lg p-5 flex flex-col justify-between hover:border-accent-primary/40 transition-colors shadow-xs relative overflow-hidden ${
+                  isArchived ? 'opacity-75' : ''
+                }`}
               >
                 {/* Accent top stripe */}
                 <div
@@ -309,9 +403,14 @@ export const Wallets = () => {
                       <div className="min-w-0 truncate">
                         <div className="flex items-center gap-1.5">
                           <h3 className="text-sm font-bold text-text-primary truncate">{cleanWalletName(w)}</h3>
-                          {Boolean(w.is_default) && (
+                          {Boolean(w.is_default) && !isArchived && (
                             <span className="text-[10px] bg-accent-primary/10 text-accent-primary font-medium px-1.5 py-0.2 rounded shrink-0">
                               Mặc định
+                            </span>
+                          )}
+                          {isArchived && (
+                            <span className="text-[10px] bg-bg-elevated text-text-secondary font-medium px-1.5 py-0.2 rounded shrink-0">
+                              Đã lưu trữ
                             </span>
                           )}
                         </div>
@@ -323,28 +422,52 @@ export const Wallets = () => {
                     </div>
 
                     <div className="flex items-center gap-1 shrink-0">
-                      <button
-                        onClick={() => openTransferModal(w.wallet_id)}
-                        className="text-text-secondary hover:text-accent-primary p-1 rounded hover:bg-bg-elevated transition-colors"
-                        title="Chuyển tiền từ ví này"
-                      >
-                        <ArrowRightLeft className="w-3.5 h-3.5" />
-                      </button>
-                      <button
-                        onClick={() => openEditWalletModal(w)}
-                        className="text-text-secondary hover:text-accent-primary p-1 rounded hover:bg-bg-elevated transition-colors"
-                        title="Chỉnh sửa thông tin ví"
-                      >
-                        <Edit2 className="w-3.5 h-3.5" />
-                      </button>
-                      <button
-                        onClick={() => openArchiveWalletModal(w)}
-                        disabled={archiving}
-                        className="text-text-secondary hover:text-status-negative p-1 rounded hover:bg-bg-elevated transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
-                        title="Lưu trữ ví này"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
+                      {isArchived ? (
+                        <button
+                          type="button"
+                          onClick={() => handleRestoreWallet(w)}
+                          className="inline-flex items-center gap-1 px-2 py-1 rounded text-xs font-medium text-accent-primary hover:bg-accent-primary/10 transition-colors cursor-pointer"
+                          title="Khôi phục ví này"
+                        >
+                          <RotateCcw className="w-3.5 h-3.5" /> Khôi phục
+                        </button>
+                      ) : (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => openAdjustBalanceModal(w)}
+                            className="text-text-secondary hover:text-accent-primary p-1 rounded hover:bg-bg-elevated transition-colors cursor-pointer"
+                            title="Điều chỉnh số dư thực tế"
+                          >
+                            <SlidersHorizontal className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => openTransferModal(w.wallet_id)}
+                            className="text-text-secondary hover:text-accent-primary p-1 rounded hover:bg-bg-elevated transition-colors cursor-pointer"
+                            title="Chuyển tiền từ ví này"
+                          >
+                            <ArrowRightLeft className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => openEditWalletModal(w)}
+                            className="text-text-secondary hover:text-accent-primary p-1 rounded hover:bg-bg-elevated transition-colors cursor-pointer"
+                            title="Chỉnh sửa thông tin ví"
+                          >
+                            <Edit2 className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => openArchiveWalletModal(w)}
+                            disabled={archiving}
+                            className="text-text-secondary hover:text-status-negative p-1 rounded hover:bg-bg-elevated transition-colors disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+                            title="Lưu trữ ví này"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </>
+                      )}
                     </div>
                   </div>
 
@@ -385,20 +508,20 @@ export const Wallets = () => {
 
           {/* Cặp ví nguồn → đích: 2 ô chung MỘT hàng, nằm TRÊN phần số tiền */}
           <TransferWalletFields
-            wallets={wallets}
+            wallets={activeWallets}
             fromWalletId={fromWalletId}
             toWalletId={toWalletId}
             onFromChange={(nextId) => {
               setFromWalletId(nextId);
               if (nextId === toWalletId) {
-                const other = wallets.find((w) => w.wallet_id !== nextId);
+                const other = activeWallets.find((w) => w.wallet_id !== nextId);
                 setToWalletId(other ? other.wallet_id : '');
               }
             }}
             onToChange={setToWalletId}
             onQuickAdd={(target) => openCreateWalletModal(target)}
             amount={transferAmount}
-            currency={user?.currency || 'VND'}
+            currency="VND"
           />
 
           <CurrencyInput
@@ -439,8 +562,80 @@ export const Wallets = () => {
         onClose={() => setWalletModalOpen(false)}
         onSuccess={handleWalletSaved}
         editingWallet={editingWallet}
-        defaultIsDefault={wallets.length === 0}
+        defaultIsDefault={activeWallets.length === 0}
       />
+
+      {/* Adjust Balance Modal */}
+      <Modal
+        isOpen={Boolean(adjustTarget)}
+        onClose={() => {
+          if (!adjusting) setAdjustTarget(null);
+        }}
+        title={`Điều chỉnh số dư: ${adjustTarget ? cleanWalletName(adjustTarget) : ''}`}
+        maxWidth="max-w-md"
+      >
+        <form onSubmit={handleAdjustBalance} className="space-y-4">
+          {adjustError && (
+            <div className="p-2.5 rounded bg-red-500/10 border border-red-500/30 text-xs text-status-negative">
+              {adjustError}
+            </div>
+          )}
+
+          <div className="p-3 rounded bg-bg-elevated border border-border-subtle text-xs flex items-center justify-between">
+            <span className="text-text-secondary">Số dư ghi sổ hiện tại</span>
+            <span className="font-semibold text-text-primary tabular-nums">
+              {formatCurrency(adjustTarget?.balance || 0, 'VND')}
+            </span>
+          </div>
+
+          <CurrencyInput
+            label="Số dư thực tế hiện có"
+            placeholder="0"
+            value={actualBalance}
+            onChange={(e) => setActualBalance(e.target.value)}
+            quickPresets
+            required
+          />
+
+          {actualBalance !== '' && adjustTarget && Number(actualBalance) !== Number(adjustTarget.balance) && (
+            <div className="text-xs text-text-secondary">
+              Chênh lệch đối soát:{' '}
+              <span
+                className={`font-semibold tabular-nums ${
+                  Number(actualBalance) - Number(adjustTarget.balance) > 0
+                    ? 'text-status-positive'
+                    : 'text-status-negative'
+                }`}
+              >
+                {Number(actualBalance) - Number(adjustTarget.balance) > 0 ? '+' : '-'}
+                {formatCurrency(Math.abs(Number(actualBalance) - Number(adjustTarget.balance)), 'VND')}
+              </span>{' '}
+              (hệ thống sẽ tự ghi nhận bút toán đối soát vào sổ giao dịch)
+            </div>
+          )}
+
+          <Input
+            label="Ghi chú đối soát"
+            placeholder="VD: Kiểm đếm tiền mặt cuối tuần"
+            value={adjustNote}
+            onChange={(e) => setAdjustNote(e.target.value)}
+          />
+
+          <div className="flex items-center justify-end gap-2 pt-2">
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() => setAdjustTarget(null)}
+              disabled={adjusting}
+            >
+              Hủy
+            </Button>
+            <Button type="submit" variant="primary" loading={adjusting}>
+              Cập nhật số dư
+            </Button>
+          </div>
+        </form>
+      </Modal>
 
       {/* Archive Wallet Confirmation Modal */}
       <Modal

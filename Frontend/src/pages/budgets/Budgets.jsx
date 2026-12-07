@@ -6,6 +6,7 @@ import {
   Calendar,
   Trash2,
   Edit2,
+  RefreshCw,
 } from 'lucide-react';
 import api from '../../services/api';
 import { useNotifications } from '../../contexts/NotificationContext';
@@ -17,13 +18,16 @@ import { CurrencyInput } from '../../components/common/CurrencyInput';
 import { Select } from '../../components/common/Select';
 import { Modal } from '../../components/common/Modal';
 import { ConfirmModal } from '../../components/common/ConfirmModal';
+import { CardGridSkeleton } from '../../components/common/Skeleton';
 
 export const Budgets = () => {
   const { user } = useAuth();
   const { showToast } = useNotifications();
   const [budgets, setBudgets] = useState([]);
   const [categories, setCategories] = useState([]);
+  const [alertThreshold, setAlertThreshold] = useState(80);
   const [loading, setLoading] = useState(true);
+  const [activeTab, setActiveTab] = useState('ACTIVE'); // 'ACTIVE' | 'EXPIRED'
   const [modalOpen, setModalOpen] = useState(false);
   const [editingBudget, setEditingBudget] = useState(null);
   const [deleteTarget, setDeleteTarget] = useState(null);
@@ -41,12 +45,16 @@ export const Budgets = () => {
   const loadData = async () => {
     setLoading(true);
     try {
-      const [bRes, cRes] = await Promise.all([
+      const [bRes, cRes, pRes] = await Promise.all([
         api.get('/api/finance/budgets'),
         api.get('/api/categories?format=flat&type=EXPENSE'),
+        api.get('/api/notifications/preferences').catch(() => ({ data: null })),
       ]);
       setBudgets(bRes.data || []);
       setCategories(cRes.data || []);
+      if (typeof pRes?.data?.alert_threshold === 'number') {
+        setAlertThreshold(pRes.data.alert_threshold);
+      }
     } catch (err) {
       console.error(err);
     } finally {
@@ -56,6 +64,44 @@ export const Budgets = () => {
 
   const toLocalYMD = (d) =>
     `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
+  const computeEndDateForPeriod = (startYmd, targetPeriod) => {
+    if (!startYmd) return '';
+    const [y, m, d] = startYmd.split('-').map(Number);
+    if (!y || !m || !d) return '';
+    const base = new Date(y, m - 1, d);
+    if (targetPeriod === 'WEEK') {
+      return toLocalYMD(new Date(y, m - 1, d + 6));
+    }
+    if (targetPeriod === 'YEAR') {
+      return toLocalYMD(new Date(y + 1, m - 1, d - 1));
+    }
+    // MONTH: if starting on the 1st, end on last day of that month; otherwise +1 month - 1 day
+    if (base.getDate() === 1) {
+      return toLocalYMD(new Date(y, m, 0));
+    }
+    return toLocalYMD(new Date(y, m, d - 1));
+  };
+
+  const openRenewModal = (b) => {
+    setEditingBudget(null);
+    setCategoryId(b.category_id || '');
+    setAmountLimit(String(Math.round(b.amount_limit)));
+    const nextPeriod = b.period || 'MONTH';
+    setPeriod(nextPeriod);
+    const prevEnd = b.end_date ? String(b.end_date).slice(0, 10) : '';
+    let nextStart = toLocalYMD(new Date());
+    if (prevEnd) {
+      const [ey, em, ed] = prevEnd.split('-').map(Number);
+      if (ey && em && ed) {
+        nextStart = toLocalYMD(new Date(ey, em - 1, ed + 1));
+      }
+    }
+    setStartDate(nextStart);
+    setEndDate(computeEndDateForPeriod(nextStart, nextPeriod));
+    setError('');
+    setModalOpen(true);
+  };
 
   useEffect(() => {
     loadData();
@@ -157,6 +203,11 @@ export const Budgets = () => {
     return acc;
   }, {});
 
+  const todayYmd = toLocalYMD(new Date());
+  const activeBudgets = budgets.filter((b) => String(b.end_date || '').slice(0, 10) >= todayYmd);
+  const expiredBudgets = budgets.filter((b) => String(b.end_date || '').slice(0, 10) < todayYmd);
+  const displayedBudgets = activeTab === 'EXPIRED' ? expiredBudgets : activeBudgets;
+
   return (
     <div className="space-y-6">
       {/* Header */}
@@ -179,37 +230,68 @@ export const Budgets = () => {
         </Button>
       </div>
 
+      {/* Period Filter Tabs */}
+      <div className="flex border-b border-border-subtle text-xs gap-5 overflow-x-auto">
+        <button
+          type="button"
+          onClick={() => setActiveTab('ACTIVE')}
+          className={`pb-2.5 font-medium border-b-2 transition-colors cursor-pointer whitespace-nowrap ${
+            activeTab === 'ACTIVE'
+              ? 'border-accent-primary text-accent-primary font-semibold'
+              : 'border-transparent text-text-secondary hover:text-text-primary'
+          }`}
+        >
+          Đang hiệu lực ({activeBudgets.length})
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveTab('EXPIRED')}
+          className={`pb-2.5 font-medium border-b-2 transition-colors cursor-pointer whitespace-nowrap ${
+            activeTab === 'EXPIRED'
+              ? 'border-accent-primary text-accent-primary font-semibold'
+              : 'border-transparent text-text-secondary hover:text-text-primary'
+          }`}
+        >
+          Đã kết thúc ({expiredBudgets.length})
+        </button>
+      </div>
+
       {/* Budgets Grid */}
       {loading ? (
-        <div className="py-16 text-center text-xs text-text-secondary">
-          Đang tải dữ liệu ngân sách...
-        </div>
-      ) : budgets.length === 0 ? (
+        <CardGridSkeleton count={3} columns={3} />
+      ) : displayedBudgets.length === 0 ? (
         <div className="bg-bg-surface border border-border-subtle rounded-lg p-12 text-center">
           <PieIcon className="w-10 h-10 text-text-secondary/40 mx-auto mb-3" />
           <h3 className="text-sm font-semibold text-text-primary">
-            Chưa có ngân sách nào được thiết lập
+            {activeTab === 'EXPIRED'
+              ? 'Chưa có kỳ ngân sách nào đã kết thúc'
+              : 'Chưa có ngân sách nào đang hiệu lực'}
           </h3>
-          <p className="text-xs text-text-secondary mt-1 max-w-sm mx-auto">
-            Hãy đặt hạn mức chi tiêu tổng thể hoặc theo danh mục để kiểm soát tài chính tốt hơn.
-          </p>
-          <Button
-            variant="primary"
-            size="sm"
-            className="mt-4"
-            icon={Plus}
-            onClick={openCreateModal}
-          >
-            Tạo ngân sách đầu tiên
-          </Button>
+          {activeTab !== 'EXPIRED' && (
+            <>
+              <p className="text-xs text-text-secondary mt-1 max-w-sm mx-auto">
+                Hãy đặt hạn mức chi tiêu tổng thể hoặc theo danh mục để kiểm soát tài chính tốt hơn.
+              </p>
+              <Button
+                variant="primary"
+                size="sm"
+                className="mt-4"
+                icon={Plus}
+                onClick={openCreateModal}
+              >
+                Tạo ngân sách đầu tiên
+              </Button>
+            </>
+          )}
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-          {budgets.map((b) => {
+          {displayedBudgets.map((b) => {
             const cat = catMap[b.category_id];
             const pct = b.percentage || 0;
             const isOver = pct >= 100;
-            const isWarning = pct >= 80 && pct < 100;
+            const isWarning = alertThreshold < 100 && pct >= alertThreshold && pct < 100;
+            const isExpired = String(b.end_date || '').slice(0, 10) < todayYmd;
 
             return (
               <div
@@ -253,8 +335,18 @@ export const Budgets = () => {
                         {pct}%
                       </span>
 
-                      {/* Edit & Delete Action Buttons */}
+                      {/* Renew, Edit & Delete Action Buttons */}
                       <div className="flex items-center gap-0.5 pl-1.5 border-l border-border-subtle">
+                        {isExpired && (
+                          <button
+                            type="button"
+                            onClick={() => openRenewModal(b)}
+                            className="text-accent-primary hover:bg-accent-primary/10 p-1 rounded transition-colors cursor-pointer"
+                            title="Gia hạn cho kỳ tiếp theo"
+                          >
+                            <RefreshCw className="w-3.5 h-3.5" />
+                          </button>
+                        )}
                         <button
                           onClick={() => openEditModal(b)}
                           className="text-text-secondary hover:text-accent-primary p-1 rounded hover:bg-bg-elevated transition-colors cursor-pointer"
@@ -367,7 +459,13 @@ export const Budgets = () => {
           <Select
             label="Chu kỳ ngân sách"
             value={period}
-            onChange={(e) => setPeriod(e.target.value)}
+            onChange={(e) => {
+              const nextP = e.target.value;
+              setPeriod(nextP);
+              if (startDate) {
+                setEndDate(computeEndDateForPeriod(startDate, nextP));
+              }
+            }}
           >
             <option value="MONTH">Hàng tháng</option>
             <option value="WEEK">Hàng tuần</option>
@@ -379,7 +477,13 @@ export const Budgets = () => {
               label="Từ ngày"
               type="date"
               value={startDate}
-              onChange={(e) => setStartDate(e.target.value)}
+              onChange={(e) => {
+                const nextStart = e.target.value;
+                setStartDate(nextStart);
+                if (nextStart) {
+                  setEndDate(computeEndDateForPeriod(nextStart, period));
+                }
+              }}
               required
             />
             <Input

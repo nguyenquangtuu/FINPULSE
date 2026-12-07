@@ -1,11 +1,11 @@
 import React, { useState, useEffect } from 'react';
 import {
   Plus,
-  Wallet,
   Search,
   Edit2,
   Trash2,
   FileText,
+  Wallet,
   ChevronLeft,
   ChevronRight,
 } from 'lucide-react';
@@ -19,8 +19,8 @@ import { Select } from '../../components/common/Select';
 import { Badge } from '../../components/common/Badge';
 import { ConfirmModal } from '../../components/common/ConfirmModal';
 import { DateRangePicker } from '../../components/common/DateRangePicker';
+import { MobileCardsSkeleton, TableRowsSkeleton } from '../../components/common/Skeleton';
 import { TransactionModal } from './TransactionModal';
-import { Link } from 'react-router-dom';
 
 export const Transactions = () => {
   const { user } = useAuth();
@@ -50,7 +50,7 @@ export const Transactions = () => {
     try {
       const [cRes, wRes] = await Promise.all([
         api.get('/api/categories?format=flat'),
-        api.get('/api/finance/wallets'),
+        api.get('/api/finance/wallets?include_archived=true'),
       ]);
       setCategories(cRes.data || []);
       setWallets(wRes.data?.wallets || []);
@@ -134,10 +134,10 @@ export const Transactions = () => {
       if (url) {
         window.open(url, '_blank');
       } else {
-        alert('Không tìm thấy tệp chứng từ.');
+        showToast('Không tìm thấy tệp chứng từ', '', 'ERROR');
       }
     } catch (err) {
-      alert('Không thể mở tệp đính kèm: ' + (err.message || 'Lỗi'));
+      showToast('Không thể mở tệp đính kèm', err.message || 'Lỗi', 'ERROR');
     }
   };
 
@@ -166,11 +166,6 @@ export const Transactions = () => {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <Link to="/wallets">
-            <Button variant="secondary" size="sm" icon={Wallet}>
-              Quản lý ví tiền
-            </Button>
-          </Link>
           <Button
             variant="primary"
             size="sm"
@@ -285,9 +280,7 @@ export const Transactions = () => {
         {/* Mobile Card View */}
         <div className="md:hidden divide-y divide-border-subtle">
           {loading ? (
-            <div className="py-12 px-4 text-center text-xs text-text-secondary">
-              Đang tải dữ liệu giao dịch...
-            </div>
+            <MobileCardsSkeleton rows={5} />
           ) : transactions.length === 0 ? (
             <div className="py-12 px-4 text-center text-xs text-text-secondary">
               Không tìm thấy giao dịch nào phù hợp với bộ lọc.
@@ -367,24 +360,22 @@ export const Transactions = () => {
                           onClick={() => handleViewAttachment(tx.attachment_id)}
                           className="inline-flex items-center gap-1 text-accent-primary hover:underline cursor-pointer shrink-0"
                         >
-                          <FileText className="w-3 h-3" /> Xem ảnh
+                          <FileText className="w-3 h-3" /> Chứng từ
                         </button>
                       )}
                     </div>
 
                     <div className="flex items-center gap-1 shrink-0">
-                      {!isTransfer && (
-                        <button
-                          onClick={() => {
-                            setSelectedTx(tx);
-                            setModalOpen(true);
-                          }}
-                          className="p-1.5 rounded text-text-secondary hover:text-accent-primary hover:bg-accent-primary/10 transition-colors cursor-pointer"
-                          title="Chỉnh sửa giao dịch"
-                        >
-                          <Edit2 className="w-3.5 h-3.5" />
-                        </button>
-                      )}
+                      <button
+                        onClick={() => {
+                          setSelectedTx(tx);
+                          setModalOpen(true);
+                        }}
+                        className="p-1.5 rounded text-text-secondary hover:text-accent-primary hover:bg-accent-primary/10 transition-colors cursor-pointer"
+                        title="Chỉnh sửa giao dịch"
+                      >
+                        <Edit2 className="w-3.5 h-3.5" />
+                      </button>
                       <button
                         onClick={() => handleDelete(tx.transaction_id)}
                         className="p-1.5 rounded text-text-secondary hover:text-status-negative hover:bg-status-negative/10 transition-colors cursor-pointer"
@@ -417,11 +408,7 @@ export const Transactions = () => {
             </thead>
             <tbody className="divide-y divide-border-subtle">
               {loading ? (
-                <tr>
-                  <td colSpan={8} className="py-12 text-center text-text-secondary">
-                    Đang tải dữ liệu giao dịch...
-                  </td>
-                </tr>
+                <TableRowsSkeleton rows={6} columns={8} />
               ) : transactions.length === 0 ? (
                 <tr>
                   <td colSpan={8} className="py-12 text-center text-text-secondary">
@@ -474,6 +461,8 @@ export const Transactions = () => {
                       <td className="py-3 px-4 whitespace-nowrap font-medium text-text-primary">
                         {isTransfer ? (
                           <span className="text-text-secondary/50">&mdash;</span>
+                        ) : !tx.category_id && String(tx.note || '').startsWith('[Điều chỉnh số dư]') ? (
+                          <span className="text-text-secondary italic">Đối soát số dư</span>
                         ) : (
                           <span className="flex items-center gap-1.5">
                             <span
@@ -497,7 +486,7 @@ export const Transactions = () => {
                             onClick={() => handleViewAttachment(tx.attachment_id)}
                             className="inline-flex items-center gap-1 text-[11px] text-accent-primary hover:underline cursor-pointer"
                           >
-                            <FileText className="w-3.5 h-3.5" /> Xem ảnh
+                            <FileText className="w-3.5 h-3.5" /> Chứng từ
                           </button>
                         ) : (
                           <span className="text-text-secondary/50">—</span>
@@ -519,18 +508,16 @@ export const Transactions = () => {
 
                       {/* Actions */}
                       <td className="py-3 px-4 text-right whitespace-nowrap">
-                        {!isTransfer && (
-                          <button
-                            onClick={() => {
-                              setSelectedTx(tx);
-                              setModalOpen(true);
-                            }}
-                            className="p-1 rounded text-text-secondary hover:text-accent-primary hover:bg-accent-primary/10 transition-colors cursor-pointer mr-1.5"
-                            title="Chỉnh sửa giao dịch"
-                          >
-                            <Edit2 className="w-4 h-4" />
-                          </button>
-                        )}
+                        <button
+                          onClick={() => {
+                            setSelectedTx(tx);
+                            setModalOpen(true);
+                          }}
+                          className="p-1 rounded text-text-secondary hover:text-accent-primary hover:bg-accent-primary/10 transition-colors cursor-pointer mr-1.5"
+                          title="Chỉnh sửa giao dịch"
+                        >
+                          <Edit2 className="w-4 h-4" />
+                        </button>
                         <button
                           onClick={() => handleDelete(tx.transaction_id)}
                           className="p-1 rounded text-text-secondary hover:text-status-negative hover:bg-status-negative/10 transition-colors cursor-pointer"

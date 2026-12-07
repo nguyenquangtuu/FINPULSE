@@ -14,6 +14,7 @@ import { Input } from '../../components/common/Input';
 import { Select } from '../../components/common/Select';
 import { Badge } from '../../components/common/Badge';
 import { Modal } from '../../components/common/Modal';
+import { CategoryColumnsSkeleton } from '../../components/common/Skeleton';
 
 const PRESET_COLORS = [
   '#247A61', // Emerald
@@ -46,7 +47,6 @@ export const Categories = () => {
   const [parentId, setParentId] = useState('');
   const [color, setColor] = useState('#247A61');
   const [icon, setIcon] = useState('folder');
-  const [isSystem, setIsSystem] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
 
@@ -73,7 +73,6 @@ export const Categories = () => {
     setParentId(parent ? parent.category_id : '');
     setColor(parent ? parent.color : '#247A61');
     setIcon('folder');
-    setIsSystem(false);
     setError('');
     setModalOpen(true);
   };
@@ -116,7 +115,6 @@ export const Categories = () => {
           color,
           icon,
           parent_id: parentId || null,
-          ...(user?.role === 'ADMIN' ? { is_system: isSystem } : {}),
         });
       }
       setModalOpen(false);
@@ -158,7 +156,7 @@ export const Categories = () => {
       showToast('Đã khôi phục danh mục');
       loadCategories();
     } catch (err) {
-      alert('Lỗi khôi phục: ' + (err.message || 'Thất bại'));
+      showToast('Không thể khôi phục danh mục', err.message || 'Thất bại', 'ERROR');
     }
   };
 
@@ -201,43 +199,47 @@ export const Categories = () => {
       </div>
 
       {/* Filter Tabs */}
-      <div className="flex flex-wrap items-center gap-2 text-xs">
+      <div className="flex border-b border-border-subtle text-xs gap-5 overflow-x-auto">
         <button
+          type="button"
           onClick={() => setActiveTab('ALL')}
-          className={`px-3 py-1.5 rounded font-medium transition-colors cursor-pointer ${
+          className={`pb-2.5 font-medium border-b-2 transition-colors cursor-pointer whitespace-nowrap ${
             activeTab === 'ALL'
-              ? 'bg-accent-primary text-white font-semibold'
-              : 'text-text-secondary hover:text-text-primary hover:bg-bg-elevated'
+              ? 'border-accent-primary text-accent-primary font-semibold'
+              : 'border-transparent text-text-secondary hover:text-text-primary'
           }`}
         >
           Tất cả ({activeCategories.length})
         </button>
         <button
+          type="button"
           onClick={() => setActiveTab('EXPENSE')}
-          className={`px-3 py-1.5 rounded font-medium transition-colors cursor-pointer ${
+          className={`pb-2.5 font-medium border-b-2 transition-colors cursor-pointer whitespace-nowrap ${
             activeTab === 'EXPENSE'
-              ? 'bg-accent-primary text-white font-semibold'
-              : 'text-text-secondary hover:text-text-primary hover:bg-bg-elevated'
+              ? 'border-accent-primary text-accent-primary font-semibold'
+              : 'border-transparent text-text-secondary hover:text-text-primary'
           }`}
         >
           Chi tiêu ({activeExpense.length})
         </button>
         <button
+          type="button"
           onClick={() => setActiveTab('INCOME')}
-          className={`px-3 py-1.5 rounded font-medium transition-colors cursor-pointer ${
+          className={`pb-2.5 font-medium border-b-2 transition-colors cursor-pointer whitespace-nowrap ${
             activeTab === 'INCOME'
-              ? 'bg-accent-primary text-white font-semibold'
-              : 'text-text-secondary hover:text-text-primary hover:bg-bg-elevated'
+              ? 'border-accent-primary text-accent-primary font-semibold'
+              : 'border-transparent text-text-secondary hover:text-text-primary'
           }`}
         >
           Thu nhập ({activeIncome.length})
         </button>
         <button
+          type="button"
           onClick={() => setActiveTab('ARCHIVED')}
-          className={`px-3 py-1.5 rounded font-medium transition-colors cursor-pointer flex items-center gap-1.5 ${
+          className={`pb-2.5 font-medium border-b-2 transition-colors cursor-pointer whitespace-nowrap ${
             activeTab === 'ARCHIVED'
-              ? 'bg-accent-primary text-white font-semibold'
-              : 'text-text-secondary hover:text-text-primary hover:bg-bg-elevated'
+              ? 'border-accent-primary text-accent-primary font-semibold'
+              : 'border-transparent text-text-secondary hover:text-text-primary'
           }`}
         >
           Đã ẩn ({archivedCategories.length})
@@ -246,9 +248,7 @@ export const Categories = () => {
 
       {/* Main Content Area */}
       {loading ? (
-        <div className="py-16 text-center text-xs text-text-secondary">
-          Đang tải dữ liệu danh mục...
-        </div>
+        <CategoryColumnsSkeleton singleColumn={activeTab !== 'ALL'} />
       ) : activeTab === 'ARCHIVED' ? (
         /* Archived Categories View */
         <div className="bg-bg-surface border border-border-subtle rounded-lg p-5 space-y-4">

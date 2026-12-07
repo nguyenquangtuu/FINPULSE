@@ -12,11 +12,13 @@ import { useNotifications } from '../../contexts/NotificationContext';
 import { formatDate } from '../../utils/formatters';
 import { Button } from '../../components/common/Button';
 import { ConfirmModal } from '../../components/common/ConfirmModal';
+import { ListSkeleton } from '../../components/common/Skeleton';
 
 export const NotificationCenter = () => {
   const navigate = useNavigate();
   const {
     notifications,
+    loading,
     unreadCount,
     markAsRead,
     markAllAsRead,
@@ -87,7 +89,7 @@ export const NotificationCenter = () => {
               Đọc tất cả
             </Button>
           )}
-          <Link to="/settings">
+          <Link to="/settings?tab=notifications">
             <Button variant="secondary" size="sm" icon={Settings}>
               Cài đặt thông báo
             </Button>
@@ -141,7 +143,9 @@ export const NotificationCenter = () => {
 
       {/* Notifications List */}
       <div className="space-y-2.5">
-        {filtered.length === 0 ? (
+        {loading ? (
+          <ListSkeleton rows={4} card />
+        ) : filtered.length === 0 ? (
           <div className="bg-bg-surface border border-border-subtle rounded-lg p-12 text-center text-xs text-text-secondary">
             <Bell className="w-8 h-8 text-text-secondary/40 mx-auto mb-2" />
             Không có thông báo nào trong danh mục này.

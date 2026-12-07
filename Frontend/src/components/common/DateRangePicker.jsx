@@ -16,21 +16,25 @@ const formatVN = (iso) => {
   return `${d}/${m}/${y}`;
 };
 
-export const DateRangePicker = ({ fromDate, toDate, onChange, mode = 'transactions' }) => {
+export const DateRangePicker = ({ fromDate, toDate, onChange, mode = 'transactions', defaultPreset }) => {
+  const initialPreset = defaultPreset || (mode === 'dashboard' ? 'month' : 'all');
   const [open, setOpen] = useState(false);
-  const [preset, setPreset] = useState(mode === 'dashboard' ? 'month' : 'all');
+  const [preset, setPreset] = useState(initialPreset);
   const [showCalendar, setShowCalendar] = useState(false);
   const [hoverDate, setHoverDate] = useState(null);
   const containerRef = useRef(null);
+  const hadRangeRef = useRef(Boolean(fromDate || toDate));
 
   const initialMonth = fromDate ? new Date(fromDate + 'T00:00:00') : new Date();
   const [viewYear, setViewYear] = useState(initialMonth.getFullYear());
   const [viewMonth, setViewMonth] = useState(initialMonth.getMonth());
 
   useEffect(() => {
-    if (!fromDate && !toDate) {
+    const hasRange = Boolean(fromDate || toDate);
+    if (!hasRange && hadRangeRef.current) {
       setPreset('all');
     }
+    hadRangeRef.current = hasRange;
   }, [fromDate, toDate]);
 
   useEffect(() => {
@@ -71,38 +75,41 @@ export const DateRangePicker = ({ fromDate, toDate, onChange, mode = 'transactio
     setPreset(type);
 
     if (type === 'all') {
-      onChange('', '');
+      onChange('', '', 'all');
       setShowCalendar(false);
       setOpen(false);
     } else if (type === 'today') {
-      onChange(today, today);
+      onChange(today, today, 'today');
       setShowCalendar(false);
       setOpen(false);
     } else if (type === '7d') {
       const start = new Date(now);
       start.setDate(now.getDate() - 6);
-      onChange(toISO(start), today);
+      onChange(toISO(start), today, '7d');
       setShowCalendar(false);
       setOpen(false);
     } else if (type === 'month') {
       const start = new Date(now.getFullYear(), now.getMonth(), 1);
-      onChange(toISO(start), today);
+      const end = mode === 'dashboard' ? toISO(new Date(now.getFullYear(), now.getMonth() + 1, 0)) : today;
+      onChange(toISO(start), end, 'month');
       setShowCalendar(false);
       setOpen(false);
     } else if (type === 'last_month') {
       const start = new Date(now.getFullYear(), now.getMonth() - 1, 1);
       const end = new Date(now.getFullYear(), now.getMonth(), 0);
-      onChange(toISO(start), toISO(end));
+      onChange(toISO(start), toISO(end), 'last_month');
       setShowCalendar(false);
       setOpen(false);
     } else if (type === '3m') {
       const start = new Date(now.getFullYear(), now.getMonth() - 2, 1);
-      onChange(toISO(start), today);
+      const end = mode === 'dashboard' ? toISO(new Date(now.getFullYear(), now.getMonth() + 1, 0)) : today;
+      onChange(toISO(start), end, '3m');
       setShowCalendar(false);
       setOpen(false);
     } else if (type === 'year') {
       const start = new Date(now.getFullYear(), 0, 1);
-      onChange(toISO(start), today);
+      const end = mode === 'dashboard' ? `${now.getFullYear()}-12-31` : today;
+      onChange(toISO(start), end, 'year');
       setShowCalendar(false);
       setOpen(false);
     } else if (type === 'custom') {
@@ -131,6 +138,7 @@ export const DateRangePicker = ({ fromDate, toDate, onChange, mode = 'transactio
   const rangeEnd = toDate || (fromDate && hoverDate && hoverDate >= fromDate ? hoverDate : '');
 
   const getLabel = () => {
+    if (preset === 'all') return 'Tất cả thời gian';
     if (preset === 'today') return 'Hôm nay';
     if (preset === '7d') return '7 ngày qua';
     if (preset === 'month') return 'Tháng này';
@@ -149,6 +157,7 @@ export const DateRangePicker = ({ fromDate, toDate, onChange, mode = 'transactio
           { key: 'last_month', label: 'Tháng trước' },
           { key: '3m', label: '3 tháng gần nhất' },
           { key: 'year', label: 'Năm nay' },
+          { key: 'all', label: 'Tất cả thời gian' },
           { key: 'custom', label: 'Tùy chọn khoảng ngày...' },
         ]
       : [

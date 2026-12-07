@@ -29,10 +29,14 @@ import { Button } from '../../components/common/Button';
 import { Select } from '../../components/common/Select';
 import { DateRangePicker } from '../../components/common/DateRangePicker';
 import { Badge } from '../../components/common/Badge';
+import { Skeleton, ListSkeleton } from '../../components/common/Skeleton';
+import { TransactionModal } from '../transactions/TransactionModal';
 
 export const Dashboard = () => {
   const { user } = useAuth();
   const [loading, setLoading] = useState(true);
+  const [txModalOpen, setTxModalOpen] = useState(false);
+  const [refreshTick, setRefreshTick] = useState(0);
   const [summary, setSummary] = useState({
     total_income: 0,
     total_expense: 0,
@@ -88,22 +92,24 @@ export const Dashboard = () => {
 
   useEffect(() => {
     const fetchDashboardData = async () => {
+      setLoading(true);
       try {
         const params = getDateRange(period);
-        const [cashflowRes, transRes, budgetRes, breakdownRes, trendRes, walletRes] = await Promise.allSettled([
-          api.get('/api/analytics/cashflow', { params }),
+        const [analyticsRes, transRes, budgetRes, walletRes] = await Promise.allSettled([
+          api.get('/api/analytics/overview', { params }),
           api.get('/api/finance/transactions', { params: { limit: 6, ...params } }),
           api.get('/api/finance/budgets'),
-          api.get('/api/analytics/breakdown', { params }),
-          api.get('/api/analytics/trends', { params }),
           api.get('/api/finance/wallets'),
         ]);
 
-        if (cashflowRes.status === 'fulfilled') setSummary(cashflowRes.value.data);
+        if (analyticsRes.status === 'fulfilled') {
+          const aData = analyticsRes.value.data || {};
+          if (aData.cashflow) setSummary(aData.cashflow);
+          setBreakdown(aData.breakdown || []);
+          setTrends(aData.trends || []);
+        }
         if (transRes.status === 'fulfilled') setRecentTransactions(transRes.value.data.items || []);
         if (budgetRes.status === 'fulfilled') setBudgets(budgetRes.value.data || []);
-        if (breakdownRes.status === 'fulfilled') setBreakdown(breakdownRes.value.data || []);
-        if (trendRes.status === 'fulfilled') setTrends(trendRes.value.data || []);
         if (walletRes.status === 'fulfilled') {
           const wData = walletRes.value.data || {};
           setWallets(wData.wallets || []);
@@ -117,7 +123,7 @@ export const Dashboard = () => {
     };
 
     fetchDashboardData();
-  }, [period, customFrom, customTo]);
+  }, [period, customFrom, customTo, refreshTick]);
 
   // Compute remaining budget (avoid double-counting global + category budgets)
   const overallBudgets = budgets.filter((b) => !b.category_id);
@@ -145,22 +151,26 @@ export const Dashboard = () => {
             mode="dashboard"
             fromDate={customFrom}
             toDate={customTo}
-            onChange={(from, to) => {
-              setPeriod('CUSTOM');
-              setCustomFrom(from);
-              setCustomTo(to);
+            onChange={(from, to, presetKey) => {
+              if (presetKey === 'all') {
+                setPeriod('ALL');
+                setCustomFrom('');
+                setCustomTo('');
+              } else {
+                setPeriod('CUSTOM');
+                setCustomFrom(from);
+                setCustomTo(to);
+              }
             }}
           />
-          <Link to="/wallets">
-            <Button variant="secondary" size="sm" icon={Wallet}>
-              Ví tiền
-            </Button>
-          </Link>
-          <Link to="/transactions">
-            <Button variant="primary" size="sm" icon={Plus}>
-              Ghi giao dịch
-            </Button>
-          </Link>
+          <Button
+            variant="primary"
+            size="sm"
+            icon={Plus}
+            onClick={() => setTxModalOpen(true)}
+          >
+            Ghi giao dịch
+          </Button>
         </div>
       </div>
 
@@ -172,15 +182,24 @@ export const Dashboard = () => {
             <span>Tổng tài sản</span>
             <Wallet className="w-4 h-4 text-accent-primary" />
           </div>
-          <div className="mt-2 text-xl font-bold text-text-primary tabular-nums">
-            {formatCurrency(netWorth, user?.currency)}
-          </div>
-          <div className="mt-1 flex items-center justify-between text-xs text-text-secondary">
-            <span>{wallets.length} ví hoạt động</span>
-            <Link to="/wallets" className="text-accent-primary hover:underline font-medium text-[11px]">
-              Quản lý ví &rarr;
-            </Link>
-          </div>
+          {loading ? (
+            <>
+              <Skeleton className="mt-2.5 h-6 w-36" />
+              <Skeleton className="mt-2 h-3.5 w-28" />
+            </>
+          ) : (
+            <>
+              <div className="mt-2 text-xl font-bold text-text-primary tabular-nums">
+                {formatCurrency(netWorth, user?.currency)}
+              </div>
+              <div className="mt-1 flex items-center justify-between text-xs text-text-secondary">
+                <span>{wallets.length} ví hoạt động</span>
+                <Link to="/wallets" className="text-accent-primary hover:underline font-medium text-[11px]">
+                  Quản lý ví &rarr;
+                </Link>
+              </div>
+            </>
+          )}
         </div>
 
         {/* Metric 2: Total Income */}
@@ -189,12 +208,21 @@ export const Dashboard = () => {
             <span>Tổng thu nhập kỳ này</span>
             <ArrowDownLeft className="w-4 h-4 text-status-positive" />
           </div>
-          <div className="mt-2 text-xl font-bold text-status-positive tabular-nums">
-            +{formatCurrency(summary.total_income, user?.currency)}
-          </div>
-          <div className="mt-1 text-xs text-text-secondary">
-            Đã ghi nhận trong kỳ
-          </div>
+          {loading ? (
+            <>
+              <Skeleton className="mt-2.5 h-6 w-36" />
+              <Skeleton className="mt-2 h-3.5 w-28" />
+            </>
+          ) : (
+            <>
+              <div className="mt-2 text-xl font-bold text-status-positive tabular-nums">
+                +{formatCurrency(summary.total_income, user?.currency)}
+              </div>
+              <div className="mt-1 text-xs text-text-secondary">
+                Đã ghi nhận trong kỳ
+              </div>
+            </>
+          )}
         </div>
 
         {/* Metric 3: Total Expenses */}
@@ -203,12 +231,21 @@ export const Dashboard = () => {
             <span>Tổng chi tiêu kỳ này</span>
             <ArrowUpRight className="w-4 h-4 text-status-negative" />
           </div>
-          <div className="mt-2 text-xl font-bold text-status-negative tabular-nums">
-            -{formatCurrency(summary.total_expense, user?.currency)}
-          </div>
-          <div className="mt-1 text-xs text-text-secondary">
-            Đã chi trong kỳ
-          </div>
+          {loading ? (
+            <>
+              <Skeleton className="mt-2.5 h-6 w-36" />
+              <Skeleton className="mt-2 h-3.5 w-28" />
+            </>
+          ) : (
+            <>
+              <div className="mt-2 text-xl font-bold text-status-negative tabular-nums">
+                -{formatCurrency(summary.total_expense, user?.currency)}
+              </div>
+              <div className="mt-1 text-xs text-text-secondary">
+                Đã chi trong kỳ
+              </div>
+            </>
+          )}
         </div>
 
         {/* Metric 4: Remaining Budget */}
@@ -217,47 +254,23 @@ export const Dashboard = () => {
             <span>Hạn mức ngân sách còn lại</span>
             <PieChartIcon className="w-4 h-4 text-status-warning" />
           </div>
-          <div className="mt-2 text-xl font-bold text-text-primary tabular-nums">
-            {formatCurrency(totalBudgetRemaining, user?.currency)}
-          </div>
-          <div className="mt-1 text-xs text-text-secondary">
-            Đã tiêu {totalBudgetLimit > 0 ? ((totalBudgetSpent / totalBudgetLimit) * 100).toFixed(0) : 0}% ngân sách
-          </div>
+          {loading ? (
+            <>
+              <Skeleton className="mt-2.5 h-6 w-36" />
+              <Skeleton className="mt-2 h-3.5 w-32" />
+            </>
+          ) : (
+            <>
+              <div className="mt-2 text-xl font-bold text-text-primary tabular-nums">
+                {formatCurrency(totalBudgetRemaining, user?.currency)}
+              </div>
+              <div className="mt-1 text-xs text-text-secondary">
+                Đã tiêu {totalBudgetLimit > 0 ? ((totalBudgetSpent / totalBudgetLimit) * 100).toFixed(0) : 0}% ngân sách
+              </div>
+            </>
+          )}
         </div>
       </div>
-
-      {/* Wallets Quick Balance Strip */}
-      {wallets.length > 0 && (
-        <div className="bg-bg-surface border border-border-subtle rounded-lg p-3.5 flex flex-wrap items-center justify-between gap-3 shadow-xs">
-          <div className="flex items-center gap-2 text-xs font-semibold text-text-primary">
-            <Wallet className="w-4 h-4 text-accent-primary" />
-            <span>Ví tiền:</span>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            {wallets.map((w) => (
-              <div
-                key={w.wallet_id}
-                className="flex items-center gap-1.5 px-2.5 py-1 rounded bg-bg-elevated border border-border-subtle text-xs"
-              >
-                <span
-                  className="w-2 h-2 rounded-full shrink-0"
-                  style={{ backgroundColor: w.color || '#10B981' }}
-                />
-                <span className="text-text-secondary">{w.name}:</span>
-                <span className="font-semibold text-text-primary tabular-nums">
-                  {formatCurrency(w.balance, user?.currency || 'VND')}
-                </span>
-              </div>
-            ))}
-          </div>
-          <Link
-            to="/wallets"
-            className="text-xs text-accent-primary hover:underline font-medium ml-auto"
-          >
-            Chuyển tiền / Thêm ví &rarr;
-          </Link>
-        </div>
-      )}
 
       {/* Main Charts Grid */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
@@ -265,7 +278,7 @@ export const Dashboard = () => {
         <div className="lg:col-span-2 bg-bg-surface border border-border-subtle rounded-lg p-5">
           <div className="flex items-center justify-between mb-4">
             <h2 className="text-sm font-semibold text-text-primary">
-              Biến động Thu - Chi theo ngày
+              Biến động thu chi theo ngày
             </h2>
             <div className="flex items-center gap-3 text-xs">
               <span className="flex items-center gap-1.5 text-text-secondary">
@@ -278,7 +291,9 @@ export const Dashboard = () => {
           </div>
 
           <div className="h-64 w-full">
-            {trends.length === 0 ? (
+            {loading ? (
+              <Skeleton className="h-full w-full rounded-lg" />
+            ) : trends.length === 0 ? (
               <div className="h-full flex items-center justify-center text-xs text-text-secondary">
                 Chưa có dữ liệu giao dịch trong chu kỳ
               </div>
@@ -333,7 +348,9 @@ export const Dashboard = () => {
           </div>
 
           <div className="h-48 w-full relative flex items-center justify-center">
-            {breakdown.length === 0 ? (
+            {loading ? (
+              <Skeleton className="h-36 w-36 rounded-full" />
+            ) : breakdown.length === 0 ? (
               <div className="text-xs text-text-secondary">Chưa có giao dịch chi tiêu</div>
             ) : (
               <ResponsiveContainer width="100%" height="100%">
@@ -407,8 +424,11 @@ export const Dashboard = () => {
             </Link>
           </div>
 
-          <div className="divide-y divide-border-subtle">
-            {recentTransactions.length === 0 ? (
+          {loading ? (
+            <ListSkeleton rows={5} />
+          ) : (
+            <div className="divide-y divide-border-subtle">
+              {recentTransactions.length === 0 ? (
               <div className="py-8 text-center text-xs text-text-secondary">
                 Chưa có giao dịch nào. Nhấn "Ghi giao dịch" để bắt đầu!
               </div>
@@ -461,7 +481,8 @@ export const Dashboard = () => {
                 );
               })
             )}
-          </div>
+            </div>
+          )}
         </div>
 
         {/* Budget Health Progress */}
@@ -479,7 +500,21 @@ export const Dashboard = () => {
           </div>
 
           <div className="space-y-4">
-            {budgets.length === 0 ? (
+            {loading ? (
+              Array.from({ length: 3 }).map((_, idx) => (
+                <div key={idx} className="space-y-2">
+                  <div className="flex items-center justify-between">
+                    <Skeleton className="h-3.5 w-32" />
+                    <Skeleton className="h-3.5 w-28" />
+                  </div>
+                  <Skeleton className="h-2 w-full rounded-full" />
+                  <div className="flex items-center justify-between">
+                    <Skeleton className="h-3 w-20" />
+                    <Skeleton className="h-3 w-16" />
+                  </div>
+                </div>
+              ))
+            ) : budgets.length === 0 ? (
               <div className="py-8 text-center text-xs text-text-secondary">
                 Chưa thiết lập ngân sách. Nhấn "Quản lý" để thêm hạn mức!
               </div>
@@ -535,6 +570,12 @@ export const Dashboard = () => {
           </div>
         </div>
       </div>
+
+      <TransactionModal
+        isOpen={txModalOpen}
+        onClose={() => setTxModalOpen(false)}
+        onSuccess={() => setRefreshTick((t) => t + 1)}
+      />
     </div>
   );
 };

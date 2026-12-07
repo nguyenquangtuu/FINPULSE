@@ -17,6 +17,7 @@ import { Select } from '../../components/common/Select';
 import { Badge } from '../../components/common/Badge';
 import { Modal } from '../../components/common/Modal';
 import { ConfirmModal } from '../../components/common/ConfirmModal';
+import { MobileCardsSkeleton, TableRowsSkeleton } from '../../components/common/Skeleton';
 
 export const RecurringTransactions = () => {
   const { user } = useAuth();
@@ -55,7 +56,7 @@ export const RecurringTransactions = () => {
       const [cRes, rRes, wRes] = await Promise.all([
         api.get('/api/categories?format=flat'),
         api.get('/api/finance/recurring'),
-        api.get('/api/finance/wallets'),
+        api.get('/api/finance/wallets?include_archived=true'),
       ]);
       setCategories(cRes.data || []);
       setRules(rRes.data || []);
@@ -221,9 +222,7 @@ export const RecurringTransactions = () => {
         {/* Mobile Card View */}
         <div className="md:hidden divide-y divide-border-subtle">
           {loading ? (
-            <div className="py-12 px-4 text-center text-xs text-text-secondary">
-              Đang tải danh sách giao dịch định kỳ...
-            </div>
+            <MobileCardsSkeleton rows={4} />
           ) : rules.length === 0 ? (
             <div className="py-12 px-4 text-center text-xs text-text-secondary">
               Chưa có quy tắc giao dịch định kỳ nào. Nhấn &ldquo;Tạo quy tắc mới&rdquo; để bắt đầu.
@@ -235,6 +234,8 @@ export const RecurringTransactions = () => {
                 rule.category_name ||
                 categories.find((c) => c.category_id === rule.category_id)?.name ||
                 'Chưa phân loại';
+              const wObj = wallets.find((w) => w.wallet_id === rule.wallet_id);
+              const walletName = wObj ? wObj.name : 'Ví mặc định';
               return (
                 <div key={rule.recurring_id} className="p-3.5 space-y-2">
                   <div className="flex items-start justify-between gap-2">
@@ -250,8 +251,8 @@ export const RecurringTransactions = () => {
                       <div className="mt-1.5 text-xs font-semibold text-text-primary truncate">
                         {rule.note || catName}
                       </div>
-                      <div className="text-[11px] text-text-secondary mt-0.5">
-                        {catName} &bull; {frequencyLabel[rule.frequency] || rule.frequency}
+                      <div className="text-[11px] text-text-secondary mt-0.5 truncate">
+                        {catName} &bull; {walletName} &bull; {frequencyLabel[rule.frequency] || rule.frequency}
                       </div>
                     </div>
                     <div
@@ -305,6 +306,7 @@ export const RecurringTransactions = () => {
                 <th className="py-3 px-4">Ghi chú</th>
                 <th className="py-3 px-4">Loại</th>
                 <th className="py-3 px-4">Danh mục</th>
+                <th className="py-3 px-4">Ví</th>
                 <th className="py-3 px-4">Tần suất</th>
                 <th className="py-3 px-4">Ngày chạy tiếp theo</th>
                 <th className="py-3 px-4 text-right">Số tiền</th>
@@ -314,14 +316,10 @@ export const RecurringTransactions = () => {
             </thead>
             <tbody className="divide-y divide-border-subtle">
               {loading ? (
-                <tr>
-                  <td colSpan={8} className="py-12 text-center text-text-secondary">
-                    Đang tải danh sách giao dịch định kỳ...
-                  </td>
-                </tr>
+                <TableRowsSkeleton rows={5} columns={9} />
               ) : rules.length === 0 ? (
                 <tr>
-                  <td colSpan={8} className="py-12 text-center text-text-secondary">
+                  <td colSpan={9} className="py-12 text-center text-text-secondary">
                     Chưa có quy tắc giao dịch định kỳ nào. Nhấn &ldquo;Tạo quy tắc mới&rdquo; để bắt đầu.
                   </td>
                 </tr>
@@ -332,6 +330,8 @@ export const RecurringTransactions = () => {
                     rule.category_name ||
                     categories.find((c) => c.category_id === rule.category_id)?.name ||
                     'Chưa phân loại';
+                  const wObj = wallets.find((w) => w.wallet_id === rule.wallet_id);
+                  const walletName = wObj ? wObj.name : 'Ví mặc định';
                   return (
                     <tr key={rule.recurring_id} className="hover:bg-bg-elevated/60 transition-colors">
                       <td className="py-3 px-4 font-medium text-text-primary">
@@ -344,6 +344,9 @@ export const RecurringTransactions = () => {
                       </td>
                       <td className="py-3 px-4 text-text-secondary">
                         {catName}
+                      </td>
+                      <td className="py-3 px-4 text-text-secondary">
+                        {walletName}
                       </td>
                       <td className="py-3 px-4 font-medium text-text-primary">
                         {frequencyLabel[rule.frequency] || rule.frequency}
@@ -470,11 +473,13 @@ export const RecurringTransactions = () => {
             onChange={(e) => setWalletId(e.target.value)}
           >
             <option value="">Ví mặc định</option>
-            {wallets.map((w) => (
-              <option key={w.wallet_id} value={w.wallet_id}>
-                {w.name}
-              </option>
-            ))}
+            {wallets
+              .filter((w) => w.status !== 'ARCHIVED' || w.wallet_id === walletId)
+              .map((w) => (
+                <option key={w.wallet_id} value={w.wallet_id}>
+                  {w.name}
+                </option>
+              ))}
           </Select>
 
           <Select

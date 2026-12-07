@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import {
   Sun,
   Moon,
@@ -47,10 +48,23 @@ export const Settings = () => {
   const { user, updateProfile, logout } = useAuth();
   const { theme, setTheme } = useTheme();
   const { showToast, browserPermission, requestBrowserPermission } = useNotifications();
+  const isAdmin = user?.role === 'ADMIN';
 
-  const [tab, setTab] = useState('profile'); // 'profile' | 'appearance' | 'notifications' | 'security'
+  const [searchParams] = useSearchParams();
+  const requestedTab = searchParams.get('tab');
+  const validTabs = isAdmin
+    ? ['profile', 'appearance', 'security', 'system']
+    : ['profile', 'appearance', 'notifications', 'security'];
+  const [tab, setTab] = useState(
+    requestedTab && validTabs.includes(requestedTab) ? requestedTab : 'profile'
+  ); // 'profile' | 'appearance' | 'notifications' | 'security' | 'system'
+
+  useEffect(() => {
+    if (requestedTab && validTabs.includes(requestedTab)) {
+      setTab(requestedTab);
+    }
+  }, [requestedTab]);
   const [fullName, setFullName] = useState(user?.full_name || '');
-  const [currency, setCurrency] = useState(user?.currency || 'VND');
   const [savingProfile, setSavingProfile] = useState(false);
   const [profileSuccess, setProfileSuccess] = useState('');
 
@@ -68,17 +82,28 @@ export const Settings = () => {
   const [revokeTargetId, setRevokeTargetId] = useState(null);
   const [revoking, setRevoking] = useState(false);
 
+  // Admin System Policies & Background Job
+  const [allowRegistration, setAllowRegistration] = useState(true);
+  const [defaultAlertThreshold, setDefaultAlertThreshold] = useState(80);
+  const [defaultReminderTime, setDefaultReminderTime] = useState('20:00');
+  const [maxAttachmentSizeMb, setMaxAttachmentSizeMb] = useState(10);
+  const [savingSystemSettings, setSavingSystemSettings] = useState(false);
+  const [runningRecurringSweep, setRunningRecurringSweep] = useState(false);
+
   useEffect(() => {
     if (user) {
       setFullName(user.full_name || '');
-      setCurrency(user.currency || 'VND');
     }
 
     const loadPrefsAndSessions = async () => {
       try {
-        const [pRes, sRes] = await Promise.all([
-          api.get('/api/notifications/preferences'),
-          api.get('/api/auth/sessions'),
+        const refreshToken = localStorage.getItem('finpulse_refresh_token');
+        const [pRes, sRes, sysRes] = await Promise.all([
+          isAdmin ? Promise.resolve({ data: null }) : api.get('/api/notifications/preferences'),
+          api.get('/api/auth/sessions', {
+            headers: refreshToken ? { 'X-Refresh-Token': refreshToken } : {},
+          }),
+          isAdmin ? api.get('/api/auth/admin/settings') : Promise.resolve({ data: null }),
         ]);
         if (pRes.data) {
           setEmailAlerts(pRes.data.email_alerts_enabled);
@@ -91,13 +116,27 @@ export const Settings = () => {
         if (sRes.data) {
           setSessions(sRes.data);
         }
+        if (sysRes?.data) {
+          if (typeof sysRes.data.allow_registration === 'boolean') {
+            setAllowRegistration(sysRes.data.allow_registration);
+          }
+          if (typeof sysRes.data.default_alert_threshold === 'number') {
+            setDefaultAlertThreshold(sysRes.data.default_alert_threshold);
+          }
+          if (sysRes.data.default_reminder_time) {
+            setDefaultReminderTime(sysRes.data.default_reminder_time);
+          }
+          if (typeof sysRes.data.max_attachment_size_mb === 'number') {
+            setMaxAttachmentSizeMb(sysRes.data.max_attachment_size_mb);
+          }
+        }
       } catch (err) {
         console.error(err);
       }
     };
 
     loadPrefsAndSessions();
-  }, [user]);
+  }, [user, isAdmin]);
 
   const handleSaveProfile = async (e) => {
     e.preventDefault();
@@ -105,7 +144,7 @@ export const Settings = () => {
     setProfileSuccess('');
 
     try {
-      await updateProfile({ full_name: fullName, currency });
+      await updateProfile({ full_name: fullName, currency: 'VND' });
       showToast('Đã cập nhật hồ sơ');
     } catch (err) {
       showToast('Không thể cập nhật hồ sơ', err.message || 'Thất bại', 'ERROR');
@@ -130,7 +169,7 @@ export const Settings = () => {
       setPrefsSuccess('Đã cập nhật tùy chọn nhận thông báo!');
       setTimeout(() => setPrefsSuccess(''), 3000);
     } catch (err) {
-      alert('Lỗi: ' + (err.message || 'Thất bại'));
+      showToast('Không thể lưu cài đặt thông báo', err.message || 'Thất bại', 'ERROR');
     } finally {
       setSavingPrefs(false);
     }
@@ -144,14 +183,64 @@ export const Settings = () => {
     if (!revokeTargetId || revoking) return;
     setRevoking(true);
     try {
+      const targetSession = sessions.find((s) => s.session_id === revokeTargetId);
       await api.post(`/api/auth/sessions/${revokeTargetId}/revoke`);
       setSessions((prev) => prev.filter((s) => s.session_id !== revokeTargetId));
       setRevokeTargetId(null);
+      if (targetSession?.is_current) {
+        await logout();
+        return;
+      }
       showToast('Đã thu hồi phiên đăng nhập');
     } catch (err) {
       showToast('Không thể thu hồi phiên', err.message || 'Thất bại', 'ERROR');
     } finally {
       setRevoking(false);
+    }
+  };
+
+  const handleToggleRegistration = async (nextVal) => {
+    setAllowRegistration(nextVal);
+    setSavingSystemSettings(true);
+    try {
+      await api.put('/api/auth/admin/settings', { allow_registration: nextVal });
+      showToast(nextVal ? 'Đã mở đăng ký tài khoản mới' : 'Đã đóng đăng ký tài khoản mới');
+    } catch (err) {
+      setAllowRegistration(!nextVal);
+      showToast('Không thể cập nhật cài đặt', err.message || 'Thất bại', 'ERROR');
+    } finally {
+      setSavingSystemSettings(false);
+    }
+  };
+
+  const handleSaveSystemPolicies = async (e) => {
+    e.preventDefault();
+    setSavingSystemSettings(true);
+    try {
+      await api.put('/api/auth/admin/settings', {
+        allow_registration: allowRegistration,
+        default_alert_threshold: defaultAlertThreshold,
+        default_reminder_time: defaultReminderTime,
+        max_attachment_size_mb: Number(maxAttachmentSizeMb) || 10,
+      });
+      showToast('Đã lưu chính sách mặc định của hệ thống');
+    } catch (err) {
+      showToast('Không thể lưu chính sách', err.message || 'Thất bại', 'ERROR');
+    } finally {
+      setSavingSystemSettings(false);
+    }
+  };
+
+  const handleRunRecurringSweep = async () => {
+    setRunningRecurringSweep(true);
+    try {
+      const res = await api.post('/api/admin/jobs/execute-recurring');
+      const count = res.data?.executed_count ?? 0;
+      showToast('Đã quét giao dịch định kỳ', `Đã xử lý ${count} giao dịch đến hạn.`);
+    } catch (err) {
+      showToast('Không thể chạy quét định kỳ', err.message || 'Thất bại', 'ERROR');
+    } finally {
+      setRunningRecurringSweep(false);
     }
   };
 
@@ -175,7 +264,9 @@ export const Settings = () => {
           Cài đặt
         </h1>
         <p className="text-xs text-text-secondary mt-0.5">
-          Quản lý hồ sơ, tiền tệ, giao diện và phiên đăng nhập.
+          {isAdmin
+            ? 'Quản lý hồ sơ, giao diện và phiên đăng nhập.'
+            : 'Quản lý hồ sơ, tiền tệ, giao diện và phiên đăng nhập.'}
         </p>
       </div>
 
@@ -201,16 +292,30 @@ export const Settings = () => {
         >
           Giao diện
         </button>
-        <button
-          onClick={() => setTab('notifications')}
-          className={`pb-2.5 font-medium border-b-2 transition-colors cursor-pointer whitespace-nowrap ${
-            tab === 'notifications'
-              ? 'border-accent-primary text-accent-primary font-semibold'
-              : 'border-transparent text-text-secondary hover:text-text-primary'
-          }`}
-        >
-          Thông báo
-        </button>
+        {!isAdmin && (
+          <button
+            onClick={() => setTab('notifications')}
+            className={`pb-2.5 font-medium border-b-2 transition-colors cursor-pointer whitespace-nowrap ${
+              tab === 'notifications'
+                ? 'border-accent-primary text-accent-primary font-semibold'
+                : 'border-transparent text-text-secondary hover:text-text-primary'
+            }`}
+          >
+            Thông báo
+          </button>
+        )}
+        {isAdmin && (
+          <button
+            onClick={() => setTab('system')}
+            className={`pb-2.5 font-medium border-b-2 transition-colors cursor-pointer whitespace-nowrap ${
+              tab === 'system'
+                ? 'border-accent-primary text-accent-primary font-semibold'
+                : 'border-transparent text-text-secondary hover:text-text-primary'
+            }`}
+          >
+            Hệ thống
+          </button>
+        )}
         <button
           onClick={() => setTab('security')}
           className={`pb-2.5 font-medium border-b-2 transition-colors cursor-pointer whitespace-nowrap ${
@@ -250,14 +355,13 @@ export const Settings = () => {
               required
             />
 
-            <Select
-              label="Đơn vị tiền tệ"
-              value={currency}
-              onChange={(e) => setCurrency(e.target.value)}
-            >
-              <option value="VND">VND (₫)</option>
-              <option value="USD">USD ($)</option>
-            </Select>
+            {!isAdmin && (
+              <Input
+                label="Đơn vị tiền tệ"
+                value="VND (₫)"
+                disabled
+              />
+            )}
 
             <div className="pt-2">
               <Button type="submit" variant="primary" loading={savingProfile}>
@@ -482,6 +586,150 @@ export const Settings = () => {
         </div>
       )}
 
+      {/* Admin Tab: System Policies & Jobs */}
+      {isAdmin && tab === 'system' && (
+        <div className="bg-bg-surface border border-border-subtle rounded-lg p-5 max-w-2xl">
+          <form onSubmit={handleSaveSystemPolicies} className="space-y-4">
+            <h2 className="text-sm font-semibold text-text-primary">
+              Vận hành &amp; Chính sách mặc định
+            </h2>
+            <div className="divide-y divide-border-subtle">
+              <div className="py-4 first:pt-1 flex items-center justify-between gap-4">
+                <div>
+                  <div className="text-xs font-semibold text-text-primary">
+                    Cho phép đăng ký tài khoản mới
+                  </div>
+                  <p className="text-[11px] text-text-secondary mt-0.5">
+                    Khi tắt, người dùng mới không thể tự đăng ký từ trang đăng nhập.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  disabled={savingSystemSettings}
+                  aria-checked={allowRegistration}
+                  onClick={() => handleToggleRegistration(!allowRegistration)}
+                  className={`relative inline-flex h-5 w-9 shrink-0 rounded-full transition-colors cursor-pointer disabled:opacity-50 ${
+                    allowRegistration ? 'bg-accent-primary' : 'bg-border-subtle'
+                  }`}
+                >
+                  <span
+                    className={`inline-block h-4 w-4 transform rounded-full bg-white shadow-xs transition-transform mt-0.5 ${
+                      allowRegistration ? 'translate-x-4' : 'translate-x-0.5'
+                    }`}
+                  />
+                </button>
+              </div>
+
+              <div className="py-4 space-y-2.5">
+                <div>
+                  <div className="text-xs font-semibold text-text-primary">
+                    Mốc cảnh báo ngân sách mặc định
+                  </div>
+                  <p className="text-[11px] text-text-secondary mt-0.5">
+                    Áp dụng mặc định cho tài khoản người dùng mới tạo.
+                  </p>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  {THRESHOLD_OPTIONS.map((t) => {
+                    const active = defaultAlertThreshold === t;
+                    return (
+                      <button
+                        key={t}
+                        type="button"
+                        onClick={() => setDefaultAlertThreshold(t)}
+                        className={`px-3 py-1.5 rounded text-xs font-medium border transition-colors cursor-pointer tabular-nums ${
+                          active
+                            ? 'border-accent-primary bg-accent-primary/10 text-accent-primary font-semibold'
+                            : 'border-border-subtle bg-bg-elevated text-text-secondary hover:text-text-primary'
+                        }`}
+                      >
+                        {t}%
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="py-4 grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <div className="text-xs font-semibold text-text-primary mb-1.5">
+                    Giờ nhắc ghi chép mặc định
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <Select
+                      value={(defaultReminderTime || '20:00').split(':')[0]}
+                      onChange={(e) => {
+                        const mins = (defaultReminderTime || '20:00').split(':')[1] || '00';
+                        setDefaultReminderTime(`${e.target.value}:${mins}`);
+                      }}
+                      containerClassName="flex-1"
+                    >
+                      {Array.from({ length: 24 }, (_, i) => String(i).padStart(2, '0')).map((h) => (
+                        <option key={h} value={h}>{h} giờ</option>
+                      ))}
+                    </Select>
+                    <span className="text-text-secondary font-semibold">:</span>
+                    <Select
+                      value={(defaultReminderTime || '20:00').split(':')[1] || '00'}
+                      onChange={(e) => {
+                        const hrs = (defaultReminderTime || '20:00').split(':')[0] || '20';
+                        setDefaultReminderTime(`${hrs}:${e.target.value}`);
+                      }}
+                      containerClassName="flex-1"
+                    >
+                      {Array.from({ length: 12 }, (_, i) => String(i * 5).padStart(2, '0')).map((m) => (
+                        <option key={m} value={m}>{m} phút</option>
+                      ))}
+                    </Select>
+                  </div>
+                </div>
+
+                <div>
+                  <Select
+                    label="Giới hạn dung lượng chứng từ"
+                    value={String(maxAttachmentSizeMb)}
+                    onChange={(e) => setMaxAttachmentSizeMb(Number(e.target.value))}
+                  >
+                    {[2, 5, 10, 15, 20].map((mb) => (
+                      <option key={mb} value={String(mb)}>
+                        Tối đa {mb} MB / tệp
+                      </option>
+                    ))}
+                  </Select>
+                </div>
+              </div>
+
+              <div className="py-4 flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <div className="text-xs font-semibold text-text-primary">
+                    Quét giao dịch định kỳ đến hạn
+                  </div>
+                  <p className="text-[11px] text-text-secondary mt-0.5">
+                    Thực thi ngay tiến trình xử lý các quy tắc lặp đến hạn trên toàn hệ thống.
+                  </p>
+                </div>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  loading={runningRecurringSweep}
+                  onClick={handleRunRecurringSweep}
+                >
+                  Chạy ngay
+                </Button>
+              </div>
+            </div>
+
+            <div className="pt-1">
+              <Button type="submit" variant="primary" loading={savingSystemSettings}>
+                Lưu chính sách
+              </Button>
+            </div>
+          </form>
+        </div>
+      )}
+
       {/* Tab 4: Security & Active Sessions */}
       {tab === 'security' && (
         <div className="bg-bg-surface border border-border-subtle rounded-lg p-5 space-y-4 max-w-2xl">
@@ -515,8 +763,13 @@ export const Settings = () => {
                         <DeviceIcon className="w-4 h-4" />
                       </div>
                       <div className="min-w-0">
-                        <div className="flex items-center gap-2">
+                        <div className="flex items-center gap-2 flex-wrap">
                           <span className="font-semibold text-text-primary truncate">{label}</span>
+                          {s.is_current && (
+                            <span className="text-[10px] px-1.5 py-0.5 rounded bg-accent-primary/15 text-accent-primary font-semibold shrink-0">
+                              Thiết bị này
+                            </span>
+                          )}
                           <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/10 text-status-positive font-medium shrink-0">
                             Đang hoạt động
                           </span>

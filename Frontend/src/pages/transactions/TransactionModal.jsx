@@ -6,7 +6,7 @@ import { CurrencyInput } from '../../components/common/CurrencyInput';
 import { Select } from '../../components/common/Select';
 import { WalletFormModal } from '../../components/wallets/WalletFormModal';
 import { TransferWalletFields } from '../../components/wallets/TransferWalletFields';
-import { Upload, CheckCircle2, ArrowRightLeft, Plus } from 'lucide-react';
+import { Upload, CheckCircle2, ArrowRightLeft, Plus, FileText, X } from 'lucide-react';
 import api from '../../services/api';
 import { useNotifications } from '../../contexts/NotificationContext';
 import { formatCurrency } from '../../utils/formatters';
@@ -181,9 +181,14 @@ export const TransactionModal = ({ isOpen, onClose, onSuccess, initialData = nul
 
     try {
       setLoading(true);
+      const prevUncommittedId =
+        attachmentId && attachmentId !== initialData?.attachment_id ? attachmentId : null;
       const res = await api.post('/api/attachments/upload', formData, {
         headers: { 'Content-Type': 'multipart/form-data' },
       });
+      if (prevUncommittedId) {
+        api.delete(`/api/attachments/${prevUncommittedId}`).catch(() => {});
+      }
       setAttachmentId(res.data.attachment_id);
       setError('');
     } catch (err) {
@@ -192,6 +197,28 @@ export const TransactionModal = ({ isOpen, onClose, onSuccess, initialData = nul
     } finally {
       setLoading(false);
     }
+  };
+
+  const handlePreviewCurrentAttachment = async () => {
+    if (!attachmentId) return;
+    try {
+      const res = await api.get(`/api/attachments/${attachmentId}/url`);
+      if (res.data?.presigned_url) {
+        window.open(res.data.presigned_url, '_blank');
+      }
+    } catch (err) {
+      showToast('Không thể mở chứng từ', err.message || 'Thất bại', 'ERROR');
+    }
+  };
+
+  const handleRemoveAttachment = () => {
+    const uncommittedId =
+      attachmentId && attachmentId !== initialData?.attachment_id ? attachmentId : null;
+    if (uncommittedId) {
+      api.delete(`/api/attachments/${uncommittedId}`).catch(() => {});
+    }
+    setAttachmentFile(null);
+    setAttachmentId(null);
   };
 
   const handleSubmit = async (e) => {
@@ -222,13 +249,26 @@ export const TransactionModal = ({ isOpen, onClose, onSuccess, initialData = nul
     setLoading(true);
     try {
       if (type === 'TRANSFER') {
-        await api.post('/api/finance/transfers', {
-          from_wallet_id: walletId,
-          to_wallet_id: toWalletId,
-          amount: Number(amount),
-          note: note.trim() || undefined,
-          transaction_date: `${transactionDate}T12:00:00`,
-        });
+        if (initialData?.transaction_id) {
+          await api.put(`/api/finance/transactions/${initialData.transaction_id}`, {
+            type: 'TRANSFER',
+            wallet_id: walletId,
+            to_wallet_id: toWalletId,
+            category_id: null,
+            attachment_id: null,
+            amount: Number(amount),
+            note: note.trim(),
+            transaction_date: `${transactionDate}T12:00:00`,
+          });
+        } else {
+          await api.post('/api/finance/transfers', {
+            from_wallet_id: walletId,
+            to_wallet_id: toWalletId,
+            amount: Number(amount),
+            note: note.trim() || undefined,
+            transaction_date: `${transactionDate}T12:00:00`,
+          });
+        }
       } else {
         const payload = {
           type,
@@ -247,7 +287,13 @@ export const TransactionModal = ({ isOpen, onClose, onSuccess, initialData = nul
         }
       }
 
-      showToast(type === 'TRANSFER' ? 'Chuyển tiền thành công' : (initialData?.transaction_id ? 'Đã cập nhật giao dịch' : 'Đã lưu giao dịch'));
+      showToast(
+        initialData?.transaction_id
+          ? 'Đã cập nhật giao dịch'
+          : type === 'TRANSFER'
+          ? 'Chuyển tiền thành công'
+          : 'Đã lưu giao dịch'
+      );
       onSuccess?.();
       onClose();
     } catch (err) {
@@ -510,11 +556,41 @@ export const TransactionModal = ({ isOpen, onClose, onSuccess, initialData = nul
               <label className="text-xs font-medium text-text-secondary mb-1.5 block">
                 Chứng từ đính kèm
               </label>
+
+              {attachmentId && (
+                <div className="mb-2 flex items-center justify-between gap-2 px-3 py-2 rounded border border-border-subtle bg-bg-elevated text-xs">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <FileText className="w-4 h-4 text-accent-primary shrink-0" />
+                    <span className="text-text-primary font-medium truncate">
+                      {attachmentFile ? attachmentFile.name : 'Đang có chứng từ đính kèm'}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={handlePreviewCurrentAttachment}
+                      className="text-accent-primary hover:underline font-medium cursor-pointer"
+                    >
+                      Xem
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleRemoveAttachment}
+                      className="inline-flex items-center gap-0.5 text-status-negative hover:underline font-medium cursor-pointer"
+                    >
+                      <X className="w-3.5 h-3.5" /> Gỡ bỏ
+                    </button>
+                  </div>
+                </div>
+              )}
+
               <div className="flex items-center gap-2">
                 <label className="flex-1 flex items-center justify-center gap-2 px-3 py-2 text-xs border border-dashed border-border-subtle hover:border-accent-primary rounded bg-bg-elevated cursor-pointer transition-colors">
                   <Upload className="w-4 h-4 text-accent-primary" />
                   <span className="text-text-secondary truncate">
-                    {attachmentFile ? attachmentFile.name : 'Tải lên ảnh hoặc PDF (tối đa 10MB)'}
+                    {attachmentId
+                      ? 'Tải tệp khác để thay thế (ảnh hoặc PDF, tối đa 10MB)'
+                      : 'Tải lên ảnh hoặc PDF (tối đa 10MB)'}
                   </span>
                   <input
                     type="file"
