@@ -50,6 +50,7 @@ Thumbs.db
 # Node / Frontend
 node_modules/
 dist/
+!Frontend/src/lib/
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*

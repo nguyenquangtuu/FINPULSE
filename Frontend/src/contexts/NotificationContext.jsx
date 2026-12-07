@@ -7,6 +7,7 @@ const NotificationContext = createContext();
 export const NotificationProvider = ({ children }) => {
   const { user, isAuthenticated } = useAuth();
   const [notifications, setNotifications] = useState([]);
+  const [loading, setLoading] = useState(false);
   const [toastAlert, setToastAlert] = useState(null);
   const [browserPermission, setBrowserPermission] = useState('default');
   const wsRef = useRef(null);
@@ -45,12 +46,15 @@ export const NotificationProvider = ({ children }) => {
   // Fetch initial notifications
   const loadNotifications = async () => {
     if (!isAuthenticated) return;
+    setLoading(true);
     try {
       const res = await api.get('/api/notifications');
       const list = res.data || [];
       setNotifications(list);
     } catch (err) {
       console.error('Failed to load notifications:', err);
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -157,6 +161,7 @@ export const NotificationProvider = ({ children }) => {
     <NotificationContext.Provider
       value={{
         notifications,
+        loading,
         unreadCount,
         toastAlert,
         setToastAlert,

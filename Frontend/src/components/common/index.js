@@ -5,3 +5,4 @@ export * from './Select';
 export * from './Modal';
 export * from './Badge';
 export * from './ToastAlert';
+export * from './Skeleton';
