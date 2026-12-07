@@ -192,6 +192,7 @@ export const Categories = () => {
           variant="primary"
           size="sm"
           icon={Plus}
+          className="self-start sm:self-auto"
           onClick={() => openCreateModal()}
         >
           Tạo danh mục mới
@@ -199,7 +200,7 @@ export const Categories = () => {
       </div>
 
       {/* Filter Tabs */}
-      <div className="flex border-b border-border-subtle text-xs gap-5 overflow-x-auto">
+      <div className="flex border-b border-border-subtle text-xs gap-5 overflow-x-auto no-scrollbar">
         <button
           type="button"
           onClick={() => setActiveTab('ALL')}
@@ -336,61 +337,66 @@ export const Categories = () => {
                       </div>
 
                       {/* Actions */}
-                      <div className="flex items-center gap-1">
+                      <div className="flex items-center gap-0.5 sm:gap-1 shrink-0">
                         <button
+                          type="button"
                           onClick={() => openCreateModal(cat, 'EXPENSE')}
-                          className="text-text-secondary hover:text-accent-primary p-1 rounded hover:bg-bg-surface cursor-pointer transition-colors"
+                          className="text-text-secondary hover:text-accent-primary p-2 sm:p-1.5 rounded hover:bg-bg-surface cursor-pointer transition-colors"
                           title="Thêm danh mục con thuộc mục này"
                         >
-                          <Plus className="w-3.5 h-3.5" />
+                          <Plus className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
                         </button>
                         <button
+                          type="button"
                           onClick={() => openEditModal(cat)}
-                          className="text-text-secondary hover:text-text-primary p-1 rounded hover:bg-bg-surface cursor-pointer transition-colors"
+                          className="text-text-secondary hover:text-text-primary p-2 sm:p-1.5 rounded hover:bg-bg-surface cursor-pointer transition-colors"
                           title="Chỉnh sửa tên và màu sắc"
                         >
-                          <Edit2 className="w-3.5 h-3.5" />
+                          <Edit2 className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
                         </button>
                         <button
+                          type="button"
                           onClick={() => handleArchive(cat)}
-                          className="text-text-secondary hover:text-status-negative p-1 rounded hover:bg-bg-surface cursor-pointer transition-colors"
+                          className="text-text-secondary hover:text-status-negative p-2 sm:p-1.5 rounded hover:bg-bg-surface cursor-pointer transition-colors"
                           title="Ẩn danh mục này"
                         >
-                          <EyeOff className="w-3.5 h-3.5" />
+                          <EyeOff className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
                         </button>
                       </div>
                     </div>
 
                     {/* Subcategories (Children) */}
                     {cat.children && cat.children.length > 0 && (
-                      <div className="mt-2 ml-1.5 pl-4 border-l border-border-subtle space-y-1">
+                      <div className="mt-2 ml-1.5 pl-3.5 sm:pl-4 border-l border-border-subtle space-y-1">
                         {cat.children.map((sub) => (
                           <div
                             key={sub.category_id}
-                            className="flex items-center justify-between text-xs py-1.5 px-2 rounded hover:bg-bg-surface group transition-colors"
+                            className="flex items-center justify-between gap-2 text-xs py-1.5 px-2 rounded hover:bg-bg-surface group transition-colors"
                           >
-                            <div className="flex items-center gap-2">
+                            <div className="flex items-center gap-2 min-w-0">
                               <span
-                                className="w-2.5 h-2.5 rounded-full shadow-xs"
+                                className="w-2.5 h-2.5 rounded-full shadow-xs shrink-0"
                                 style={{ backgroundColor: sub.color || cat.color }}
                               />
-                              <span className="text-text-primary font-medium">{sub.name}</span>
+                              <span className="text-text-primary font-medium truncate">{sub.name}</span>
                             </div>
 
-                            <div className="flex items-center gap-1 opacity-80 group-hover:opacity-100">
+                            <div className="flex items-center gap-0.5 sm:gap-1 shrink-0 sm:opacity-80 sm:group-hover:opacity-100">
                               <button
+                                type="button"
                                 onClick={() => openEditModal(sub)}
-                                className="text-text-secondary hover:text-text-primary p-0.5 rounded hover:bg-bg-elevated cursor-pointer"
+                                className="text-text-secondary hover:text-text-primary p-2 sm:p-1 rounded hover:bg-bg-elevated cursor-pointer"
                                 title="Chỉnh sửa"
                               >
-                                <Edit2 className="w-3 h-3" />
+                                <Edit2 className="w-3.5 h-3.5 sm:w-3 sm:h-3" />
                               </button>
                               <button
+                                type="button"
                                 onClick={() => handleArchive(sub)}
-                                className="text-text-secondary hover:text-status-negative p-0.5 rounded hover:bg-bg-elevated cursor-pointer"
+                                className="text-text-secondary hover:text-status-negative p-2 sm:p-1 rounded hover:bg-bg-elevated cursor-pointer"
                                 title="Ẩn danh mục"
                               >
-                                <EyeOff className="w-3 h-3" />
+                                <EyeOff className="w-3.5 h-3.5 sm:w-3 sm:h-3" />
                               </button>
                             </div>
                           </div>
@@ -438,61 +444,66 @@ export const Categories = () => {
                       </div>
 
                       {/* Actions */}
-                      <div className="flex items-center gap-1">
+                      <div className="flex items-center gap-0.5 sm:gap-1 shrink-0">
                         <button
+                          type="button"
                           onClick={() => openCreateModal(cat, 'INCOME')}
-                          className="text-text-secondary hover:text-accent-primary p-1 rounded hover:bg-bg-surface cursor-pointer transition-colors"
+                          className="text-text-secondary hover:text-accent-primary p-2 sm:p-1.5 rounded hover:bg-bg-surface cursor-pointer transition-colors"
                           title="Thêm danh mục con"
                         >
-                          <Plus className="w-3.5 h-3.5" />
+                          <Plus className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
                         </button>
                         <button
+                          type="button"
                           onClick={() => openEditModal(cat)}
-                          className="text-text-secondary hover:text-text-primary p-1 rounded hover:bg-bg-surface cursor-pointer transition-colors"
+                          className="text-text-secondary hover:text-text-primary p-2 sm:p-1.5 rounded hover:bg-bg-surface cursor-pointer transition-colors"
                           title="Chỉnh sửa"
                         >
-                          <Edit2 className="w-3.5 h-3.5" />
+                          <Edit2 className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
                         </button>
                         <button
+                          type="button"
                           onClick={() => handleArchive(cat)}
-                          className="text-text-secondary hover:text-status-negative p-1 rounded hover:bg-bg-surface cursor-pointer transition-colors"
+                          className="text-text-secondary hover:text-status-negative p-2 sm:p-1.5 rounded hover:bg-bg-surface cursor-pointer transition-colors"
                           title="Ẩn danh mục"
                         >
-                          <EyeOff className="w-3.5 h-3.5" />
+                          <EyeOff className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
                         </button>
                       </div>
                     </div>
 
                     {/* Subcategories (Children) */}
                     {cat.children && cat.children.length > 0 && (
-                      <div className="mt-2 ml-1.5 pl-4 border-l border-border-subtle space-y-1">
+                      <div className="mt-2 ml-1.5 pl-3.5 sm:pl-4 border-l border-border-subtle space-y-1">
                         {cat.children.map((sub) => (
                           <div
                             key={sub.category_id}
-                            className="flex items-center justify-between text-xs py-1.5 px-2 rounded hover:bg-bg-surface group transition-colors"
+                            className="flex items-center justify-between gap-2 text-xs py-1.5 px-2 rounded hover:bg-bg-surface group transition-colors"
                           >
-                            <div className="flex items-center gap-2">
+                            <div className="flex items-center gap-2 min-w-0">
                               <span
-                                className="w-2.5 h-2.5 rounded-full shadow-xs"
+                                className="w-2.5 h-2.5 rounded-full shadow-xs shrink-0"
                                 style={{ backgroundColor: sub.color || cat.color }}
                               />
-                              <span className="text-text-primary font-medium">{sub.name}</span>
+                              <span className="text-text-primary font-medium truncate">{sub.name}</span>
                             </div>
 
-                            <div className="flex items-center gap-1 opacity-80 group-hover:opacity-100">
+                            <div className="flex items-center gap-0.5 sm:gap-1 shrink-0 sm:opacity-80 sm:group-hover:opacity-100">
                               <button
+                                type="button"
                                 onClick={() => openEditModal(sub)}
-                                className="text-text-secondary hover:text-text-primary p-0.5 rounded hover:bg-bg-elevated cursor-pointer"
+                                className="text-text-secondary hover:text-text-primary p-2 sm:p-1 rounded hover:bg-bg-elevated cursor-pointer"
                                 title="Chỉnh sửa"
                               >
-                                <Edit2 className="w-3 h-3" />
+                                <Edit2 className="w-3.5 h-3.5 sm:w-3 sm:h-3" />
                               </button>
                               <button
+                                type="button"
                                 onClick={() => handleArchive(sub)}
-                                className="text-text-secondary hover:text-status-negative p-0.5 rounded hover:bg-bg-elevated cursor-pointer"
+                                className="text-text-secondary hover:text-status-negative p-2 sm:p-1 rounded hover:bg-bg-elevated cursor-pointer"
                                 title="Ẩn danh mục"
                               >
-                                <EyeOff className="w-3 h-3" />
+                                <EyeOff className="w-3.5 h-3.5 sm:w-3 sm:h-3" />
                               </button>
                             </div>
                           </div>
@@ -566,13 +577,14 @@ export const Categories = () => {
             <label className="text-xs font-medium text-text-secondary block mb-1.5">
               Màu sắc
             </label>
-            <div className="flex flex-wrap items-center gap-2 mb-2">
+            <div className="flex flex-wrap items-center gap-2.5 mb-2">
               {PRESET_COLORS.map((preset) => (
                 <button
                   key={preset}
                   type="button"
+                  aria-label={`Chọn màu ${preset}`}
                   onClick={() => setColor(preset)}
-                  className={`w-6 h-6 rounded-full cursor-pointer transition-transform flex items-center justify-center ${
+                  className={`w-8 h-8 sm:w-7 sm:h-7 rounded-full cursor-pointer transition-transform flex items-center justify-center ${
                     color.toLowerCase() === preset.toLowerCase()
                       ? 'scale-110 ring-2 ring-accent-primary ring-offset-2'
                       : 'hover:scale-105'

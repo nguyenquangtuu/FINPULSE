@@ -61,15 +61,49 @@ export const Login = () => {
   };
 
   const handleOtpChange = (index, value) => {
-    if (!/^\d*$/.test(value)) return;
+    const digits = String(value || '').replace(/\D/g, '');
+    if (value && !digits) return;
+
+    // Handle multi-digit mobile OS OTP autofill (e.g. iOS/Android one-time-code banner)
+    if (digits.length > 1) {
+      const nextOtp = [...otp];
+      digits
+        .slice(0, 6 - index)
+        .split('')
+        .forEach((char, offset) => {
+          nextOtp[index + offset] = char;
+        });
+      setOtp(nextOtp);
+      const focusIdx = Math.min(5, index + digits.length - 1);
+      otpRefs.current[focusIdx]?.focus();
+      return;
+    }
+
     const newOtp = [...otp];
-    newOtp[index] = value.slice(-1);
+    newOtp[index] = digits.slice(-1);
     setOtp(newOtp);
 
     // Auto-focus next input
-    if (value && index < 5) {
+    if (digits && index < 5) {
       otpRefs.current[index + 1]?.focus();
     }
+  };
+
+  const handleOtpPaste = (index, e) => {
+    const pasted = (e.clipboardData?.getData('text') || '').replace(/\D/g, '');
+    if (!pasted) return;
+    e.preventDefault();
+    const nextOtp = [...otp];
+    const startIdx = pasted.length >= 6 ? 0 : index;
+    pasted
+      .slice(0, 6 - startIdx)
+      .split('')
+      .forEach((char, offset) => {
+        nextOtp[startIdx + offset] = char;
+      });
+    setOtp(nextOtp);
+    const focusIdx = Math.min(5, startIdx + pasted.length - 1);
+    otpRefs.current[focusIdx]?.focus();
   };
 
   const handleOtpKeyDown = (index, e) => {
@@ -100,8 +134,8 @@ export const Login = () => {
   };
 
   return (
-    <div className="min-h-screen supports-[height:100dvh]:min-h-dvh w-full flex items-center justify-center p-4 bg-bg-main text-text-primary">
-      <div className="w-full max-w-md bg-bg-surface border border-border-subtle rounded-lg shadow-xl p-6 sm:p-8">
+    <div className="min-h-screen supports-[height:100dvh]:min-h-dvh w-full flex items-center justify-center p-3.5 sm:p-4 bg-bg-main text-text-primary">
+      <div className="w-full max-w-md bg-bg-surface border border-border-subtle rounded-lg shadow-xl p-5 sm:p-8">
         {/* Brand */}
         <div className="flex flex-col items-center gap-2 mb-6 text-center">
           <div className="w-10 h-10 rounded-lg bg-accent-primary text-white flex items-center justify-center font-bold text-base shadow-xs">
@@ -187,24 +221,29 @@ export const Login = () => {
               <h2 className="text-sm font-semibold text-text-primary">
                 Nhập mã OTP
               </h2>
-              <p className="text-xs text-text-secondary mt-1">
+              <p className="text-xs text-text-secondary mt-1 break-all">
                 Mã xác thực đã gửi tới{' '}
                 <span className="font-semibold text-text-primary">{email}</span>
               </p>
             </div>
 
             {/* 6 Digit Input Boxes */}
-            <div className="flex justify-center gap-2">
+            <div className="flex justify-center gap-1.5 xs:gap-2">
               {otp.map((digit, idx) => (
                 <input
                   key={idx}
                   ref={(el) => (otpRefs.current[idx] = el)}
                   type="text"
-                  maxLength={1}
+                  inputMode="numeric"
+                  pattern="[0-9]*"
+                  autoComplete={idx === 0 ? 'one-time-code' : 'off'}
+                  maxLength={6}
+                  aria-label={`Chữ số OTP thứ ${idx + 1}`}
                   value={digit}
                   onChange={(e) => handleOtpChange(idx, e.target.value)}
+                  onPaste={(e) => handleOtpPaste(idx, e)}
                   onKeyDown={(e) => handleOtpKeyDown(idx, e)}
-                  className="w-10 h-12 text-center text-lg font-bold bg-bg-main border border-border-subtle rounded focus:outline-none focus:border-accent-primary focus:ring-2 focus:ring-accent-primary/20 tabular-nums"
+                  className="w-10 xs:w-11 sm:w-12 h-12 text-center text-base sm:text-lg font-bold bg-bg-main border border-border-subtle rounded focus:outline-none focus:border-accent-primary focus:ring-2 focus:ring-accent-primary/20 tabular-nums"
                   autoFocus={idx === 0}
                 />
               ))}
@@ -222,7 +261,7 @@ export const Login = () => {
                 type="button"
                 disabled={countdown > 240}
                 onClick={handleSendOtp}
-                className="text-accent-primary hover:underline disabled:opacity-50 disabled:no-underline cursor-pointer"
+                className="py-1.5 px-1 text-accent-primary hover:underline disabled:opacity-50 disabled:no-underline cursor-pointer"
               >
                 Gửi lại mã
               </button>
@@ -239,7 +278,7 @@ export const Login = () => {
                 setOtp(['', '', '', '', '', '']);
                 setError('');
               }}
-              className="w-full text-center text-xs text-text-secondary hover:text-text-primary cursor-pointer"
+              className="w-full py-1.5 text-center text-xs text-text-secondary hover:text-text-primary cursor-pointer"
             >
               &larr; Đổi email khác
             </button>

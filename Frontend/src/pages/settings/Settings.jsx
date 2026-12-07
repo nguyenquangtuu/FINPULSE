@@ -271,7 +271,7 @@ export const Settings = () => {
       </div>
 
       {/* Tabs */}
-      <div className="flex border-b border-border-subtle text-xs gap-5 overflow-x-auto">
+      <div className="flex border-b border-border-subtle text-xs gap-5 overflow-x-auto no-scrollbar">
         <button
           onClick={() => setTab('profile')}
           className={`pb-2.5 font-medium border-b-2 transition-colors cursor-pointer whitespace-nowrap ${
@@ -438,13 +438,13 @@ export const Settings = () => {
                     role="switch"
                     aria-checked={emailAlerts}
                     onClick={() => setEmailAlerts((v) => !v)}
-                    className={`relative inline-flex h-5 w-9 shrink-0 rounded-full transition-colors cursor-pointer ${
+                    className={`relative inline-flex h-6 w-11 sm:h-5 sm:w-9 shrink-0 rounded-full transition-colors cursor-pointer ${
                       emailAlerts ? 'bg-accent-primary' : 'bg-border-subtle'
                     }`}
                   >
                     <span
-                      className={`inline-block h-4 w-4 transform rounded-full bg-white shadow-xs transition-transform mt-0.5 ${
-                        emailAlerts ? 'translate-x-4' : 'translate-x-0.5'
+                      className={`inline-block h-5 w-5 sm:h-4 sm:w-4 transform rounded-full bg-white shadow-xs transition-transform mt-0.5 ${
+                        emailAlerts ? 'translate-x-5 sm:translate-x-4' : 'translate-x-0.5'
                       }`}
                     />
                   </button>
@@ -489,13 +489,13 @@ export const Settings = () => {
                     role="switch"
                     aria-checked={dailyReminder}
                     onClick={() => setDailyReminder((v) => !v)}
-                    className={`relative inline-flex h-5 w-9 shrink-0 rounded-full transition-colors cursor-pointer ${
+                    className={`relative inline-flex h-6 w-11 sm:h-5 sm:w-9 shrink-0 rounded-full transition-colors cursor-pointer ${
                       dailyReminder ? 'bg-accent-primary' : 'bg-border-subtle'
                     }`}
                   >
                     <span
-                      className={`inline-block h-4 w-4 transform rounded-full bg-white shadow-xs transition-transform mt-0.5 ${
-                        dailyReminder ? 'translate-x-4' : 'translate-x-0.5'
+                      className={`inline-block h-5 w-5 sm:h-4 sm:w-4 transform rounded-full bg-white shadow-xs transition-transform mt-0.5 ${
+                        dailyReminder ? 'translate-x-5 sm:translate-x-4' : 'translate-x-0.5'
                       }`}
                     />
                   </button>
@@ -609,13 +609,13 @@ export const Settings = () => {
                   disabled={savingSystemSettings}
                   aria-checked={allowRegistration}
                   onClick={() => handleToggleRegistration(!allowRegistration)}
-                  className={`relative inline-flex h-5 w-9 shrink-0 rounded-full transition-colors cursor-pointer disabled:opacity-50 ${
+                  className={`relative inline-flex h-6 w-11 sm:h-5 sm:w-9 shrink-0 rounded-full transition-colors cursor-pointer disabled:opacity-50 ${
                     allowRegistration ? 'bg-accent-primary' : 'bg-border-subtle'
                   }`}
                 >
                   <span
-                    className={`inline-block h-4 w-4 transform rounded-full bg-white shadow-xs transition-transform mt-0.5 ${
-                      allowRegistration ? 'translate-x-4' : 'translate-x-0.5'
+                    className={`inline-block h-5 w-5 sm:h-4 sm:w-4 transform rounded-full bg-white shadow-xs transition-transform mt-0.5 ${
+                      allowRegistration ? 'translate-x-5 sm:translate-x-4' : 'translate-x-0.5'
                     }`}
                   />
                 </button>

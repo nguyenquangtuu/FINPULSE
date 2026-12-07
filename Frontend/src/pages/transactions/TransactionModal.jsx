@@ -170,8 +170,8 @@ export const TransactionModal = ({ isOpen, onClose, onSuccess, initialData = nul
     const file = e.target.files?.[0];
     if (!file) return;
 
-    if (file.size > 10 * 1024 * 1024) {
-      setError('Tệp đính kèm không được vượt quá 10MB');
+    if (file.size > 20 * 1024 * 1024) {
+      setError('Tệp đính kèm không được vượt quá giới hạn hệ thống (tối đa 20MB)');
       return;
     }
 
@@ -355,7 +355,7 @@ export const TransactionModal = ({ isOpen, onClose, onSuccess, initialData = nul
             <button
               type="button"
               onClick={() => openQuickWalletModal(target)}
-              className="h-9 px-3 shrink-0 inline-flex items-center gap-1.5 text-xs font-medium rounded border border-dashed border-accent-primary/60 bg-accent-primary/10 text-accent-primary hover:bg-accent-primary/15 transition-colors cursor-pointer"
+              className="h-10 sm:h-9 px-3 shrink-0 inline-flex items-center gap-1.5 text-xs font-medium rounded border border-dashed border-accent-primary/60 bg-accent-primary/10 text-accent-primary hover:bg-accent-primary/15 transition-colors cursor-pointer"
               title="Thêm ví tiền mới"
             >
               <Plus className="w-3.5 h-3.5" />
@@ -372,7 +372,14 @@ export const TransactionModal = ({ isOpen, onClose, onSuccess, initialData = nul
       <Modal
         isOpen={isOpen}
         onClose={() => {
-          if (!walletModalOpen && !categoryModalOpen) onClose();
+          if (!walletModalOpen && !categoryModalOpen) {
+            const uncommittedId =
+              attachmentId && attachmentId !== initialData?.attachment_id ? attachmentId : null;
+            if (uncommittedId) {
+              api.delete(`/api/attachments/${uncommittedId}`).catch(() => {});
+            }
+            onClose();
+          }
         }}
         title={
           initialData
@@ -523,7 +530,7 @@ export const TransactionModal = ({ isOpen, onClose, onSuccess, initialData = nul
                       setNewCategoryName('');
                       setCategoryModalOpen(true);
                     }}
-                    className="h-9 px-3 shrink-0 inline-flex items-center gap-1.5 text-xs font-medium rounded border border-dashed border-accent-primary/60 bg-accent-primary/10 text-accent-primary hover:bg-accent-primary/15 transition-colors cursor-pointer"
+                    className="h-10 sm:h-9 px-3 shrink-0 inline-flex items-center gap-1.5 text-xs font-medium rounded border border-dashed border-accent-primary/60 bg-accent-primary/10 text-accent-primary hover:bg-accent-primary/15 transition-colors cursor-pointer"
                   >
                     <Plus className="w-3.5 h-3.5" />
                     Thêm danh mục
@@ -605,7 +612,18 @@ export const TransactionModal = ({ isOpen, onClose, onSuccess, initialData = nul
 
           {/* Actions */}
           <div className="flex items-center justify-end gap-2 pt-2">
-            <Button type="button" variant="secondary" onClick={onClose}>
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() => {
+                const uncommittedId =
+                  attachmentId && attachmentId !== initialData?.attachment_id ? attachmentId : null;
+                if (uncommittedId) {
+                  api.delete(`/api/attachments/${uncommittedId}`).catch(() => {});
+                }
+                onClose();
+              }}
+            >
               Hủy
             </Button>
             <Button type="submit" variant="primary" loading={loading}>

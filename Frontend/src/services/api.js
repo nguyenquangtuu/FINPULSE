@@ -34,11 +34,21 @@ const clearAuthAndRedirect = () => {
   }
 };
 
+const PUBLIC_AUTH_PATHS = [
+  '/api/auth/login-request',
+  '/api/auth/register-request',
+  '/api/auth/verify-otp',
+  '/api/auth/refresh-token',
+];
+
 api.interceptors.response.use(
   (response) => response.data,
   async (error) => {
-    const originalRequest = error.config;
-    if (error.response?.status === 401 && !originalRequest._retry) {
+    const originalRequest = error.config || {};
+    const reqUrl = String(originalRequest.url || '');
+    const isPublicAuthCall = PUBLIC_AUTH_PATHS.some((p) => reqUrl.includes(p));
+
+    if (error.response?.status === 401 && !originalRequest._retry && !isPublicAuthCall) {
       originalRequest._retry = true;
       const refreshToken = localStorage.getItem('finpulse_refresh_token');
       if (refreshToken) {
@@ -59,16 +69,33 @@ api.interceptors.response.use(
               });
           }
           const newToken = await refreshPromise;
+          originalRequest.headers = originalRequest.headers || {};
           originalRequest.headers.Authorization = `Bearer ${newToken}`;
           return api(originalRequest);
         } catch (refreshErr) {
-          clearAuthAndRedirect();
+          const refStatus = refreshErr?.response?.status;
+          // Only destroy local session if the server explicitly rejected the refresh token (401/403)
+          if (refStatus === 401 || refStatus === 403) {
+            clearAuthAndRedirect();
+          }
         }
       } else {
         clearAuthAndRedirect();
       }
     }
-    const errMessage = error.response?.data?.error?.message || error.message || 'Lỗi kết nối máy chủ';
+
+    // Decode error payload even when responseType === 'blob' (e.g. failed CSV/PDF/Excel export)
+    let respData = error.response?.data;
+    if (respData instanceof Blob && respData.type && respData.type.includes('application/json')) {
+      try {
+        const text = await respData.text();
+        respData = JSON.parse(text);
+      } catch {
+        // ignore parse error
+      }
+    }
+
+    const errMessage = respData?.error?.message || error.message || 'Lỗi kết nối máy chủ';
     return Promise.reject(new Error(errMessage));
   }
 );

@@ -1,43 +1,106 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useId, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 
+// Global stack of open modals so nested modals (e.g. Quick-Add Wallet inside TransactionModal)
+// layer cleanly, lock background scroll once, and only close the topmost dialog on Escape.
+const openModalStack = [];
+let savedBodyOverflow = null;
+
 export const Modal = ({ isOpen, onClose, title, children, maxWidth = 'max-w-md' }) => {
+  const modalId = useId();
+  const [stackIndex, setStackIndex] = useState(0);
+
   useEffect(() => {
-    const handleKeyDown = (e) => {
-      if (e.key === 'Escape' && isOpen) onClose();
+    if (!isOpen) return undefined;
+
+    if (openModalStack.length === 0 && typeof document !== 'undefined') {
+      savedBodyOverflow = document.body.style.overflow;
+      document.body.style.overflow = 'hidden';
+    }
+
+    if (!openModalStack.includes(modalId)) {
+      openModalStack.push(modalId);
+    }
+    setStackIndex(Math.max(0, openModalStack.indexOf(modalId)));
+
+    return () => {
+      const idx = openModalStack.indexOf(modalId);
+      if (idx !== -1) openModalStack.splice(idx, 1);
+
+      if (openModalStack.length === 0 && typeof document !== 'undefined') {
+        document.body.style.overflow = savedBodyOverflow ?? '';
+        savedBodyOverflow = null;
+      }
     };
+  }, [isOpen, modalId]);
+
+  useEffect(() => {
+    if (!isOpen) return undefined;
+
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        const topModalId = openModalStack[openModalStack.length - 1];
+        if (topModalId === modalId) {
+          e.stopPropagation();
+          onClose();
+        }
+      }
+    };
+
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, onClose]);
+  }, [isOpen, modalId, onClose]);
 
   if (!isOpen) return null;
 
-  return (
-    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4">
+  const zIndex = 60 + stackIndex * 10;
+  const isNested = stackIndex > 0;
+
+  const dialog = (
+    <div
+      style={{ zIndex }}
+      className="fixed inset-0 flex items-end sm:items-center justify-center p-0 sm:p-4"
+      role="dialog"
+      aria-modal="true"
+    >
       {/* Backdrop */}
       <div
-        className="fixed inset-0 bg-black/50 backdrop-blur-xs transition-opacity"
+        className={`fixed inset-0 ${
+          isNested ? 'bg-black/35' : 'bg-black/50 backdrop-blur-xs'
+        } transition-opacity`}
         onClick={onClose}
       />
 
       {/* Modal Dialog (Bottom sheet on mobile, 10px rounded dialog on desktop) */}
       <div
-        className={`relative w-full ${maxWidth} bg-bg-surface border border-border-subtle rounded-t-2xl sm:rounded-lg shadow-xl overflow-hidden z-10 animate-in fade-in slide-in-from-bottom-4 sm:zoom-in-95 duration-150`}
+        className={`relative w-full ${maxWidth} bg-bg-surface border border-border-subtle rounded-t-2xl sm:rounded-lg shadow-xl overflow-hidden z-10 animate-in flex flex-col max-h-[92dvh] sm:max-h-[88vh]`}
       >
+        {/* Mobile Bottom-Sheet Handle */}
+        <div className="sm:hidden w-10 h-1 rounded-full bg-border-subtle mx-auto mt-2.5 shrink-0" />
+
         {/* Header */}
-        <div className="flex items-center justify-between px-4 sm:px-5 pt-4 sm:pt-5 pb-2">
-          <h3 className="text-base font-semibold text-text-primary">{title}</h3>
+        <div className="flex items-center justify-between gap-3 px-4 sm:px-5 pt-3 sm:pt-5 pb-2 shrink-0">
+          <h3 className="text-base font-semibold text-text-primary leading-snug line-clamp-2">
+            {title}
+          </h3>
           <button
+            type="button"
             onClick={onClose}
-            className="text-text-secondary hover:text-text-primary p-1 rounded-sm hover:bg-bg-elevated transition-colors cursor-pointer"
+            aria-label="Đóng hộp thoại"
+            className="text-text-secondary hover:text-text-primary p-2 -mr-1.5 rounded-md hover:bg-bg-elevated transition-colors cursor-pointer shrink-0"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
-        {/* Content */}
-        <div className="px-4 sm:px-5 pt-2 pb-[calc(1.25rem+env(safe-area-inset-bottom))] sm:pb-5 max-h-[85dvh] sm:max-h-[80vh] overflow-y-auto">{children}</div>
+        {/* Scrollable Content */}
+        <div className="px-4 sm:px-5 pt-2 pb-[calc(1.25rem+env(safe-area-inset-bottom))] sm:pb-5 overflow-y-auto overscroll-contain flex-1">
+          {children}
+        </div>
       </div>
     </div>
   );
+
+  return typeof document !== 'undefined' ? createPortal(dialog, document.body) : dialog;
 };

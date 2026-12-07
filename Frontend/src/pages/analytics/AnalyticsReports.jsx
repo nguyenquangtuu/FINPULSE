@@ -232,45 +232,54 @@ export const AnalyticsReports = () => {
 
       {/* Financial Summary */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
-        <div className="bg-bg-surface border border-border-subtle rounded-lg p-4">
-          <div className="text-xs text-text-secondary font-medium">Tổng thu nhập</div>
+        <div className="bg-bg-surface border border-border-subtle rounded-lg p-4 min-w-0">
+          <div className="text-xs text-text-secondary font-medium truncate">Tổng thu nhập</div>
           {loading ? (
             <Skeleton className="mt-2.5 h-6 w-36" />
           ) : (
-            <div className="mt-2 text-xl font-bold text-status-positive tabular-nums">
+            <div
+              className="mt-2 text-lg sm:text-xl font-bold text-status-positive tabular-nums truncate"
+              title={`+${formatCurrency(summary.total_income, user?.currency)}`}
+            >
               +{formatCurrency(summary.total_income, user?.currency)}
             </div>
           )}
         </div>
 
-        <div className="bg-bg-surface border border-border-subtle rounded-lg p-4">
-          <div className="text-xs text-text-secondary font-medium">Tổng chi tiêu</div>
+        <div className="bg-bg-surface border border-border-subtle rounded-lg p-4 min-w-0">
+          <div className="text-xs text-text-secondary font-medium truncate">Tổng chi tiêu</div>
           {loading ? (
             <Skeleton className="mt-2.5 h-6 w-36" />
           ) : (
-            <div className="mt-2 text-xl font-bold text-status-negative tabular-nums">
+            <div
+              className="mt-2 text-lg sm:text-xl font-bold text-status-negative tabular-nums truncate"
+              title={`-${formatCurrency(summary.total_expense, user?.currency)}`}
+            >
               -{formatCurrency(summary.total_expense, user?.currency)}
             </div>
           )}
         </div>
 
-        <div className="bg-bg-surface border border-border-subtle rounded-lg p-4">
-          <div className="text-xs text-text-secondary font-medium">Dòng tiền ròng</div>
+        <div className="bg-bg-surface border border-border-subtle rounded-lg p-4 min-w-0">
+          <div className="text-xs text-text-secondary font-medium truncate">Dòng tiền ròng</div>
           {loading ? (
             <Skeleton className="mt-2.5 h-6 w-36" />
           ) : (
-            <div className="mt-2 text-xl font-bold text-text-primary tabular-nums">
+            <div
+              className="mt-2 text-lg sm:text-xl font-bold text-text-primary tabular-nums truncate"
+              title={formatCurrency(summary.net_cashflow, user?.currency)}
+            >
               {formatCurrency(summary.net_cashflow, user?.currency)}
             </div>
           )}
         </div>
 
-        <div className="bg-bg-surface border border-border-subtle rounded-lg p-4">
-          <div className="text-xs text-text-secondary font-medium">Tỷ lệ tiết kiệm</div>
+        <div className="bg-bg-surface border border-border-subtle rounded-lg p-4 min-w-0">
+          <div className="text-xs text-text-secondary font-medium truncate">Tỷ lệ tiết kiệm</div>
           {loading ? (
             <Skeleton className="mt-2.5 h-6 w-20" />
           ) : (
-            <div className="mt-2 text-xl font-bold text-accent-primary tabular-nums">
+            <div className="mt-2 text-lg sm:text-xl font-bold text-accent-primary tabular-nums truncate">
               {summary.savings_rate}%
             </div>
           )}

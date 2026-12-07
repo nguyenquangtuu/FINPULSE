@@ -32,11 +32,13 @@ export const NotificationCenter = () => {
 
   const budgetCount = notifications.filter((n) => n.type === 'BUDGET_WARNING').length;
   const reminderCount = notifications.filter((n) => n.type === 'REMINDER').length;
+  const systemCount = notifications.filter((n) => n.type === 'SYSTEM').length;
 
   const filtered = notifications.filter((n) => {
     if (filter === 'unread') return !n.is_read;
     if (filter === 'BUDGET_WARNING') return n.type === 'BUDGET_WARNING';
     if (filter === 'REMINDER') return n.type === 'REMINDER';
+    if (filter === 'SYSTEM') return n.type === 'SYSTEM';
     return true;
   });
 
@@ -98,7 +100,7 @@ export const NotificationCenter = () => {
       </div>
 
       {/* Filter Tabs */}
-      <div className="flex border-b border-border-subtle text-xs gap-5 overflow-x-auto">
+      <div className="flex border-b border-border-subtle text-xs gap-5 overflow-x-auto no-scrollbar">
         <button
           onClick={() => setFilter('all')}
           className={`pb-2.5 font-medium border-b-2 transition-colors cursor-pointer whitespace-nowrap ${
@@ -138,6 +140,16 @@ export const NotificationCenter = () => {
           }`}
         >
           Nhắc nhở ({reminderCount})
+        </button>
+        <button
+          onClick={() => setFilter('SYSTEM')}
+          className={`pb-2.5 font-medium border-b-2 transition-colors cursor-pointer whitespace-nowrap ${
+            filter === 'SYSTEM'
+              ? 'border-accent-primary text-accent-primary font-semibold'
+              : 'border-transparent text-text-secondary hover:text-text-primary'
+          }`}
+        >
+          Hệ thống ({systemCount})
         </button>
       </div>
 
@@ -209,16 +221,18 @@ export const NotificationCenter = () => {
                 <div className="flex items-center gap-1 shrink-0" onClick={(e) => e.stopPropagation()}>
                   {!item.is_read && (
                     <button
+                      type="button"
                       onClick={() => markAsRead(item.notification_id)}
-                      className="p-1 rounded text-text-secondary hover:text-accent-primary hover:bg-bg-elevated transition-colors cursor-pointer text-xs"
+                      className="p-2 sm:p-1.5 rounded text-text-secondary hover:text-accent-primary hover:bg-bg-elevated transition-colors cursor-pointer text-xs"
                       title="Đánh dấu đã đọc"
                     >
                       <CheckCircle2 className="w-4 h-4" />
                     </button>
                   )}
                   <button
+                    type="button"
                     onClick={() => setDeleteTarget(item)}
-                    className="p-1 rounded text-text-secondary hover:text-status-negative hover:bg-status-negative/10 transition-colors cursor-pointer"
+                    className="p-2 sm:p-1.5 rounded text-text-secondary hover:text-status-negative hover:bg-status-negative/10 transition-colors cursor-pointer"
                     title="Xóa thông báo"
                   >
                     <Trash2 className="w-4 h-4" />

@@ -1,4 +1,5 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, useLayoutEffect, useCallback } from 'react';
+import { createPortal } from 'react-dom';
 import { Calendar as CalendarIcon, ChevronLeft, ChevronRight, ChevronDown, Check, X } from 'lucide-react';
 
 const WEEKDAYS = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
@@ -16,13 +17,23 @@ const formatVN = (iso) => {
   return `${d}/${m}/${y}`;
 };
 
-export const DateRangePicker = ({ fromDate, toDate, onChange, mode = 'transactions', defaultPreset }) => {
+export const DateRangePicker = ({
+  fromDate,
+  toDate,
+  onChange,
+  mode = 'transactions',
+  defaultPreset,
+  className = '',
+}) => {
   const initialPreset = defaultPreset || (mode === 'dashboard' ? 'month' : 'all');
   const [open, setOpen] = useState(false);
   const [preset, setPreset] = useState(initialPreset);
   const [showCalendar, setShowCalendar] = useState(false);
   const [hoverDate, setHoverDate] = useState(null);
-  const containerRef = useRef(null);
+  const [popupStyle, setPopupStyle] = useState(null);
+
+  const triggerRef = useRef(null);
+  const popupRef = useRef(null);
   const hadRangeRef = useRef(Boolean(fromDate || toDate));
 
   const initialMonth = fromDate ? new Date(fromDate + 'T00:00:00') : new Date();
@@ -37,16 +48,85 @@ export const DateRangePicker = ({ fromDate, toDate, onChange, mode = 'transactio
     hadRangeRef.current = hasRange;
   }, [fromDate, toDate]);
 
+  const computePosition = useCallback(() => {
+    if (!triggerRef.current || typeof window === 'undefined') return null;
+    const rect = triggerRef.current.getBoundingClientRect();
+    const viewportW = window.innerWidth;
+    const viewportH = window.innerHeight;
+
+    const popupWidth = showCalendar
+      ? Math.min(284, viewportW - 16)
+      : Math.min(Math.max(rect.width, 216), viewportW - 16);
+    const estimatedHeight = showCalendar ? 316 : 228;
+
+    const spaceBelow = viewportH - rect.bottom - 12;
+    const spaceAbove = rect.top - 12;
+    const openAbove = spaceBelow < estimatedHeight && spaceAbove > spaceBelow;
+
+    // Prefer right-aligned on >= 640px when plenty of room on left, otherwise clamp safely within [8, viewportW - popupWidth - 8]
+    const preferRightAlign = viewportW >= 640 && rect.right - popupWidth >= 8;
+    const rawLeft = preferRightAlign ? rect.right - popupWidth : rect.left;
+    const left = Math.max(8, Math.min(rawLeft, viewportW - popupWidth - 8));
+
+    return {
+      placement: openAbove ? 'up' : 'down',
+      top: openAbove ? undefined : rect.bottom + 6,
+      bottom: openAbove ? viewportH - rect.top + 6 : undefined,
+      left,
+      width: popupWidth,
+    };
+  }, [showCalendar]);
+
+  const updatePosition = useCallback(() => {
+    const next = computePosition();
+    if (next) setPopupStyle(next);
+  }, [computePosition]);
+
+  useLayoutEffect(() => {
+    if (!open) {
+      setPopupStyle(null);
+      return;
+    }
+    updatePosition();
+  }, [open, showCalendar, updatePosition]);
+
   useEffect(() => {
-    const handleClickOutside = (e) => {
-      if (containerRef.current && !containerRef.current.contains(e.target)) {
+    if (!open) return undefined;
+
+    const handleOutside = (e) => {
+      if (
+        triggerRef.current?.contains(e.target) ||
+        popupRef.current?.contains(e.target)
+      ) {
+        return;
+      }
+      setOpen(false);
+      setShowCalendar(false);
+    };
+
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation();
         setOpen(false);
         setShowCalendar(false);
+        triggerRef.current?.focus();
       }
     };
-    if (open) document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
-  }, [open]);
+
+    document.addEventListener('mousedown', handleOutside);
+    document.addEventListener('touchstart', handleOutside, { passive: true });
+    window.addEventListener('keydown', handleKeyDown, true);
+    window.addEventListener('resize', updatePosition);
+    window.addEventListener('scroll', updatePosition, true);
+
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      document.removeEventListener('touchstart', handleOutside);
+      window.removeEventListener('keydown', handleKeyDown, true);
+      window.removeEventListener('resize', updatePosition);
+      window.removeEventListener('scroll', updatePosition, true);
+    };
+  }, [open, updatePosition]);
 
   const firstDay = new Date(viewYear, viewMonth, 1);
   const startOffset = (firstDay.getDay() + 6) % 7;
@@ -168,124 +248,153 @@ export const DateRangePicker = ({ fromDate, toDate, onChange, mode = 'transactio
           { key: 'custom', label: 'Tùy chọn khoảng ngày...' },
         ];
 
+  const isFullWidth = /\bw-full\b/.test(className);
+
   return (
-    <div ref={containerRef} className="relative inline-block">
+    <div className={`relative ${isFullWidth ? 'block' : 'inline-block'} ${className}`}>
       <button
+        ref={triggerRef}
         type="button"
         onClick={() => {
           setOpen((o) => !o);
           if (open) setShowCalendar(false);
         }}
-        className={`h-9 px-3 inline-flex items-center gap-2 text-xs rounded border transition-colors cursor-pointer ${
+        className={`h-10 sm:h-9 px-3 inline-flex items-center ${
+          isFullWidth ? 'w-full justify-between' : ''
+        } gap-2 text-xs rounded border transition-colors cursor-pointer min-w-0 ${
           open
             ? 'border-accent-primary ring-2 ring-accent-primary/20 bg-bg-surface text-text-primary'
             : 'border-border-subtle bg-bg-surface hover:bg-bg-elevated text-text-primary'
         }`}
       >
-        <CalendarIcon className="w-3.5 h-3.5 text-text-secondary shrink-0" />
-        <span className="font-medium text-text-primary whitespace-nowrap tabular-nums">
-          {getLabel()}
+        <span className="inline-flex items-center gap-2 min-w-0">
+          <CalendarIcon className="w-3.5 h-3.5 text-text-secondary shrink-0" />
+          <span className="font-medium text-text-primary truncate tabular-nums">
+            {getLabel()}
+          </span>
         </span>
-        <ChevronDown className="w-3.5 h-3.5 text-text-secondary shrink-0" />
+        <ChevronDown
+          className={`w-3.5 h-3.5 text-text-secondary shrink-0 transition-transform duration-150 ${
+            open ? 'rotate-180 text-accent-primary' : ''
+          }`}
+        />
       </button>
 
-      {open && (
-        <div className="absolute left-0 sm:left-auto sm:right-0 mt-1.5 z-50 bg-bg-surface border border-border-subtle rounded-lg shadow-lg p-1.5 min-w-[200px] max-w-[calc(100vw-2rem)]">
-          {!showCalendar ? (
-            <div className="space-y-0.5">
-              {OPTIONS.map((opt) => (
-                <button
-                  key={opt.key}
-                  type="button"
-                  onClick={() => applyPreset(opt.key)}
-                  className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded text-xs transition-colors cursor-pointer ${
-                    preset === opt.key
-                      ? 'bg-accent-primary/10 text-accent-primary font-medium'
-                      : 'text-text-primary hover:bg-bg-elevated'
-                  }`}
-                >
-                  <span>{opt.label}</span>
-                  {preset === opt.key && opt.key !== 'custom' && (
-                    <Check className="w-3.5 h-3.5 shrink-0" />
-                  )}
-                </button>
-              ))}
-            </div>
-          ) : (
-            <div className="w-64 p-1.5">
-              <div className="relative flex items-center justify-center mb-2">
-                <div className="flex items-center gap-1">
+      {open &&
+        popupStyle &&
+        createPortal(
+          <div
+            ref={popupRef}
+            style={{
+              position: 'fixed',
+              top: popupStyle.top !== undefined ? `${popupStyle.top}px` : undefined,
+              bottom: popupStyle.bottom !== undefined ? `${popupStyle.bottom}px` : undefined,
+              left: `${popupStyle.left}px`,
+              width: `${popupStyle.width}px`,
+            }}
+            className={`z-[9999] bg-bg-surface border border-border-subtle rounded-lg shadow-xl p-1.5 ${
+              popupStyle.placement === 'up' ? 'select-menu-up' : 'select-menu-down'
+            }`}
+          >
+            {!showCalendar ? (
+              <div className="space-y-0.5">
+                {OPTIONS.map((opt) => (
                   <button
+                    key={opt.key}
                     type="button"
-                    onClick={prevMonth}
-                    className="p-1 rounded hover:bg-bg-elevated text-text-secondary hover:text-text-primary cursor-pointer"
+                    onClick={() => applyPreset(opt.key)}
+                    className={`w-full flex items-center justify-between px-2.5 py-2 sm:py-1.5 rounded text-xs transition-colors cursor-pointer ${
+                      preset === opt.key
+                        ? 'bg-accent-primary/10 text-accent-primary font-medium'
+                        : 'text-text-primary hover:bg-bg-elevated'
+                    }`}
                   >
-                    <ChevronLeft className="w-4 h-4" />
+                    <span>{opt.label}</span>
+                    {preset === opt.key && opt.key !== 'custom' && (
+                      <Check className="w-3.5 h-3.5 shrink-0" />
+                    )}
                   </button>
-                  <span className="text-xs font-semibold text-text-primary px-1">
-                    Tháng {viewMonth + 1}, {viewYear}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={nextMonth}
-                    className="p-1 rounded hover:bg-bg-elevated text-text-secondary hover:text-text-primary cursor-pointer"
-                  >
-                    <ChevronRight className="w-4 h-4" />
-                  </button>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setOpen(false);
-                    setShowCalendar(false);
-                  }}
-                  title="Đóng"
-                  className="absolute right-0 p-1 rounded hover:bg-bg-elevated text-text-secondary hover:text-text-primary cursor-pointer"
-                >
-                  <X className="w-3.5 h-3.5" />
-                </button>
-              </div>
-
-              <div className="grid grid-cols-7 mb-1">
-                {WEEKDAYS.map((w) => (
-                  <div key={w} className="text-center text-[10px] font-medium text-text-secondary py-1">
-                    {w}
-                  </div>
                 ))}
               </div>
-
-              <div className="grid grid-cols-7 gap-y-0.5">
-                {cells.map((iso, idx) => {
-                  if (!iso) return <div key={`empty-${idx}`} />;
-                  const dayNum = Number(iso.slice(8));
-                  const isStart = iso === fromDate;
-                  const isEnd = iso === toDate;
-                  const isInRange = fromDate && rangeEnd && iso > fromDate && iso < rangeEnd;
-
-                  return (
+            ) : (
+              <div className="w-full p-1.5">
+                <div className="relative flex items-center justify-center mb-2">
+                  <div className="flex items-center gap-1">
                     <button
-                      key={iso}
                       type="button"
-                      onClick={() => handleDayClick(iso)}
-                      onMouseEnter={() => setHoverDate(iso)}
-                      onMouseLeave={() => setHoverDate(null)}
-                      className={`h-8 text-xs tabular-nums transition-colors cursor-pointer ${
-                        isStart || isEnd
-                          ? 'bg-accent-primary text-white font-semibold rounded-md'
-                          : isInRange
-                          ? 'bg-emerald-600/15 text-text-primary rounded-none'
-                          : 'text-text-primary hover:bg-bg-elevated rounded-md'
-                      }`}
+                      onClick={prevMonth}
+                      aria-label="Tháng trước"
+                      className="p-1.5 rounded hover:bg-bg-elevated text-text-secondary hover:text-text-primary cursor-pointer"
                     >
-                      {dayNum}
+                      <ChevronLeft className="w-4 h-4" />
                     </button>
-                  );
-                })}
+                    <span className="text-xs font-semibold text-text-primary px-1">
+                      Tháng {viewMonth + 1}, {viewYear}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={nextMonth}
+                      aria-label="Tháng sau"
+                      className="p-1.5 rounded hover:bg-bg-elevated text-text-secondary hover:text-text-primary cursor-pointer"
+                    >
+                      <ChevronRight className="w-4 h-4" />
+                    </button>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setOpen(false);
+                      setShowCalendar(false);
+                    }}
+                    title="Đóng"
+                    aria-label="Đóng lịch"
+                    className="absolute right-0 p-1.5 rounded hover:bg-bg-elevated text-text-secondary hover:text-text-primary cursor-pointer"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-7 mb-1">
+                  {WEEKDAYS.map((w) => (
+                    <div key={w} className="text-center text-[10px] font-medium text-text-secondary py-1">
+                      {w}
+                    </div>
+                  ))}
+                </div>
+
+                <div className="grid grid-cols-7 gap-y-0.5">
+                  {cells.map((iso, idx) => {
+                    if (!iso) return <div key={`empty-${idx}`} />;
+                    const dayNum = Number(iso.slice(8));
+                    const isStart = iso === fromDate;
+                    const isEnd = iso === toDate;
+                    const isInRange = fromDate && rangeEnd && iso > fromDate && iso < rangeEnd;
+
+                    return (
+                      <button
+                        key={iso}
+                        type="button"
+                        onClick={() => handleDayClick(iso)}
+                        onMouseEnter={() => setHoverDate(iso)}
+                        onMouseLeave={() => setHoverDate(null)}
+                        className={`h-9 sm:h-8 text-xs tabular-nums transition-colors cursor-pointer ${
+                          isStart || isEnd
+                            ? 'bg-accent-primary text-white font-semibold rounded-md'
+                            : isInRange
+                            ? 'bg-emerald-600/15 text-text-primary rounded-none'
+                            : 'text-text-primary hover:bg-bg-elevated rounded-md'
+                        }`}
+                      >
+                        {dayNum}
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
-            </div>
-          )}
-        </div>
-      )}
+            )}
+          </div>,
+          document.body
+        )}
     </div>
   );
 };

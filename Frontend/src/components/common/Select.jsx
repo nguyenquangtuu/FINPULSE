@@ -233,19 +233,22 @@ export const Select = forwardRef(
 
       const handleKey = (e) => {
         if (e.key === 'Escape') {
+          e.stopPropagation();
           setOpen(false);
           triggerRef.current?.focus();
         }
       };
 
       document.addEventListener('mousedown', handleOutside);
-      document.addEventListener('keydown', handleKey);
+      document.addEventListener('touchstart', handleOutside, { passive: true });
+      window.addEventListener('keydown', handleKey, true);
       window.addEventListener('resize', handleReposition);
       window.addEventListener('scroll', handleReposition, true);
 
       return () => {
         document.removeEventListener('mousedown', handleOutside);
-        document.removeEventListener('keydown', handleKey);
+        document.removeEventListener('touchstart', handleOutside);
+        window.removeEventListener('keydown', handleKey, true);
         window.removeEventListener('resize', handleReposition);
         window.removeEventListener('scroll', handleReposition, true);
       };
@@ -341,7 +344,7 @@ export const Select = forwardRef(
             onClick={toggleOpen}
             onKeyDown={handleTriggerKeyDown}
             className={`w-full px-3 bg-bg-surface text-left border rounded transition-colors flex items-center justify-between gap-2 focus:outline-none ${
-              hasCustomHeight ? '' : 'h-9'
+              hasCustomHeight ? '' : 'h-10 sm:h-9'
             } ${hasCustomTextSize ? '' : 'text-sm'} ${
               open
                 ? 'border-accent-primary ring-2 ring-accent-primary/20'
@@ -407,7 +410,7 @@ export const Select = forwardRef(
                     disabled={opt.disabled}
                     onMouseEnter={() => setHighlightedIndex(idx)}
                     onClick={() => handleSelect(opt)}
-                    className={`w-full px-3 py-2 text-left flex items-center justify-between gap-2 transition-colors ${
+                    className={`w-full px-3 py-2.5 sm:py-2 text-left flex items-center justify-between gap-2 transition-colors ${
                       opt.disabled
                         ? 'opacity-50 cursor-not-allowed text-text-secondary'
                         : isSelected || isPlaceholderSelected
@@ -451,7 +454,7 @@ export const Select = forwardRef(
                         aria-selected={false}
                         onMouseEnter={() => setHighlightedIndex(globalIdx)}
                         onClick={() => handleSelect(opt)}
-                        className={`w-full px-3 py-2 text-left flex items-center gap-1.5 font-medium text-accent-primary transition-colors cursor-pointer ${
+                        className={`w-full px-3 py-2.5 sm:py-2 text-left flex items-center gap-1.5 font-medium text-accent-primary transition-colors cursor-pointer ${
                           isHighlighted ? 'bg-accent-primary/15' : 'hover:bg-accent-primary/10'
                         }`}
                       >

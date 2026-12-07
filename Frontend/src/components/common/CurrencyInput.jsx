@@ -101,7 +101,7 @@ export const CurrencyInput = forwardRef(
     return (
       <div className={`flex flex-col gap-1.5 ${containerClassName}`}>
         {label && (
-          <div className="flex items-center justify-between">
+          <div className="flex items-center justify-between gap-2 flex-wrap">
             <label className="text-xs font-medium text-text-secondary">
               {label} {required && <span className="text-status-negative">*</span>}
             </label>
@@ -124,7 +124,7 @@ export const CurrencyInput = forwardRef(
             placeholder={placeholder}
             disabled={disabled}
             required={required}
-            className={`h-9 w-full pl-3 pr-9 text-sm font-semibold tracking-wide bg-bg-surface text-text-primary placeholder:text-text-secondary/50 placeholder:font-normal border border-border-subtle rounded transition-colors focus:outline-none focus:border-accent-primary focus:ring-2 focus:ring-accent-primary/20 disabled:opacity-50 disabled:cursor-not-allowed ${
+            className={`h-10 sm:h-9 w-full pl-3 pr-9 text-base sm:text-sm font-semibold tracking-wide bg-bg-surface text-text-primary placeholder:text-text-secondary/50 placeholder:font-normal border border-border-subtle rounded transition-colors focus:outline-none focus:border-accent-primary focus:ring-2 focus:ring-accent-primary/20 disabled:opacity-50 disabled:cursor-not-allowed ${
               error ? 'border-status-negative focus:border-status-negative focus:ring-status-negative/20' : ''
             } ${className}`}
             {...props}
@@ -142,7 +142,7 @@ export const CurrencyInput = forwardRef(
                 key={preset}
                 type="button"
                 onClick={() => handleAddPreset(preset)}
-                className="text-[10px] font-medium px-2 py-0.5 rounded bg-bg-elevated border border-border-subtle hover:border-accent-primary hover:text-accent-primary text-text-secondary transition-colors cursor-pointer"
+                className="text-xs sm:text-[10px] font-medium px-2.5 py-1.5 sm:px-2 sm:py-0.5 rounded bg-bg-elevated border border-border-subtle hover:border-accent-primary hover:text-accent-primary active:bg-accent-primary/10 text-text-secondary transition-colors cursor-pointer"
               >
                 +{Number(preset).toLocaleString('vi-VN')} {suffix}
               </button>

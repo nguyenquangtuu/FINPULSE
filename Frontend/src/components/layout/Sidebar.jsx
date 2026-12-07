@@ -36,8 +36,8 @@ export const Sidebar = ({ onClose }) => {
           <span>{item.label}</span>
         </div>
         {item.badge > 0 && (
-          <span className="px-1.5 py-0.2 rounded-full text-[10px] bg-status-negative text-white font-bold">
-            {item.badge}
+          <span className="px-1.5 py-0.5 leading-none rounded-full text-[10px] bg-status-negative text-white font-bold">
+            {item.badge > 99 ? '99+' : item.badge}
           </span>
         )}
       </NavLink>

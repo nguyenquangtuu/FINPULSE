@@ -62,10 +62,10 @@ export const AdminOverview = () => {
 
       {/* 4 Key Metric Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
-        <div className="bg-bg-surface border border-border-subtle rounded-lg p-4">
-          <div className="flex items-center justify-between text-xs text-text-secondary font-medium">
-            <span>Người dùng</span>
-            <Users className="w-4 h-4 text-accent-primary" />
+        <div className="bg-bg-surface border border-border-subtle rounded-lg p-4 min-w-0">
+          <div className="flex items-center justify-between gap-2 text-xs text-text-secondary font-medium">
+            <span className="truncate">Người dùng</span>
+            <Users className="w-4 h-4 text-accent-primary shrink-0" />
           </div>
           {loading ? (
             <>
@@ -74,12 +74,12 @@ export const AdminOverview = () => {
             </>
           ) : (
             <>
-              <div className="mt-2 text-xl font-bold text-text-primary tabular-nums">
+              <div className="mt-2 text-xl font-bold text-text-primary tabular-nums truncate">
                 {users.total_users ?? 0}
               </div>
-              <div className="mt-1 flex items-center justify-between text-xs text-text-secondary">
-                <span>{users.active_users ?? 0} hoạt động</span>
-                <Link to="/admin/users" className="text-accent-primary hover:underline font-medium text-[11px]">
+              <div className="mt-1 flex items-center justify-between gap-2 text-xs text-text-secondary">
+                <span className="truncate">{users.active_users ?? 0} hoạt động</span>
+                <Link to="/admin/users" className="text-accent-primary hover:underline font-medium text-[11px] shrink-0">
                   Quản lý &rarr;
                 </Link>
               </div>

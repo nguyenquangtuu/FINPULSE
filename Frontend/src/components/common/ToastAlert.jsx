@@ -39,7 +39,7 @@ export const ToastAlert = () => {
     : Bell;
 
   return (
-    <div className="fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom))] md:bottom-5 right-4 sm:right-5 z-50 w-[calc(100%-2rem)] max-w-sm bg-bg-surface border border-border-subtle rounded-lg shadow-lg p-3.5 sm:p-4 animate-in slide-in-from-bottom-5 duration-200">
+    <div className="fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom))] md:bottom-5 right-4 sm:right-5 z-[90] w-[calc(100%-2rem)] max-w-sm bg-bg-surface border border-border-subtle rounded-lg shadow-lg p-3.5 sm:p-4 animate-in">
       <div className={`flex ${toastAlert.content ? 'items-start' : 'items-center'} gap-3`}>
         <div className={`p-2 rounded-sm shrink-0 ${iconStyle}`}>
           <Icon className="w-5 h-5" />
@@ -57,10 +57,12 @@ export const ToastAlert = () => {
         </div>
 
         <button
+          type="button"
+          aria-label="Đóng thông báo"
           onClick={() => setToastAlert(null)}
-          className="text-text-secondary hover:text-text-primary p-1 rounded-sm hover:bg-bg-elevated cursor-pointer"
+          className="text-text-secondary hover:text-text-primary p-1.5 -mr-1 rounded-sm hover:bg-bg-elevated cursor-pointer shrink-0"
         >
-          <X className="w-3.5 h-3.5" />
+          <X className="w-4 h-4" />
         </button>
       </div>
     </div>

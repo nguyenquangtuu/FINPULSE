@@ -228,6 +228,7 @@ export const AdminUsers = () => {
           variant="primary"
           size="sm"
           icon={Plus}
+          className="self-start sm:self-auto"
           onClick={() => {
             setCreateError('');
             setNewFullName('');
@@ -244,13 +245,13 @@ export const AdminUsers = () => {
       <div className="bg-bg-surface border border-border-subtle rounded-lg p-3.5 space-y-2.5 text-xs">
         <div className="flex flex-col md:flex-row items-stretch md:items-center gap-2.5">
           <div className="relative w-full md:w-80 shrink-0">
-            <Search className="w-4 h-4 text-text-secondary absolute left-2.5 top-2.5" />
+            <Search className="w-4 h-4 text-text-secondary absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="text"
               placeholder="Tìm kiếm theo tên hoặc email..."
               value={keyword}
               onChange={(e) => setKeyword(e.target.value)}
-              className="w-full h-9 pl-8 pr-3 text-xs bg-bg-surface text-text-primary border border-border-subtle rounded transition-colors focus:outline-none focus:border-accent-primary focus:ring-2 focus:ring-accent-primary/20"
+              className="w-full h-10 sm:h-9 pl-8 pr-3 text-base sm:text-xs bg-bg-surface text-text-primary border border-border-subtle rounded transition-colors focus:outline-none focus:border-accent-primary focus:ring-2 focus:ring-accent-primary/20"
             />
           </div>
 
@@ -262,7 +263,7 @@ export const AdminUsers = () => {
                 setPage(1);
               }}
               containerClassName="w-full sm:w-36"
-              className="w-full h-9 text-xs"
+              className="w-full h-10 sm:h-9 text-xs"
             >
               <option value="">Tất cả vai trò</option>
               <option value="USER">Người dùng</option>
@@ -276,7 +277,7 @@ export const AdminUsers = () => {
                 setPage(1);
               }}
               containerClassName="w-full sm:w-40"
-              className="w-full h-9 text-xs"
+              className="w-full h-10 sm:h-9 text-xs"
             >
               <option value="">Tất cả trạng thái</option>
               <option value="ACTIVE">Đang hoạt động</option>
@@ -292,7 +293,7 @@ export const AdminUsers = () => {
                   setStatusFilter('');
                   setPage(1);
                 }}
-                className="h-9 px-2 text-xs text-accent-primary hover:underline font-medium cursor-pointer"
+                className="col-span-2 sm:col-span-1 h-9 px-2 text-xs text-accent-primary hover:underline font-medium cursor-pointer text-left sm:text-center"
               >
                 Xóa lọc
               </button>
@@ -327,36 +328,36 @@ export const AdminUsers = () => {
                     </Badge>
                   </div>
 
-                  <div className="flex items-center justify-between pt-1 text-[11px] text-text-secondary">
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-[11px] text-text-secondary">
                     <span>
                       {u.role === 'ADMIN' ? 'Quản trị viên' : 'Người dùng'} &bull; {u.active_sessions || 0} phiên
                     </span>
                     {!isSelf && (
-                      <div className="flex items-center gap-1">
+                      <div className="flex items-center gap-1 ml-auto">
                         <button
                           type="button"
                           onClick={() => openEmailModal(u)}
-                          className="p-1.5 rounded text-text-secondary hover:text-accent-primary hover:bg-accent-primary/10 transition-colors cursor-pointer"
+                          className="p-2 rounded text-text-secondary hover:text-accent-primary hover:bg-accent-primary/10 transition-colors cursor-pointer"
                           title="Đổi email"
                         >
-                          <Mail className="w-3.5 h-3.5" />
+                          <Mail className="w-4 h-4" />
                         </button>
                         <button
                           type="button"
                           onClick={() => setConfirmAction({ type: 'ROLE', target: u })}
-                          className="p-1.5 rounded text-text-secondary hover:text-accent-primary hover:bg-accent-primary/10 transition-colors cursor-pointer"
+                          className="p-2 rounded text-text-secondary hover:text-accent-primary hover:bg-accent-primary/10 transition-colors cursor-pointer"
                           title="Đổi vai trò"
                         >
-                          <Shield className="w-3.5 h-3.5" />
+                          <Shield className="w-4 h-4" />
                         </button>
                         {u.active_sessions > 0 && (
                           <button
                             type="button"
                             onClick={() => setConfirmAction({ type: 'REVOKE', target: u })}
-                            className="p-1.5 rounded text-text-secondary hover:text-accent-primary hover:bg-accent-primary/10 transition-colors cursor-pointer"
+                            className="p-2 rounded text-text-secondary hover:text-accent-primary hover:bg-accent-primary/10 transition-colors cursor-pointer"
                             title="Thu hồi phiên"
                           >
-                            <LogOut className="w-3.5 h-3.5" />
+                            <LogOut className="w-4 h-4" />
                           </button>
                         )}
                         <button
@@ -364,18 +365,18 @@ export const AdminUsers = () => {
                           onClick={() =>
                             setConfirmAction({ type: isLocked ? 'UNLOCK' : 'LOCK', target: u })
                           }
-                          className="p-1.5 rounded text-text-secondary hover:text-accent-primary hover:bg-accent-primary/10 transition-colors cursor-pointer"
+                          className="p-2 rounded text-text-secondary hover:text-accent-primary hover:bg-accent-primary/10 transition-colors cursor-pointer"
                           title={isLocked ? 'Mở khóa' : 'Khóa'}
                         >
-                          {isLocked ? <Unlock className="w-3.5 h-3.5" /> : <Lock className="w-3.5 h-3.5" />}
+                          {isLocked ? <Unlock className="w-4 h-4" /> : <Lock className="w-4 h-4" />}
                         </button>
                         <button
                           type="button"
                           onClick={() => setConfirmAction({ type: 'DELETE', target: u })}
-                          className="p-1.5 rounded text-text-secondary hover:text-status-negative hover:bg-status-negative/10 transition-colors cursor-pointer"
+                          className="p-2 rounded text-text-secondary hover:text-status-negative hover:bg-status-negative/10 transition-colors cursor-pointer"
                           title="Xóa tài khoản"
                         >
-                          <Trash2 className="w-3.5 h-3.5" />
+                          <Trash2 className="w-4 h-4" />
                         </button>
                       </div>
                     )}
@@ -504,7 +505,8 @@ export const AdminUsers = () => {
               type="button"
               disabled={page <= 1}
               onClick={() => setPage((p) => Math.max(1, p - 1))}
-              className="p-1.5 rounded border border-border-subtle bg-bg-surface text-text-secondary hover:text-text-primary hover:bg-bg-elevated disabled:opacity-40 cursor-pointer"
+              aria-label="Trang trước"
+              className="p-2 sm:p-1.5 rounded border border-border-subtle bg-bg-surface text-text-secondary hover:text-text-primary hover:bg-bg-elevated disabled:opacity-40 cursor-pointer"
             >
               <ChevronLeft className="w-4 h-4" />
             </button>
@@ -515,7 +517,8 @@ export const AdminUsers = () => {
               type="button"
               disabled={page >= totalPages}
               onClick={() => setPage((p) => p + 1)}
-              className="p-1.5 rounded border border-border-subtle bg-bg-surface text-text-secondary hover:text-text-primary hover:bg-bg-elevated disabled:opacity-40 cursor-pointer"
+              aria-label="Trang sau"
+              className="p-2 sm:p-1.5 rounded border border-border-subtle bg-bg-surface text-text-secondary hover:text-text-primary hover:bg-bg-elevated disabled:opacity-40 cursor-pointer"
             >
               <ChevronRight className="w-4 h-4" />
             </button>

@@ -17,11 +17,21 @@ export default {
         'status-negative': 'rgb(var(--status-negative-rgb) / <alpha-value>)',
         'status-warning': 'rgb(var(--status-warning-rgb) / <alpha-value>)',
       },
+      screens: {
+        xs: '400px',
+      },
       borderRadius: {
+        xs: '3px',
         sm: '5px',
         DEFAULT: '6px',
         md: '8px',
         lg: '10px',
+      },
+      boxShadow: {
+        xs: '0 1px 2px 0 rgb(0 0 0 / 0.05)',
+      },
+      backdropBlur: {
+        xs: '2px',
       },
       fontFamily: {
         sans: [

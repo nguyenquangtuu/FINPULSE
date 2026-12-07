@@ -27,13 +27,22 @@ export const MobileBottomNav = () => {
     setMoreOpen(false);
   }, [location.pathname]);
 
-  // Close on Escape key
+  // Close on Escape key & lock background scroll when sheet is open
   useEffect(() => {
+    if (!moreOpen) return undefined;
+
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+
     const onKeyDown = (e) => {
-      if (e.key === 'Escape' && moreOpen) setMoreOpen(false);
+      if (e.key === 'Escape') setMoreOpen(false);
     };
     window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
+
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', onKeyDown);
+    };
   }, [moreOpen]);
 
   return (
@@ -48,32 +57,34 @@ export const MobileBottomNav = () => {
           />
 
           {/* Sheet Panel */}
-          <div className="relative z-10 bg-bg-surface border-t border-border-subtle rounded-t-2xl shadow-2xl px-4 pt-2.5 pb-[calc(5rem+env(safe-area-inset-bottom))] animate-in slide-in-from-bottom-4 duration-200 max-h-[82dvh] overflow-y-auto">
+          <div className="relative z-10 bg-bg-surface border-t border-border-subtle rounded-t-2xl shadow-2xl px-4 pt-2.5 pb-[calc(5rem+env(safe-area-inset-bottom))] animate-in max-h-[82dvh] overflow-y-auto overscroll-contain">
             {/* Drag Handle */}
             <div className="w-10 h-1 rounded-full bg-border-subtle mx-auto mb-3" />
 
             {/* Sheet Header */}
-            <div className="flex items-center justify-between mb-3.5">
-              <div>
+            <div className="flex items-center justify-between gap-2 mb-3.5">
+              <div className="min-w-0">
                 <h2 className="text-sm font-bold text-text-primary">
                   Tất cả chức năng
                 </h2>
-                <p className="text-[11px] text-text-secondary">
-                  Truy cập nhanh các công cụ quản lý tài chính
+                <p className="text-[11px] text-text-secondary truncate">
+                  {isAdmin
+                    ? 'Truy cập nhanh các công cụ quản trị hệ thống'
+                    : 'Truy cập nhanh các công cụ quản lý tài chính'}
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setMoreOpen(false)}
-                className="p-1.5 rounded-full text-text-secondary hover:text-text-primary hover:bg-bg-elevated transition-colors cursor-pointer"
+                className="p-2 -mr-1 rounded-full text-text-secondary hover:text-text-primary hover:bg-bg-elevated transition-colors cursor-pointer shrink-0"
                 aria-label="Đóng menu"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            {/* Feature Grid */}
-            <div className="grid grid-cols-2 gap-2.5">
+            {/* Feature Grid: 1 col on <400px phones so Vietnamese labels never truncate; 2 cols on >=400px */}
+            <div className="grid grid-cols-1 xs:grid-cols-2 gap-2.5">
               {moreItems.map((item) => {
                 const Icon = item.icon;
                 const active = location.pathname === item.path;
@@ -86,7 +97,7 @@ export const MobileBottomNav = () => {
                       navigate(item.path);
                     }}
                     className={`relative flex items-center gap-3 p-3 rounded-xl border text-left transition-all cursor-pointer active:scale-[0.98] ${
-                      item.fullWidth ? 'col-span-2' : ''
+                      item.fullWidth ? 'xs:col-span-2' : ''
                     } ${
                       active
                         ? 'bg-emerald-500/10 border-accent-primary text-accent-primary'
@@ -103,7 +114,7 @@ export const MobileBottomNav = () => {
                       <Icon className="w-4 h-4" />
                     </div>
                     <div className="min-w-0 flex-1">
-                      <div className="flex items-center justify-between gap-1">
+                      <div className="flex items-center justify-between gap-1.5">
                         <span className="text-xs font-semibold truncate">
                           {item.label}
                         </span>
@@ -117,9 +128,11 @@ export const MobileBottomNav = () => {
                         {item.desc}
                       </p>
                     </div>
-                    {item.fullWidth && (
-                      <ChevronRight className="w-4 h-4 text-text-secondary shrink-0" />
-                    )}
+                    <ChevronRight
+                      className={`w-4 h-4 text-text-secondary shrink-0 ${
+                        item.fullWidth ? '' : 'xs:hidden'
+                      }`}
+                    />
                   </button>
                 );
               })}
@@ -136,7 +149,7 @@ export const MobileBottomNav = () => {
                     {user?.full_name || 'Người dùng'}
                   </div>
                   <div className="text-[11px] text-text-secondary truncate">
-                    {user?.email || 'user@finpulse.local'}
+                    {user?.email || ''}
                   </div>
                 </div>
               </div>
@@ -192,7 +205,7 @@ export const MobileBottomNav = () => {
                         <Icon className="w-[18px] h-[18px]" strokeWidth={highlighted ? 2.25 : 1.85} />
                       </div>
                       <span
-                        className={`text-[11px] leading-none tracking-tight ${
+                        className={`text-[10px] xs:text-[11px] leading-none tracking-tight truncate max-w-full px-0.5 ${
                           highlighted ? 'font-semibold' : 'font-medium'
                         }`}
                       >
@@ -233,7 +246,7 @@ export const MobileBottomNav = () => {
               )}
             </div>
             <span
-              className={`text-[11px] leading-none tracking-tight ${
+              className={`text-[10px] xs:text-[11px] leading-none tracking-tight truncate max-w-full px-0.5 ${
                 moreOpen || isMoreRouteActive ? 'font-semibold' : 'font-medium'
               }`}
             >

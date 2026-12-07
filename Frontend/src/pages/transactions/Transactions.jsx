@@ -49,7 +49,7 @@ export const Transactions = () => {
   const loadMetaData = async () => {
     try {
       const [cRes, wRes] = await Promise.all([
-        api.get('/api/categories?format=flat'),
+        api.get('/api/categories?format=flat&include_archived=true'),
         api.get('/api/finance/wallets?include_archived=true'),
       ]);
       setCategories(cRes.data || []);
@@ -184,13 +184,13 @@ export const Transactions = () => {
       <div className="bg-bg-surface border border-border-subtle rounded-lg p-3.5 space-y-2.5 text-xs">
         <div className="flex flex-col md:flex-row items-stretch md:items-center gap-2.5">
           <div className="relative w-full md:w-80 shrink-0">
-            <Search className="w-4 h-4 text-text-secondary absolute left-2.5 top-2.5" />
+            <Search className="w-4 h-4 text-text-secondary absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="text"
               placeholder="Tìm kiếm theo ghi chú..."
               value={keyword}
               onChange={(e) => setKeyword(e.target.value)}
-              className="w-full h-9 pl-8 pr-3 text-xs bg-bg-surface text-text-primary border border-border-subtle rounded transition-colors focus:outline-none focus:border-accent-primary focus:ring-2 focus:ring-accent-primary/20"
+              className="w-full h-10 sm:h-9 pl-8 pr-3 text-base sm:text-xs bg-bg-surface text-text-primary border border-border-subtle rounded transition-colors focus:outline-none focus:border-accent-primary focus:ring-2 focus:ring-accent-primary/20"
             />
           </div>
 
@@ -202,7 +202,7 @@ export const Transactions = () => {
                 setPage(1);
               }}
               containerClassName="w-full sm:w-36"
-              className="w-full h-9 text-xs"
+              className="w-full h-10 sm:h-9 text-xs"
             >
               <option value="">Tất cả loại</option>
               <option value="EXPENSE">Chi tiêu</option>
@@ -217,7 +217,7 @@ export const Transactions = () => {
                 setPage(1);
               }}
               containerClassName="w-full sm:w-40"
-              className="w-full h-9 text-xs"
+              className="w-full h-10 sm:h-9 text-xs"
             >
               <option value="">Tất cả ví</option>
               {wallets.map((w) => (
@@ -234,7 +234,7 @@ export const Transactions = () => {
                 setPage(1);
               }}
               containerClassName="w-full sm:w-44"
-              className="w-full h-9 text-xs"
+              className="w-full h-10 sm:h-9 text-xs"
             >
               <option value="">Tất cả danh mục</option>
               {categories.map((c) => (
@@ -245,6 +245,7 @@ export const Transactions = () => {
             </Select>
 
             <DateRangePicker
+              className="w-full sm:w-auto"
               fromDate={fromDate}
               toDate={toDate}
               onChange={(from, to) => {
@@ -266,7 +267,7 @@ export const Transactions = () => {
                   setKeyword('');
                   setPage(1);
                 }}
-                className="h-9 px-2 text-xs text-accent-primary hover:underline font-medium cursor-pointer"
+                className="col-span-2 sm:col-span-1 h-9 px-2 text-xs text-accent-primary hover:underline font-medium cursor-pointer text-left sm:text-center"
               >
                 Xóa lọc
               </button>
@@ -365,23 +366,25 @@ export const Transactions = () => {
                       )}
                     </div>
 
-                    <div className="flex items-center gap-1 shrink-0">
+                    <div className="flex items-center gap-1.5 shrink-0">
                       <button
+                        type="button"
                         onClick={() => {
                           setSelectedTx(tx);
                           setModalOpen(true);
                         }}
-                        className="p-1.5 rounded text-text-secondary hover:text-accent-primary hover:bg-accent-primary/10 transition-colors cursor-pointer"
+                        className="p-2 rounded text-text-secondary hover:text-accent-primary hover:bg-accent-primary/10 transition-colors cursor-pointer"
                         title="Chỉnh sửa giao dịch"
                       >
-                        <Edit2 className="w-3.5 h-3.5" />
+                        <Edit2 className="w-4 h-4" />
                       </button>
                       <button
+                        type="button"
                         onClick={() => handleDelete(tx.transaction_id)}
-                        className="p-1.5 rounded text-text-secondary hover:text-status-negative hover:bg-status-negative/10 transition-colors cursor-pointer"
+                        className="p-2 rounded text-text-secondary hover:text-status-negative hover:bg-status-negative/10 transition-colors cursor-pointer"
                         title="Xóa giao dịch"
                       >
-                        <Trash2 className="w-3.5 h-3.5" />
+                        <Trash2 className="w-4 h-4" />
                       </button>
                     </div>
                   </div>
@@ -543,7 +546,7 @@ export const Transactions = () => {
               onClick={() => setPage((p) => Math.max(1, p - 1))}
               title="Trang trước"
               aria-label="Trang trước"
-              className="p-1.5 rounded border border-border-subtle bg-bg-surface text-text-secondary hover:text-text-primary hover:bg-bg-elevated disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
+              className="p-2 sm:p-1.5 rounded border border-border-subtle bg-bg-surface text-text-secondary hover:text-text-primary hover:bg-bg-elevated disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
             >
               <ChevronLeft className="w-4 h-4" />
             </button>
@@ -556,7 +559,7 @@ export const Transactions = () => {
               onClick={() => setPage((p) => p + 1)}
               title="Trang sau"
               aria-label="Trang sau"
-              className="p-1.5 rounded border border-border-subtle bg-bg-surface text-text-secondary hover:text-text-primary hover:bg-bg-elevated disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
+              className="p-2 sm:p-1.5 rounded border border-border-subtle bg-bg-surface text-text-secondary hover:text-text-primary hover:bg-bg-elevated disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
             >
               <ChevronRight className="w-4 h-4" />
             </button>

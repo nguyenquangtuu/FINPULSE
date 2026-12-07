@@ -35,7 +35,7 @@ export const NotificationProvider = ({ children }) => {
       try {
         new Notification(title, {
           body,
-          icon: '/favicon.ico',
+          icon: '/favicon.svg',
         });
       } catch (e) {
         console.error('Failed to display native notification:', e);
@@ -89,10 +89,20 @@ export const NotificationProvider = ({ children }) => {
 
       ws.onmessage = (event) => {
         try {
+          if (event.data === 'pong') return;
           const data = JSON.parse(event.data);
-          if (data.event === 'BUDGET_ALERT' || data.event === 'DAILY_REMINDER') {
+          if (
+            data.event === 'BUDGET_ALERT' ||
+            data.event === 'DAILY_REMINDER' ||
+            data.event === 'SYSTEM_BROADCAST' ||
+            data.event === 'NEW_NOTIFICATION'
+          ) {
             const notif = data.notification;
-            setNotifications((prev) => [notif, ...prev]);
+            if (!notif) return;
+            setNotifications((prev) => {
+              if (prev.some((n) => n.notification_id === notif.notification_id)) return prev;
+              return [notif, ...prev];
+            });
 
             setToastAlert({
               title: notif.title,
@@ -107,8 +117,13 @@ export const NotificationProvider = ({ children }) => {
         }
       };
 
-      ws.onclose = () => {
+      ws.onclose = (closeEvt) => {
         if (cancelled) return;
+        // Policy violation (1008) means token expired/revoked or account locked — stop hammering if logged out
+        if (!localStorage.getItem('finpulse_access_token')) return;
+        if (closeEvt?.code === 1008) {
+          api.get('/api/auth/me').catch(() => {});
+        }
         const delay = Math.min(30000, 3000 * Math.pow(2, attempt));
         attempt += 1;
         reconnectTimerRef.current = setTimeout(connectWs, delay);

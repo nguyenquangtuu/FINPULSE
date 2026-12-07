@@ -45,6 +45,7 @@ export const Dashboard = () => {
   });
   const [recentTransactions, setRecentTransactions] = useState([]);
   const [budgets, setBudgets] = useState([]);
+  const [categories, setCategories] = useState([]);
   const [breakdown, setBreakdown] = useState([]);
   const [trends, setTrends] = useState([]);
   const [wallets, setWallets] = useState([]);
@@ -95,11 +96,12 @@ export const Dashboard = () => {
       setLoading(true);
       try {
         const params = getDateRange(period);
-        const [analyticsRes, transRes, budgetRes, walletRes] = await Promise.allSettled([
+        const [analyticsRes, transRes, budgetRes, walletRes, catRes] = await Promise.allSettled([
           api.get('/api/analytics/overview', { params }),
           api.get('/api/finance/transactions', { params: { limit: 6, ...params } }),
           api.get('/api/finance/budgets'),
           api.get('/api/finance/wallets'),
+          api.get('/api/categories?format=flat'),
         ]);
 
         if (analyticsRes.status === 'fulfilled') {
@@ -110,6 +112,7 @@ export const Dashboard = () => {
         }
         if (transRes.status === 'fulfilled') setRecentTransactions(transRes.value.data.items || []);
         if (budgetRes.status === 'fulfilled') setBudgets(budgetRes.value.data || []);
+        if (catRes.status === 'fulfilled') setCategories(catRes.value.data || []);
         if (walletRes.status === 'fulfilled') {
           const wData = walletRes.value.data || {};
           setWallets(wData.wallets || []);
@@ -125,9 +128,15 @@ export const Dashboard = () => {
     fetchDashboardData();
   }, [period, customFrom, customTo, refreshTick]);
 
-  // Compute remaining budget (avoid double-counting global + category budgets)
-  const overallBudgets = budgets.filter((b) => !b.category_id);
-  const summaryBudgets = overallBudgets.length > 0 ? overallBudgets : budgets;
+  // Compute remaining budget for active (non-expired) budgets (avoid double-counting global + category budgets)
+  const todayYmd = `${new Date().getFullYear()}-${String(new Date().getMonth() + 1).padStart(2, '0')}-${String(new Date().getDate()).padStart(2, '0')}`;
+  const activeBudgets = budgets.filter((b) => String(b.end_date || '').slice(0, 10) >= todayYmd);
+  const catMap = categories.reduce((acc, c) => {
+    acc[c.category_id] = c;
+    return acc;
+  }, {});
+  const overallBudgets = activeBudgets.filter((b) => !b.category_id);
+  const summaryBudgets = overallBudgets.length > 0 ? overallBudgets : activeBudgets;
   const totalBudgetLimit = summaryBudgets.reduce((acc, b) => acc + Number(b.amount_limit || 0), 0);
   const totalBudgetSpent = summaryBudgets.reduce((acc, b) => acc + Number(b.spent_amount || 0), 0);
   const totalBudgetRemaining = Math.max(0, totalBudgetLimit - totalBudgetSpent);
@@ -177,10 +186,10 @@ export const Dashboard = () => {
       {/* 4 Financial Key Metric Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
         {/* Metric 1: Total Net Worth */}
-        <div className="bg-bg-surface border border-border-subtle rounded-lg p-4">
-          <div className="flex items-center justify-between text-xs text-text-secondary font-medium">
-            <span>Tổng tài sản</span>
-            <Wallet className="w-4 h-4 text-accent-primary" />
+        <div className="bg-bg-surface border border-border-subtle rounded-lg p-4 min-w-0">
+          <div className="flex items-center justify-between gap-2 text-xs text-text-secondary font-medium">
+            <span className="truncate">Tổng tài sản</span>
+            <Wallet className="w-4 h-4 text-accent-primary shrink-0" />
           </div>
           {loading ? (
             <>
@@ -189,12 +198,15 @@ export const Dashboard = () => {
             </>
           ) : (
             <>
-              <div className="mt-2 text-xl font-bold text-text-primary tabular-nums">
+              <div
+                className="mt-2 text-lg sm:text-xl font-bold text-text-primary tabular-nums truncate"
+                title={formatCurrency(netWorth, user?.currency)}
+              >
                 {formatCurrency(netWorth, user?.currency)}
               </div>
-              <div className="mt-1 flex items-center justify-between text-xs text-text-secondary">
-                <span>{wallets.length} ví hoạt động</span>
-                <Link to="/wallets" className="text-accent-primary hover:underline font-medium text-[11px]">
+              <div className="mt-1 flex items-center justify-between gap-2 text-xs text-text-secondary">
+                <span className="truncate">{wallets.length} ví hoạt động</span>
+                <Link to="/wallets" className="text-accent-primary hover:underline font-medium text-[11px] shrink-0">
                   Quản lý ví &rarr;
                 </Link>
               </div>
@@ -203,10 +215,10 @@ export const Dashboard = () => {
         </div>
 
         {/* Metric 2: Total Income */}
-        <div className="bg-bg-surface border border-border-subtle rounded-lg p-4">
-          <div className="flex items-center justify-between text-xs text-text-secondary font-medium">
-            <span>Tổng thu nhập kỳ này</span>
-            <ArrowDownLeft className="w-4 h-4 text-status-positive" />
+        <div className="bg-bg-surface border border-border-subtle rounded-lg p-4 min-w-0">
+          <div className="flex items-center justify-between gap-2 text-xs text-text-secondary font-medium">
+            <span className="truncate">Tổng thu nhập kỳ này</span>
+            <ArrowDownLeft className="w-4 h-4 text-status-positive shrink-0" />
           </div>
           {loading ? (
             <>
@@ -215,10 +227,13 @@ export const Dashboard = () => {
             </>
           ) : (
             <>
-              <div className="mt-2 text-xl font-bold text-status-positive tabular-nums">
+              <div
+                className="mt-2 text-lg sm:text-xl font-bold text-status-positive tabular-nums truncate"
+                title={`+${formatCurrency(summary.total_income, user?.currency)}`}
+              >
                 +{formatCurrency(summary.total_income, user?.currency)}
               </div>
-              <div className="mt-1 text-xs text-text-secondary">
+              <div className="mt-1 text-xs text-text-secondary truncate">
                 Đã ghi nhận trong kỳ
               </div>
             </>
@@ -226,10 +241,10 @@ export const Dashboard = () => {
         </div>
 
         {/* Metric 3: Total Expenses */}
-        <div className="bg-bg-surface border border-border-subtle rounded-lg p-4">
-          <div className="flex items-center justify-between text-xs text-text-secondary font-medium">
-            <span>Tổng chi tiêu kỳ này</span>
-            <ArrowUpRight className="w-4 h-4 text-status-negative" />
+        <div className="bg-bg-surface border border-border-subtle rounded-lg p-4 min-w-0">
+          <div className="flex items-center justify-between gap-2 text-xs text-text-secondary font-medium">
+            <span className="truncate">Tổng chi tiêu kỳ này</span>
+            <ArrowUpRight className="w-4 h-4 text-status-negative shrink-0" />
           </div>
           {loading ? (
             <>
@@ -238,10 +253,13 @@ export const Dashboard = () => {
             </>
           ) : (
             <>
-              <div className="mt-2 text-xl font-bold text-status-negative tabular-nums">
+              <div
+                className="mt-2 text-lg sm:text-xl font-bold text-status-negative tabular-nums truncate"
+                title={`-${formatCurrency(summary.total_expense, user?.currency)}`}
+              >
                 -{formatCurrency(summary.total_expense, user?.currency)}
               </div>
-              <div className="mt-1 text-xs text-text-secondary">
+              <div className="mt-1 text-xs text-text-secondary truncate">
                 Đã chi trong kỳ
               </div>
             </>
@@ -249,10 +267,10 @@ export const Dashboard = () => {
         </div>
 
         {/* Metric 4: Remaining Budget */}
-        <div className="bg-bg-surface border border-border-subtle rounded-lg p-4">
-          <div className="flex items-center justify-between text-xs text-text-secondary font-medium">
-            <span>Hạn mức ngân sách còn lại</span>
-            <PieChartIcon className="w-4 h-4 text-status-warning" />
+        <div className="bg-bg-surface border border-border-subtle rounded-lg p-4 min-w-0">
+          <div className="flex items-center justify-between gap-2 text-xs text-text-secondary font-medium">
+            <span className="truncate">Hạn mức ngân sách còn lại</span>
+            <PieChartIcon className="w-4 h-4 text-status-warning shrink-0" />
           </div>
           {loading ? (
             <>
@@ -261,10 +279,13 @@ export const Dashboard = () => {
             </>
           ) : (
             <>
-              <div className="mt-2 text-xl font-bold text-text-primary tabular-nums">
+              <div
+                className="mt-2 text-lg sm:text-xl font-bold text-text-primary tabular-nums truncate"
+                title={formatCurrency(totalBudgetRemaining, user?.currency)}
+              >
                 {formatCurrency(totalBudgetRemaining, user?.currency)}
               </div>
-              <div className="mt-1 text-xs text-text-secondary">
+              <div className="mt-1 text-xs text-text-secondary truncate">
                 Đã tiêu {totalBudgetLimit > 0 ? ((totalBudgetSpent / totalBudgetLimit) * 100).toFixed(0) : 0}% ngân sách
               </div>
             </>
@@ -514,23 +535,24 @@ export const Dashboard = () => {
                   </div>
                 </div>
               ))
-            ) : budgets.length === 0 ? (
+            ) : activeBudgets.length === 0 ? (
               <div className="py-8 text-center text-xs text-text-secondary">
-                Chưa thiết lập ngân sách. Nhấn "Quản lý" để thêm hạn mức!
+                Chưa thiết lập ngân sách đang hiệu lực. Nhấn "Quản lý" để thêm hạn mức!
               </div>
             ) : (
-              budgets.slice(0, 4).map((b) => {
+              activeBudgets.slice(0, 4).map((b) => {
                 const pct = Math.min(100, b.percentage || 0);
                 const isOver = b.percentage >= 100;
                 const isWarning = b.percentage >= 80 && b.percentage < 100;
+                const bCat = b.category_id ? catMap[b.category_id] : null;
 
                 return (
                   <div key={b.budget_id} className="space-y-1.5">
-                    <div className="flex items-center justify-between text-xs">
-                      <span className="font-medium text-text-primary">
-                        {b.category_id ? 'Ngân sách danh mục' : 'Tổng chi tiêu tháng'}
+                    <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-xs">
+                      <span className="font-medium text-text-primary truncate">
+                        {bCat?.name || b.category_name || (b.category_id ? 'Ngân sách danh mục' : 'Tổng chi tiêu')}
                       </span>
-                      <span className="tabular-nums font-semibold text-text-secondary">
+                      <span className="tabular-nums font-semibold text-text-secondary shrink-0">
                         {formatCurrency(b.spent_amount, user?.currency)} / {formatCurrency(b.amount_limit, user?.currency)}
                       </span>
                     </div>

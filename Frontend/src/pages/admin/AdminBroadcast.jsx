@@ -114,7 +114,7 @@ export const AdminBroadcast = () => {
                 onChange={(e) => setContent(e.target.value)}
                 placeholder="Nhập nội dung thông báo"
                 required
-                className="w-full px-3 py-2 text-xs bg-bg-surface text-text-primary border border-border-subtle rounded transition-colors focus:outline-none focus:border-accent-primary focus:ring-2 focus:ring-accent-primary/20 resize-y"
+                className="w-full px-3 py-2 text-base sm:text-xs bg-bg-surface text-text-primary border border-border-subtle rounded transition-colors focus:outline-none focus:border-accent-primary focus:ring-2 focus:ring-accent-primary/20 resize-y"
               />
             </div>
 
@@ -127,13 +127,13 @@ export const AdminBroadcast = () => {
                 role="switch"
                 aria-checked={sendEmail}
                 onClick={() => setSendEmail((v) => !v)}
-                className={`relative inline-flex h-5 w-9 shrink-0 rounded-full transition-colors cursor-pointer ${
+                className={`relative inline-flex h-6 w-11 sm:h-5 sm:w-9 shrink-0 rounded-full transition-colors cursor-pointer ${
                   sendEmail ? 'bg-accent-primary' : 'bg-border-subtle'
                 }`}
               >
                 <span
-                  className={`inline-block h-4 w-4 transform rounded-full bg-white shadow-xs transition-transform mt-0.5 ${
-                    sendEmail ? 'translate-x-4' : 'translate-x-0.5'
+                  className={`inline-block h-5 w-5 sm:h-4 sm:w-4 transform rounded-full bg-white shadow-xs transition-transform mt-0.5 ${
+                    sendEmail ? 'translate-x-5 sm:translate-x-4' : 'translate-x-0.5'
                   }`}
                 />
               </button>
@@ -185,7 +185,7 @@ export const AdminBroadcast = () => {
                 <button
                   type="button"
                   onClick={() => setRecallTarget(item)}
-                  className="p-1 rounded text-text-secondary hover:text-status-negative hover:bg-status-negative/10 transition-colors cursor-pointer shrink-0"
+                  className="p-2 sm:p-1.5 rounded text-text-secondary hover:text-status-negative hover:bg-status-negative/10 transition-colors cursor-pointer shrink-0"
                   title="Thu hồi thông báo"
                 >
                   <Trash2 className="w-4 h-4" />

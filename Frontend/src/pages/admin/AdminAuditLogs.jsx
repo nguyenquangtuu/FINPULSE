@@ -120,6 +120,7 @@ export const AdminAuditLogs = () => {
           size="sm"
           icon={Download}
           loading={exporting}
+          className="self-start sm:self-auto"
           onClick={handleExportCsv}
         >
           Xuất CSV
@@ -130,25 +131,25 @@ export const AdminAuditLogs = () => {
       <div className="bg-bg-surface border border-border-subtle rounded-lg p-3.5 text-xs">
         <div className="flex flex-col md:flex-row items-stretch md:items-center gap-2.5">
           <div className="relative w-full md:w-80 shrink-0">
-            <Search className="w-4 h-4 text-text-secondary absolute left-2.5 top-2.5" />
+            <Search className="w-4 h-4 text-text-secondary absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="text"
               placeholder="Tìm theo email, đối tượng hoặc chi tiết..."
               value={keyword}
               onChange={(e) => setKeyword(e.target.value)}
-              className="w-full h-9 pl-8 pr-3 text-xs bg-bg-surface text-text-primary border border-border-subtle rounded transition-colors focus:outline-none focus:border-accent-primary focus:ring-2 focus:ring-accent-primary/20"
+              className="w-full h-10 sm:h-9 pl-8 pr-3 text-base sm:text-xs bg-bg-surface text-text-primary border border-border-subtle rounded transition-colors focus:outline-none focus:border-accent-primary focus:ring-2 focus:ring-accent-primary/20"
             />
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="grid grid-cols-2 sm:flex sm:flex-wrap sm:items-center gap-2">
             <Select
               value={targetType}
               onChange={(e) => {
                 setTargetType(e.target.value);
                 setPage(1);
               }}
-              containerClassName="w-40"
-              className="w-full h-9 text-xs"
+              containerClassName="w-full sm:w-40"
+              className="w-full h-10 sm:h-9 text-xs"
             >
               <option value="">Tất cả phân mục</option>
               <option value="USER">Người dùng</option>
@@ -158,6 +159,7 @@ export const AdminAuditLogs = () => {
             </Select>
 
             <DateRangePicker
+              className="w-full sm:w-auto"
               fromDate={fromDate}
               toDate={toDate}
               onChange={(from, to) => {
@@ -177,7 +179,7 @@ export const AdminAuditLogs = () => {
                   setToDate('');
                   setPage(1);
                 }}
-                className="h-9 px-2 text-xs text-accent-primary hover:underline font-medium cursor-pointer"
+                className="col-span-2 sm:col-span-1 h-9 px-2 text-xs text-accent-primary hover:underline font-medium cursor-pointer text-left sm:text-center"
               >
                 Xóa lọc
               </button>
@@ -200,17 +202,17 @@ export const AdminAuditLogs = () => {
             logs.map((log) => (
               <div key={log.log_id} className="p-3.5 space-y-1 text-xs">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="font-semibold text-text-primary">
+                  <span className="font-semibold text-text-primary truncate">
                     {ACTION_LABELS[log.action] || log.action}
                   </span>
-                  <span className="text-[11px] text-text-secondary">
+                  <span className="text-[11px] text-text-secondary shrink-0 tabular-nums">
                     {formatDate(log.created_at, true)}
                   </span>
                 </div>
                 {log.target_label && (
                   <div className="text-text-primary truncate">{log.target_label}</div>
                 )}
-                <div className="text-[11px] text-text-secondary">
+                <div className="text-[11px] text-text-secondary break-words">
                   {log.detail || '—'} &bull; {log.admin_email}
                 </div>
               </div>
@@ -268,7 +270,8 @@ export const AdminAuditLogs = () => {
               type="button"
               disabled={page <= 1}
               onClick={() => setPage((p) => Math.max(1, p - 1))}
-              className="p-1.5 rounded border border-border-subtle bg-bg-surface text-text-secondary hover:text-text-primary hover:bg-bg-elevated disabled:opacity-40 cursor-pointer"
+              aria-label="Trang trước"
+              className="p-2 sm:p-1.5 rounded border border-border-subtle bg-bg-surface text-text-secondary hover:text-text-primary hover:bg-bg-elevated disabled:opacity-40 cursor-pointer"
             >
               <ChevronLeft className="w-4 h-4" />
             </button>
@@ -279,7 +282,8 @@ export const AdminAuditLogs = () => {
               type="button"
               disabled={page >= totalPages}
               onClick={() => setPage((p) => p + 1)}
-              className="p-1.5 rounded border border-border-subtle bg-bg-surface text-text-secondary hover:text-text-primary hover:bg-bg-elevated disabled:opacity-40 cursor-pointer"
+              aria-label="Trang sau"
+              className="p-2 sm:p-1.5 rounded border border-border-subtle bg-bg-surface text-text-secondary hover:text-text-primary hover:bg-bg-elevated disabled:opacity-40 cursor-pointer"
             >
               <ChevronRight className="w-4 h-4" />
             </button>

@@ -47,7 +47,7 @@ export const Budgets = () => {
     try {
       const [bRes, cRes, pRes] = await Promise.all([
         api.get('/api/finance/budgets'),
-        api.get('/api/categories?format=flat&type=EXPENSE'),
+        api.get('/api/categories?format=flat&type=EXPENSE&include_archived=true'),
         api.get('/api/notifications/preferences').catch(() => ({ data: null })),
       ]);
       setBudgets(bRes.data || []);
@@ -224,6 +224,7 @@ export const Budgets = () => {
           variant="primary"
           size="sm"
           icon={Plus}
+          className="self-start sm:self-auto"
           onClick={openCreateModal}
         >
           Thiết lập ngân sách mới
@@ -231,7 +232,7 @@ export const Budgets = () => {
       </div>
 
       {/* Period Filter Tabs */}
-      <div className="flex border-b border-border-subtle text-xs gap-5 overflow-x-auto">
+      <div className="flex border-b border-border-subtle text-xs gap-5 overflow-x-auto no-scrollbar">
         <button
           type="button"
           onClick={() => setActiveTab('ACTIVE')}
@@ -336,46 +337,48 @@ export const Budgets = () => {
                       </span>
 
                       {/* Renew, Edit & Delete Action Buttons */}
-                      <div className="flex items-center gap-0.5 pl-1.5 border-l border-border-subtle">
+                      <div className="flex items-center gap-0.5 sm:gap-1 pl-1.5 border-l border-border-subtle">
                         {isExpired && (
                           <button
                             type="button"
                             onClick={() => openRenewModal(b)}
-                            className="text-accent-primary hover:bg-accent-primary/10 p-1 rounded transition-colors cursor-pointer"
+                            className="text-accent-primary hover:bg-accent-primary/10 p-2 sm:p-1.5 rounded transition-colors cursor-pointer"
                             title="Gia hạn cho kỳ tiếp theo"
                           >
-                            <RefreshCw className="w-3.5 h-3.5" />
+                            <RefreshCw className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
                           </button>
                         )}
                         <button
+                          type="button"
                           onClick={() => openEditModal(b)}
-                          className="text-text-secondary hover:text-accent-primary p-1 rounded hover:bg-bg-elevated transition-colors cursor-pointer"
+                          className="text-text-secondary hover:text-accent-primary p-2 sm:p-1.5 rounded hover:bg-bg-elevated transition-colors cursor-pointer"
                           title="Chỉnh sửa hạn mức ngân sách"
                         >
-                          <Edit2 className="w-3.5 h-3.5" />
+                          <Edit2 className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
                         </button>
                         <button
+                          type="button"
                           onClick={() => handleDeleteBudget(b)}
-                          className="text-text-secondary hover:text-status-negative p-1 rounded hover:bg-bg-elevated transition-colors cursor-pointer"
+                          className="text-text-secondary hover:text-status-negative p-2 sm:p-1.5 rounded hover:bg-bg-elevated transition-colors cursor-pointer"
                           title="Xóa ngân sách này"
                         >
-                          <Trash2 className="w-3.5 h-3.5" />
+                          <Trash2 className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
                         </button>
                       </div>
                     </div>
                   </div>
 
                   {/* Numbers */}
-                  <div className="mt-4 flex items-baseline justify-between">
-                    <div>
+                  <div className="mt-4 flex items-baseline justify-between gap-2">
+                    <div className="min-w-0">
                       <span className="text-[11px] text-text-secondary block">Đã chi tiêu</span>
-                      <span className="text-base font-bold text-text-primary tabular-nums">
+                      <span className="text-base font-bold text-text-primary tabular-nums block truncate">
                         {formatCurrency(b.spent_amount, user?.currency)}
                       </span>
                     </div>
-                    <div className="text-right">
+                    <div className="text-right min-w-0">
                       <span className="text-[11px] text-text-secondary block">Hạn mức</span>
-                      <span className="text-xs font-semibold text-text-secondary tabular-nums">
+                      <span className="text-xs font-semibold text-text-secondary tabular-nums block truncate">
                         {formatCurrency(b.amount_limit, user?.currency)}
                       </span>
                     </div>
@@ -440,11 +443,13 @@ export const Budgets = () => {
             onChange={(e) => setCategoryId(e.target.value)}
           >
             <option value="">Toàn bộ chi tiêu</option>
-            {categories.map((c) => (
-              <option key={c.category_id} value={c.category_id}>
-                {c.name}
-              </option>
-            ))}
+            {categories
+              .filter((c) => !c.is_archived || c.category_id === categoryId)
+              .map((c) => (
+                <option key={c.category_id} value={c.category_id}>
+                  {c.name}
+                </option>
+              ))}
           </Select>
 
           <CurrencyInput

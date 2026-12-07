@@ -19,10 +19,10 @@ export const TopNav = () => {
   const isAdmin = user?.role === 'ADMIN';
 
   return (
-    <header className="md:hidden h-14 bg-bg-surface border-b border-border-subtle flex items-center justify-between px-3.5 sm:px-6 z-20 shrink-0">
-      {/* Mobile Brand + Active Page Title / Desktop Page Context */}
+    <header className="md:hidden h-14 bg-bg-surface border-b border-border-subtle flex items-center justify-between px-3.5 sm:px-6 z-20 shrink-0 gap-2">
+      {/* Mobile Brand + Active Page Title */}
       <div className="flex items-center gap-2.5 min-w-0">
-        <Link to={isAdmin ? '/admin' : '/'} className="md:hidden flex items-center gap-2 min-w-0">
+        <Link to={isAdmin ? '/admin' : '/'} className="flex items-center gap-2 min-w-0">
           <div className="w-7 h-7 rounded-md bg-accent-primary flex items-center justify-center text-white font-bold text-xs shadow-xs shrink-0">
             FP
           </div>
@@ -35,10 +35,6 @@ export const TopNav = () => {
             </div>
           </div>
         </Link>
-
-        <span className="hidden md:inline text-sm font-semibold tracking-tight text-text-primary truncate">
-          {pageTitle}
-        </span>
       </div>
 
       {/* Right Controls */}
@@ -47,12 +43,13 @@ export const TopNav = () => {
         {!isAdmin && (
           <Link
             to="/notifications"
-            className="relative p-2 rounded-lg text-text-secondary hover:text-text-primary hover:bg-bg-elevated transition-colors"
+            aria-label="Thông báo"
+            className="relative w-9 h-9 flex items-center justify-center rounded-lg text-text-secondary hover:text-text-primary hover:bg-bg-elevated transition-colors"
             title="Thông báo"
           >
             <Bell className="w-4 h-4" />
             {unreadCount > 0 && (
-              <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-status-negative ring-2 ring-bg-surface" />
+              <span className="absolute top-2 right-2 w-2 h-2 rounded-full bg-status-negative ring-2 ring-bg-surface" />
             )}
           </Link>
         )}
@@ -62,7 +59,7 @@ export const TopNav = () => {
           <button
             type="button"
             onClick={() => setProfileDropdownOpen(!profileDropdownOpen)}
-            className="flex items-center gap-1 p-1 rounded-full hover:bg-bg-elevated transition-colors cursor-pointer"
+            className="flex items-center gap-1 min-h-[36px] px-1.5 py-1 rounded-full hover:bg-bg-elevated transition-colors cursor-pointer"
             title={user?.full_name || 'Tài khoản'}
           >
             <div className="w-7 h-7 rounded-full bg-accent-primary text-white flex items-center justify-center text-xs font-bold shrink-0">

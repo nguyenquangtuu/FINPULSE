@@ -54,7 +54,7 @@ export const RecurringTransactions = () => {
     setLoading(true);
     try {
       const [cRes, rRes, wRes] = await Promise.all([
-        api.get('/api/categories?format=flat'),
+        api.get('/api/categories?format=flat&include_archived=true'),
         api.get('/api/finance/recurring'),
         api.get('/api/finance/wallets?include_archived=true'),
       ]);
@@ -265,30 +265,30 @@ export const RecurringTransactions = () => {
                   </div>
                   <div className="flex items-center justify-between pt-1 text-[11px] text-text-secondary">
                     <span className="tabular-nums">Kỳ tới: {formatDate(rule.next_run_date)}</span>
-                    <div className="flex items-center gap-1">
+                    <div className="flex items-center gap-1.5">
                       <button
                         type="button"
                         onClick={() => handleToggleActive(rule)}
-                        className="p-1.5 rounded text-text-secondary hover:text-accent-primary hover:bg-accent-primary/10 transition-colors cursor-pointer"
+                        className="p-2 rounded text-text-secondary hover:text-accent-primary hover:bg-accent-primary/10 transition-colors cursor-pointer"
                         title={rule.is_active ? 'Tạm dừng' : 'Kích hoạt lại'}
                       >
-                        {rule.is_active ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
+                        {rule.is_active ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4" />}
                       </button>
                       <button
                         type="button"
                         onClick={() => openEditModal(rule)}
-                        className="p-1.5 rounded text-text-secondary hover:text-accent-primary hover:bg-accent-primary/10 transition-colors cursor-pointer"
+                        className="p-2 rounded text-text-secondary hover:text-accent-primary hover:bg-accent-primary/10 transition-colors cursor-pointer"
                         title="Chỉnh sửa"
                       >
-                        <Edit2 className="w-3.5 h-3.5" />
+                        <Edit2 className="w-4 h-4" />
                       </button>
                       <button
                         type="button"
                         onClick={() => handleDeleteRule(rule)}
-                        className="p-1.5 rounded text-text-secondary hover:text-status-negative hover:bg-status-negative/10 transition-colors cursor-pointer"
+                        className="p-2 rounded text-text-secondary hover:text-status-negative hover:bg-status-negative/10 transition-colors cursor-pointer"
                         title="Xóa quy tắc"
                       >
-                        <Trash2 className="w-3.5 h-3.5" />
+                        <Trash2 className="w-4 h-4" />
                       </button>
                     </div>
                   </div>
@@ -495,7 +495,7 @@ export const RecurringTransactions = () => {
                 : 'Chọn danh mục'}
             </option>
             {categories
-              .filter((c) => c.type === type)
+              .filter((c) => c.type === type && (!c.is_archived || c.category_id === categoryId))
               .map((c) => (
                 <option key={c.category_id} value={c.category_id}>
                   {c.name}
