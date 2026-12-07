@@ -24,16 +24,6 @@ export const getAdminNavGroups = () => [
     ],
   },
   {
-    title: 'Cá nhân',
-    items: [
-      { label: 'Tổng quan cá nhân', shortLabel: 'Cá nhân', path: '/', icon: LayoutDashboard },
-      { label: 'Ví của tôi', shortLabel: 'Ví', path: '/wallets', icon: Wallet },
-      { label: 'Giao dịch', shortLabel: 'Giao dịch', path: '/transactions', icon: ArrowLeftRight },
-      { label: 'Ngân sách', shortLabel: 'Ngân sách', path: '/budgets', icon: PieChart },
-      { label: 'Báo cáo', shortLabel: 'Báo cáo', path: '/analytics', icon: BarChart3 },
-    ],
-  },
-  {
     title: 'Tài khoản',
     items: [
       { label: 'Cài đặt', shortLabel: 'Cài đặt', path: '/admin/settings', icon: Settings },

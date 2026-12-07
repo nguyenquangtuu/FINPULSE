@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { NavLink } from 'react-router-dom';
+import { NavLink, useLocation } from 'react-router-dom';
+import { ShieldCheck, ArrowLeftRight } from 'lucide-react';
 import { LogOut, ChevronsUpDown } from 'lucide-react';
 import { useNotifications } from '../../contexts/NotificationContext';
 import { useAuth } from '../../contexts/AuthContext';
@@ -10,8 +11,10 @@ export const Sidebar = ({ onClose }) => {
   const { user, logout } = useAuth();
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
   const isAdmin = user?.role === 'ADMIN';
+  const location = useLocation();
+  const inAdminPortal = isAdmin && location.pathname.startsWith('/admin');
 
-  const allItems = isAdmin
+  const allItems = inAdminPortal
     ? getAdminNavGroups().flatMap((g) => g.items)
     : getNavGroups(unreadCount).flatMap((g) => g.items);
 
@@ -48,7 +51,7 @@ export const Sidebar = ({ onClose }) => {
     <aside className="w-60 h-full bg-bg-surface border-r border-border-subtle flex flex-col shrink-0 select-none">
       {/* Brand Header */}
       <NavLink
-        to={isAdmin ? '/admin' : '/'}
+        to={inAdminPortal ? '/admin' : '/'}
         onClick={onClose}
         className="h-16 flex items-center px-6 gap-2.5 shrink-0 hover:opacity-90 transition-opacity"
       >
@@ -64,6 +67,19 @@ export const Sidebar = ({ onClose }) => {
       <nav className="flex-1 overflow-y-auto px-3 pb-2 space-y-1">
         {allItems.map(renderItem)}
       </nav>
+
+      {isAdmin && (
+        <div className="px-3 pb-2 shrink-0">
+          <NavLink
+            to={inAdminPortal ? '/' : '/admin'}
+            onClick={onClose}
+            className="flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm font-medium border border-border-subtle bg-bg-elevated hover:bg-bg-hover text-text-primary transition-colors"
+          >
+            {inAdminPortal ? <ArrowLeftRight className="w-4 h-4 text-accent-primary" /> : <ShieldCheck className="w-4 h-4 text-accent-primary" />}
+            <span>{inAdminPortal ? 'Chuyển sang Cá nhân' : 'Chuyển sang Admin'}</span>
+          </NavLink>
+        </div>
+      )}
 
       {/* Sidebar Footer: Account Identity & Logout */}
       <div className="relative px-3 pb-2.5 pt-1 shrink-0">
