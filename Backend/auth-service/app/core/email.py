@@ -27,6 +27,10 @@ Trân trọng,
             msg,
             hostname=settings.SMTP_HOST,
             port=settings.SMTP_PORT,
+            username=settings.SMTP_USERNAME or None,
+            password=settings.SMTP_PASSWORD or None,
+            start_tls=settings.SMTP_START_TLS,
+            use_tls=settings.SMTP_USE_TLS,
         )
         logger.info(f"Sent {otp_type} OTP email to {to_email}")
     except Exception as e:
@@ -54,6 +58,10 @@ Trân trọng,
             msg,
             hostname=settings.SMTP_HOST,
             port=settings.SMTP_PORT,
+            username=settings.SMTP_USERNAME or None,
+            password=settings.SMTP_PASSWORD or None,
+            start_tls=settings.SMTP_START_TLS,
+            use_tls=settings.SMTP_USE_TLS,
         )
         logger.info(f"Sent welcome email to {to_email}")
     except Exception as e:

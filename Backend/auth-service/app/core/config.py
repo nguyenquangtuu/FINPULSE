@@ -38,7 +38,13 @@ class Settings(BaseSettings):
 
     SMTP_HOST: str = "localhost"
     SMTP_PORT: int = 1025
+    SMTP_USERNAME: str = ""
+    SMTP_PASSWORD: str = ""
+    SMTP_START_TLS: bool = False
+    SMTP_USE_TLS: bool = False
     MAIL_FROM: str = "noreply@finpulse.local"
+
+    REDIS_URL: str = "redis://redis:6379/0"
 
     FINANCE_SERVICE_URL: str = "http://finance-core-service:8002"
     CATEGORY_SERVICE_URL: str = "http://category-service:8003"

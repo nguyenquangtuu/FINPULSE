@@ -34,6 +34,10 @@ class Settings(BaseSettings):
 
     SMTP_HOST: str = "localhost"
     SMTP_PORT: int = 1025
+    SMTP_USERNAME: str = ""
+    SMTP_PASSWORD: str = ""
+    SMTP_START_TLS: bool = False
+    SMTP_USE_TLS: bool = False
     MAIL_FROM: str = "noreply@finpulse.local"
 
     AUTH_SERVICE_URL: str = "http://auth-service:8001"
