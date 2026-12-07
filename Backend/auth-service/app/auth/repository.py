@@ -165,3 +165,47 @@ class AuthRepository:
                     (user_id,),
                 )
                 return await cur.fetchall()
+
+    @staticmethod
+    async def admin_list_users(search: Optional[str] = None, status_filter: Optional[str] = None) -> List[Dict[str, Any]]:
+        async with db_pool.acquire() as conn:
+            async with conn.cursor(aiomysql.DictCursor) as cur:
+                query = "SELECT user_id, full_name, email, status, role, currency, created_at FROM users WHERE 1=1"
+                params: list[Any] = []
+                if search:
+                    query += " AND (email LIKE %s OR full_name LIKE %s)"
+                    like = f"%{search}%"
+                    params.extend([like, like])
+                if status_filter:
+                    query += " AND status = %s"
+                    params.append(status_filter)
+                query += " ORDER BY created_at DESC LIMIT 200"
+                await cur.execute(query, tuple(params))
+                return await cur.fetchall()
+
+    @staticmethod
+    async def admin_update_user_status(user_id: str, new_status: str) -> bool:
+        async with db_pool.acquire() as conn:
+            async with conn.cursor() as cur:
+                await cur.execute(
+                    "UPDATE users SET status = %s WHERE user_id = %s",
+                    (new_status, user_id),
+                )
+                return cur.rowcount > 0
+
+    @staticmethod
+    async def admin_revoke_all_user_sessions(user_id: str) -> List[str]:
+        async with db_pool.acquire() as conn:
+            async with conn.cursor(aiomysql.DictCursor) as cur:
+                await cur.execute(
+                    "SELECT session_id FROM sessions WHERE user_id = %s AND status = 'ACTIVE'",
+                    (user_id,),
+                )
+                rows = await cur.fetchall()
+                session_ids = [r["session_id"] for r in rows]
+                if session_ids:
+                    await cur.execute(
+                        "UPDATE sessions SET status = 'REVOKED' WHERE user_id = %s AND status = 'ACTIVE'",
+                        (user_id,),
+                    )
+                return session_ids

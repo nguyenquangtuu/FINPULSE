@@ -68,3 +68,9 @@ def verify_internal_key(x_internal_service_key: Optional[str] = Header(None)):
         settings.INTERNAL_SERVICE_KEY.encode("utf-8"),
     ):
         raise AppError("FORBIDDEN", "Invalid internal service token", status_code=status.HTTP_403_FORBIDDEN)
+
+
+def require_admin_claims(claims: dict = Depends(get_current_user_claims)) -> dict:
+    if claims.get("role") != "ADMIN":
+        raise AppError("FORBIDDEN", "Chỉ quản trị viên mới có quyền thực hiện thao tác này", status_code=status.HTTP_403_FORBIDDEN)
+    return claims

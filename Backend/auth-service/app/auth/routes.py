@@ -1,4 +1,6 @@
 from fastapi import APIRouter, Depends, Request
+from pydantic import BaseModel
+from app.core.cache import mark_session_revoked
 from app.auth.schemas import (
     RegisterRequest,
     LoginRequest,
@@ -8,7 +10,7 @@ from app.auth.schemas import (
 )
 from app.auth.service import AuthService
 from app.auth.repository import AuthRepository
-from app.core.security import get_current_user_claims, verify_internal_key
+from app.core.security import get_current_user_claims, verify_internal_key, require_admin_claims
 from app.core.errors import success, AppError
 
 router = APIRouter()
@@ -89,3 +91,48 @@ async def get_user_internal(user_id: str):
 async def check_session_active(session_id: str, user_id: str):
     active = await AuthRepository.is_session_active(session_id, user_id)
     return success(data={"active": active})
+
+
+class AdminUserStatusRequest(BaseModel):
+    status: str
+
+
+@router.get("/admin/users")
+async def admin_list_users(
+    search: str | None = None,
+    status: str | None = None,
+    claims: dict = Depends(require_admin_claims),
+):
+    users = await AuthRepository.admin_list_users(search=search, status_filter=status)
+    return success(data=users)
+
+
+@router.patch("/admin/users/{user_id}/status")
+async def admin_update_user_status(
+    user_id: str,
+    payload: AdminUserStatusRequest,
+    claims: dict = Depends(require_admin_claims),
+):
+    if payload.status not in ("ACTIVE", "LOCKED", "INACTIVE"):
+        raise AppError("INVALID_STATUS", "Trạng thái không hợp lệ", status_code=400)
+    if user_id == claims["sub"] and payload.status != "ACTIVE":
+        raise AppError("CANNOT_LOCK_SELF", "Không thể tự khóa tài khoản của chính mình", status_code=400)
+    updated = await AuthRepository.admin_update_user_status(user_id, payload.status)
+    if not updated:
+        raise AppError("USER_NOT_FOUND", "Không tìm thấy người dùng", status_code=404)
+    if payload.status != "ACTIVE":
+        revoked_ids = await AuthRepository.admin_revoke_all_user_sessions(user_id)
+        for sid in revoked_ids:
+            await mark_session_revoked(sid)
+    return success(data={"user_id": user_id, "status": payload.status}, message="Cập nhật trạng thái thành công")
+
+
+@router.delete("/admin/users/{user_id}/sessions")
+async def admin_revoke_user_sessions(
+    user_id: str,
+    claims: dict = Depends(require_admin_claims),
+):
+    revoked_ids = await AuthRepository.admin_revoke_all_user_sessions(user_id)
+    for sid in revoked_ids:
+        await mark_session_revoked(sid)
+    return success(data={"revoked_count": len(revoked_ids)}, message="Đã thu hồi toàn bộ phiên đăng nhập")
