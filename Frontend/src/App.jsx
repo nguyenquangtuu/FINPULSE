@@ -1,18 +1,31 @@
-import React from 'react';
+import React, { lazy } from 'react';
 import { Routes, Route, Navigate } from 'react-router-dom';
 import { AppShell } from './components/layout/AppShell';
-import { ProtectedRoute } from './components/layout/ProtectedRoute';
+import { ProtectedRoute, UserRoute, AdminRoute } from './components/layout/ProtectedRoute';
+import { useAuth } from './contexts/AuthContext';
 
 import { Login } from './pages/auth/Login';
 import { Dashboard } from './pages/dashboard/Dashboard';
 import { Transactions } from './pages/transactions/Transactions';
-import { Budgets } from './pages/budgets/Budgets';
-import { Categories } from './pages/categories/Categories';
-import { RecurringTransactions } from './pages/recurring/RecurringTransactions';
-import { AnalyticsReports } from './pages/analytics/AnalyticsReports';
-import { Wallets } from './pages/wallets/Wallets';
-import { NotificationCenter } from './pages/notifications/NotificationCenter';
-import { Settings } from './pages/settings/Settings';
+
+const Budgets = lazy(() => import('./pages/budgets/Budgets').then((m) => ({ default: m.Budgets })));
+const Categories = lazy(() => import('./pages/categories/Categories').then((m) => ({ default: m.Categories })));
+const RecurringTransactions = lazy(() => import('./pages/recurring/RecurringTransactions').then((m) => ({ default: m.RecurringTransactions })));
+const AnalyticsReports = lazy(() => import('./pages/analytics/AnalyticsReports').then((m) => ({ default: m.AnalyticsReports })));
+const Wallets = lazy(() => import('./pages/wallets/Wallets').then((m) => ({ default: m.Wallets })));
+const NotificationCenter = lazy(() => import('./pages/notifications/NotificationCenter').then((m) => ({ default: m.NotificationCenter })));
+const Settings = lazy(() => import('./pages/settings/Settings').then((m) => ({ default: m.Settings })));
+
+const AdminOverview = lazy(() => import('./pages/admin/AdminOverview').then((m) => ({ default: m.AdminOverview })));
+const AdminUsers = lazy(() => import('./pages/admin/AdminUsers').then((m) => ({ default: m.AdminUsers })));
+const AdminCategories = lazy(() => import('./pages/admin/AdminCategories').then((m) => ({ default: m.AdminCategories })));
+const AdminBroadcast = lazy(() => import('./pages/admin/AdminBroadcast').then((m) => ({ default: m.AdminBroadcast })));
+const AdminAuditLogs = lazy(() => import('./pages/admin/AdminAuditLogs').then((m) => ({ default: m.AdminAuditLogs })));
+
+const RoleFallbackRedirect = () => {
+  const { user } = useAuth();
+  return <Navigate to={user?.role === 'ADMIN' ? '/admin' : '/'} replace />;
+};
 
 export const App = () => {
   return (
@@ -23,20 +36,33 @@ export const App = () => {
       {/* Protected Application Routes */}
       <Route element={<ProtectedRoute />}>
         <Route element={<AppShell />}>
-          <Route path="/" element={<Dashboard />} />
-          <Route path="/transactions" element={<Transactions />} />
-          <Route path="/budgets" element={<Budgets />} />
-          <Route path="/categories" element={<Categories />} />
-          <Route path="/recurring" element={<RecurringTransactions />} />
-          <Route path="/wallets" element={<Wallets />} />
-          <Route path="/analytics" element={<AnalyticsReports />} />
-          <Route path="/notifications" element={<NotificationCenter />} />
-          <Route path="/settings" element={<Settings />} />
+          {/* Regular USER Personal Finance Workspace */}
+          <Route element={<UserRoute />}>
+            <Route path="/" element={<Dashboard />} />
+            <Route path="/transactions" element={<Transactions />} />
+            <Route path="/budgets" element={<Budgets />} />
+            <Route path="/categories" element={<Categories />} />
+            <Route path="/recurring" element={<RecurringTransactions />} />
+            <Route path="/wallets" element={<Wallets />} />
+            <Route path="/analytics" element={<AnalyticsReports />} />
+            <Route path="/notifications" element={<NotificationCenter />} />
+            <Route path="/settings" element={<Settings />} />
+          </Route>
+
+          {/* Dedicated ADMIN Platform Portal */}
+          <Route element={<AdminRoute />}>
+            <Route path="/admin" element={<AdminOverview />} />
+            <Route path="/admin/users" element={<AdminUsers />} />
+            <Route path="/admin/categories" element={<AdminCategories />} />
+            <Route path="/admin/broadcast" element={<AdminBroadcast />} />
+            <Route path="/admin/audit" element={<AdminAuditLogs />} />
+            <Route path="/admin/settings" element={<Settings />} />
+          </Route>
         </Route>
       </Route>
 
       {/* Fallback */}
-      <Route path="*" element={<Navigate to="/" replace />} />
+      <Route path="*" element={<RoleFallbackRedirect />} />
     </Routes>
   );
 };

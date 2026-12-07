@@ -12,7 +12,14 @@ export const AuthProvider = ({ children }) => {
       return null;
     }
   });
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(() => {
+    const hasCachedUser = Boolean(localStorage.getItem('finpulse_user'));
+    const hasToken = Boolean(
+      localStorage.getItem('finpulse_access_token') ||
+        localStorage.getItem('finpulse_refresh_token')
+    );
+    return !(hasCachedUser && hasToken);
+  });
 
   useEffect(() => {
     const initAuth = async () => {
@@ -64,7 +71,15 @@ export const AuthProvider = ({ children }) => {
     return userData;
   };
 
-  const logout = () => {
+  const logout = async () => {
+    const refreshToken = localStorage.getItem('finpulse_refresh_token');
+    if (refreshToken) {
+      try {
+        await api.post('/api/auth/logout', { refresh_token: refreshToken });
+      } catch {
+        // Ignore network/revocation errors during client logout cleanup
+      }
+    }
     localStorage.removeItem('finpulse_access_token');
     localStorage.removeItem('finpulse_refresh_token');
     localStorage.removeItem('finpulse_user');
