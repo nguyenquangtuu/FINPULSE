@@ -35,7 +35,7 @@ class NotificationPreferenceUpdate(BaseModel):
     email_alerts_enabled: Optional[bool] = None
     alert_threshold: Optional[int] = Field(default=None, ge=1, le=100)
     daily_reminder_enabled: Optional[bool] = None
-    daily_reminder_time: Optional[str] = None
+    daily_reminder_time: Optional[str] = Field(default=None, pattern=r"^([01][0-9]|2[0-3]):[0-5][0-9]$")
 
 class InitPreferencesPayload(BaseModel):
     alert_threshold: int = Field(default=80, ge=1, le=100)

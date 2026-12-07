@@ -1,3 +1,4 @@
+import logging
 import time
 import uuid
 from typing import Optional
@@ -7,14 +8,27 @@ from app.core.storage import upload_file_bytes, generate_presigned_url, delete_f
 from app.core.config import settings
 from app.core.errors import AppError
 
-ALLOWED_MIME_TYPES = {
-    "image/jpeg",
-    "image/png",
-    "application/pdf",
+logger = logging.getLogger("attachment-service.service")
+
+MIME_EXTENSION_MAP = {
+    "image/jpeg": "jpg",
+    "image/png": "png",
+    "application/pdf": "pdf",
 }
 
 DEFAULT_MAX_FILE_MB = 10
 _max_size_cache: tuple[float, int] | None = None
+
+
+def _detect_mime_from_magic_bytes(data: bytes) -> Optional[str]:
+    if data.startswith(b"\x89PNG\r\n\x1a\n"):
+        return "image/png"
+    if data.startswith(b"\xff\xd8\xff"):
+        return "image/jpeg"
+    if data.startswith(b"%PDF-"):
+        return "application/pdf"
+    return None
+
 
 class AttachmentService:
     @staticmethod
@@ -36,35 +50,37 @@ class AttachmentService:
                     return mb
         except Exception:
             pass
+        if _max_size_cache is not None:
+            return _max_size_cache[1]
         return DEFAULT_MAX_FILE_MB
 
     @staticmethod
     async def upload_attachment(user_id: str, file_name: str, content_type: str, file_bytes: bytes) -> dict:
-        if content_type not in ALLOWED_MIME_TYPES:
-            raise AppError("INVALID_FILE_TYPE", "Chỉ hỗ trợ tệp ảnh (JPEG, PNG) hoặc tài liệu PDF (BR-08)", status_code=400)
-        
         file_size = len(file_bytes)
         if file_size == 0:
             raise AppError("EMPTY_FILE", "Tệp đính kèm rỗng (0 byte)", status_code=400)
+
+        detected_mime = _detect_mime_from_magic_bytes(file_bytes)
+        if detected_mime not in MIME_EXTENSION_MAP or (content_type and content_type not in MIME_EXTENSION_MAP):
+            raise AppError("INVALID_FILE_TYPE", "Chỉ hỗ trợ tệp ảnh (JPEG, PNG) hoặc tài liệu PDF hợp lệ (BR-08)", status_code=400)
+
         max_mb = await AttachmentService.get_max_attachment_size_mb()
         if file_size > max_mb * 1024 * 1024:
             raise AppError("FILE_TOO_LARGE", f"Dung lượng tệp vượt quá giới hạn cho phép (tối đa {max_mb}MB)", status_code=400)
 
-        # Generate storage key
-        file_ext = file_name.split(".")[-1] if "." in file_name else "bin"
-        storage_key = f"{user_id}/{uuid.uuid4()}.{file_ext}"
+        safe_ext = MIME_EXTENSION_MAP[detected_mime]
+        storage_key = f"{user_id}/{uuid.uuid4()}.{safe_ext}"
+        safe_display_name = (file_name or f"receipt.{safe_ext}").replace("\\", "_").replace("/", "_")[:250]
 
-        # Upload to MinIO
         try:
-            upload_file_bytes(file_bytes, storage_key, content_type)
+            upload_file_bytes(file_bytes, storage_key, detected_mime)
         except Exception as e:
             raise AppError("STORAGE_ERROR", f"Không thể lưu trữ tệp tin lên MinIO: {str(e)}", status_code=500)
 
-        # Save metadata
         record = await AttachmentRepository.create(
             user_id=user_id,
-            file_name=file_name,
-            file_type=content_type,
+            file_name=safe_display_name,
+            file_type=detected_mime,
             file_size=file_size,
             storage_key=storage_key,
         )
@@ -77,7 +93,7 @@ class AttachmentService:
         record = await AttachmentRepository.get_by_id(attachment_id)
         if not record or record["user_id"] != user_id:
             raise AppError("NOT_FOUND", "Không tìm thấy tệp đính kèm hoặc không có quyền truy cập", status_code=404)
-        
+
         url = generate_presigned_url(record["storage_key"], expires_in=900)
         record["presigned_url"] = url
         return record
@@ -87,11 +103,11 @@ class AttachmentService:
         record = await AttachmentRepository.get_by_id(attachment_id)
         if not record or record["user_id"] != user_id:
             raise AppError("NOT_FOUND", "Không tìm thấy tệp đính kèm hoặc không có quyền xóa", status_code=404)
-        
+
         try:
             delete_file_object(record["storage_key"])
-        except Exception:
-            pass
+        except Exception as e:
+            logger.warning(f"Failed deleting MinIO object {record['storage_key']}: {e}")
 
         await AttachmentRepository.delete(attachment_id)
 
@@ -104,8 +120,8 @@ class AttachmentService:
             return False
         try:
             delete_file_object(record["storage_key"])
-        except Exception:
-            pass
+        except Exception as e:
+            logger.warning(f"Failed deleting MinIO object {record['storage_key']}: {e}")
         await AttachmentRepository.delete(attachment_id)
         return True
 
@@ -115,6 +131,6 @@ class AttachmentService:
         for rec in records:
             try:
                 delete_file_object(rec["storage_key"])
-            except Exception:
-                pass
+            except Exception as e:
+                logger.warning(f"Failed deleting MinIO object {rec['storage_key']} during user purge: {e}")
         return await AttachmentRepository.delete_by_user(user_id)

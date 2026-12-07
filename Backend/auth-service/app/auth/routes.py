@@ -90,7 +90,9 @@ async def get_active_sessions(
 
 @router.post("/sessions/{session_id}/revoke")
 async def revoke_session(session_id: str, claims: dict = Depends(get_current_user_claims)):
-    await AuthRepository.revoke_session(session_id, claims["sub"])
+    revoked = await AuthRepository.revoke_session(session_id, claims["sub"])
+    if not revoked:
+        raise AppError("SESSION_NOT_FOUND", "Không tìm thấy phiên đăng nhập cần thu hồi", status_code=404)
     return success(message="Thu hồi phiên đăng nhập thành công")
 
 # --- ADMIN USER, POLICY & AUDIT MANAGEMENT ---
@@ -309,15 +311,22 @@ async def admin_export_audit_logs_csv(
     buf.write("\ufeff")
     writer = csv.writer(buf)
     writer.writerow(["Thời gian", "Quản trị viên", "Mã thao tác", "Phân mục", "Đối tượng", "Chi tiết", "Địa chỉ IP"])
+
+    def _safe_csv_cell(val) -> str:
+        s = str(val or "")
+        if s and s[0] in ("=", "+", "-", "@", "\t", "\r"):
+            return "'" + s
+        return s
+
     for row in data["items"]:
         writer.writerow([
-            str(row.get("created_at") or ""),
-            row.get("admin_email") or "",
-            row.get("action") or "",
-            row.get("target_type") or "",
-            row.get("target_label") or "",
-            row.get("detail") or "",
-            row.get("ip_address") or "",
+            _safe_csv_cell(row.get("created_at")),
+            _safe_csv_cell(row.get("admin_email")),
+            _safe_csv_cell(row.get("action")),
+            _safe_csv_cell(row.get("target_type")),
+            _safe_csv_cell(row.get("target_label")),
+            _safe_csv_cell(row.get("detail")),
+            _safe_csv_cell(row.get("ip_address")),
         ])
     return Response(
         content=buf.getvalue().encode("utf-8"),

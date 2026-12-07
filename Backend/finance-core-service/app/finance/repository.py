@@ -16,6 +16,16 @@ _hierarchy_cache: tuple[float, Tuple[Dict[str, List[str]], Dict[str, str]]] | No
 _threshold_cache: Dict[str, tuple[float, int]] = {}
 _CACHE_TTL_SEC = 5.0
 
+VN_TZ = datetime.timezone(datetime.timedelta(hours=7))
+
+
+def _vn_now() -> datetime.datetime:
+    return datetime.datetime.now(VN_TZ).replace(tzinfo=None)
+
+
+def _vn_today() -> datetime.date:
+    return datetime.datetime.now(VN_TZ).date()
+
 
 def get_http_client() -> httpx.AsyncClient:
     global _http_client
@@ -129,6 +139,54 @@ class FinanceRepository:
         return items, total
 
     @staticmethod
+    async def verify_category_ownership(user_id: str, category_id: Optional[str], expected_type: Optional[str] = None):
+        if not category_id:
+            return
+        try:
+            client = get_http_client()
+            resp = await client.get(
+                f"{settings.CATEGORY_SERVICE_URL}/api/categories/internal/{category_id}",
+                headers={"X-Internal-Service-Key": settings.INTERNAL_SERVICE_KEY},
+                timeout=3.0,
+            )
+            if resp.status_code == 404:
+                raise AppError("CATEGORY_NOT_FOUND", "Danh mục thu chi không tồn tại", status_code=404)
+            if resp.status_code == 200:
+                cat = resp.json().get("data") or {}
+                owner = cat.get("user_id")
+                if owner is not None and owner != user_id:
+                    raise AppError("CATEGORY_FORBIDDEN", "Không có quyền sử dụng danh mục của người dùng khác", status_code=403)
+                if expected_type and expected_type in ("INCOME", "EXPENSE") and cat.get("type") and cat.get("type") != expected_type:
+                    raise AppError("CATEGORY_TYPE_MISMATCH", "Loại danh mục không khớp với loại giao dịch", status_code=400)
+        except AppError:
+            raise
+        except Exception:
+            # Graceful degradation under NFR-03: do not block core ledger if category-service is momentarily unreachable
+            pass
+
+    @staticmethod
+    async def verify_attachment_ownership(user_id: str, attachment_id: Optional[str]):
+        if not attachment_id:
+            return
+        try:
+            client = get_http_client()
+            resp = await client.get(
+                f"{settings.ATTACHMENT_SERVICE_URL}/api/attachments/internal/{attachment_id}",
+                headers={"X-Internal-Service-Key": settings.INTERNAL_SERVICE_KEY},
+                timeout=3.0,
+            )
+            if resp.status_code == 404:
+                raise AppError("ATTACHMENT_NOT_FOUND", "Tệp chứng từ đính kèm không tồn tại", status_code=404)
+            if resp.status_code == 200:
+                att = resp.json().get("data") or {}
+                if att.get("user_id") and att.get("user_id") != user_id:
+                    raise AppError("ATTACHMENT_FORBIDDEN", "Không có quyền đính kèm chứng từ của người dùng khác", status_code=403)
+        except AppError:
+            raise
+        except Exception:
+            pass
+
+    @staticmethod
     async def create_transaction_atomic(
         user_id: str, payload: dict
     ) -> Tuple[Dict[str, Any], List[Dict[str, Any]]]:
@@ -136,10 +194,25 @@ class FinanceRepository:
         amount = Decimal(str(payload["amount"]))
         trans_type = payload["type"]
         category_id = payload.get("category_id")
-        trans_date = payload.get("transaction_date") or datetime.datetime.now()
+        trans_date = payload.get("transaction_date") or _vn_now()
         wallet_id = payload.get("wallet_id")
         to_wallet_id = payload.get("to_wallet_id")
+        attachment_id = payload.get("attachment_id")
         alerts_to_trigger = []
+
+        if trans_type == "TRANSFER":
+            if not wallet_id or not to_wallet_id:
+                raise AppError("INVALID_TRANSFER", "Vui lòng chọn đầy đủ ví nguồn và ví đích cho giao dịch chuyển tiền", status_code=400)
+            if wallet_id == to_wallet_id:
+                raise AppError("INVALID_TRANSFER", "Ví nguồn và ví đích không được trùng nhau", status_code=400)
+            category_id = None
+            attachment_id = None
+        else:
+            to_wallet_id = None
+            await asyncio.gather(
+                FinanceRepository.verify_category_ownership(user_id, category_id, expected_type=trans_type),
+                FinanceRepository.verify_attachment_ownership(user_id, attachment_id),
+            )
 
         prefetched_hierarchy = None
         prefetched_threshold = None
@@ -153,18 +226,38 @@ class FinanceRepository:
             await conn.begin()
             try:
                 async with conn.cursor(aiomysql.DictCursor) as cur:
-                    # If wallet_id not provided, assign user's default wallet
+                    # If wallet_id not provided, assign user's default active wallet
                     if not wallet_id:
                         await cur.execute(
-                            "SELECT wallet_id FROM wallets WHERE user_id = %s AND status = 'ACTIVE' ORDER BY is_default DESC LIMIT 1",
+                            "SELECT wallet_id FROM wallets WHERE user_id = %s AND status = 'ACTIVE' ORDER BY is_default DESC, created_at ASC LIMIT 1",
                             (user_id,),
                         )
                         def_w = await cur.fetchone()
                         if def_w:
                             wallet_id = def_w["wallet_id"]
+                        else:
+                            raise AppError("WALLET_NOT_FOUND", "Không tìm thấy ví đang hoạt động để ghi nhận giao dịch", status_code=404)
 
                     # Lock involved wallets in deterministic ascending wallet_id order (prevents AB-BA deadlock)
-                    await FinanceRepository._lock_wallets_ordered(cur, user_id, [wallet_id, to_wallet_id])
+                    locked = await FinanceRepository._lock_wallets_ordered(
+                        cur, user_id, [wallet_id, to_wallet_id], active_only=True
+                    )
+                    src_wallet = locked.get(wallet_id)
+                    if not src_wallet:
+                        raise AppError("WALLET_NOT_FOUND", "Ví giao dịch không tồn tại, không thuộc quyền sở hữu hoặc đã lưu trữ", status_code=404)
+
+                    if trans_type == "TRANSFER":
+                        dst_wallet = locked.get(to_wallet_id)
+                        if not dst_wallet:
+                            raise AppError("WALLET_NOT_FOUND", "Ví đích không tồn tại, không thuộc quyền sở hữu hoặc đã lưu trữ", status_code=404)
+
+                    if trans_type in ("EXPENSE", "TRANSFER"):
+                        if Decimal(str(src_wallet["balance"])) < amount:
+                            raise AppError(
+                                "INSUFFICIENT_BALANCE",
+                                f"Số dư ví '{src_wallet['name']}' không đủ để thực hiện giao dịch này",
+                                status_code=400,
+                            )
 
                     # 1. Insert Transaction
                     await cur.execute(
@@ -180,7 +273,7 @@ class FinanceRepository:
                             category_id,
                             wallet_id,
                             to_wallet_id,
-                            payload.get("attachment_id"),
+                            attachment_id,
                             amount,
                             trans_type,
                             trans_date,
@@ -190,27 +283,25 @@ class FinanceRepository:
                     )
 
                     # 2. Update Wallet Balance
-                    if trans_type == "INCOME" and wallet_id:
+                    if trans_type == "INCOME":
                         await cur.execute(
                             "UPDATE wallets SET balance = balance + %s WHERE wallet_id = %s AND user_id = %s",
                             (amount, wallet_id, user_id),
                         )
-                    elif trans_type == "EXPENSE" and wallet_id:
+                    elif trans_type == "EXPENSE":
                         await cur.execute(
                             "UPDATE wallets SET balance = balance - %s WHERE wallet_id = %s AND user_id = %s",
                             (amount, wallet_id, user_id),
                         )
                     elif trans_type == "TRANSFER":
-                        if wallet_id:
-                            await cur.execute(
-                                "UPDATE wallets SET balance = balance - %s WHERE wallet_id = %s AND user_id = %s",
-                                (amount, wallet_id, user_id),
-                            )
-                        if to_wallet_id:
-                            await cur.execute(
-                                "UPDATE wallets SET balance = balance + %s WHERE wallet_id = %s AND user_id = %s",
-                                (amount, to_wallet_id, user_id),
-                            )
+                        await cur.execute(
+                            "UPDATE wallets SET balance = balance - %s WHERE wallet_id = %s AND user_id = %s",
+                            (amount, wallet_id, user_id),
+                        )
+                        await cur.execute(
+                            "UPDATE wallets SET balance = balance + %s WHERE wallet_id = %s AND user_id = %s",
+                            (amount, to_wallet_id, user_id),
+                        )
 
                     # 3. In-DB Budget Recalculation if it is an EXPENSE
                     if trans_type == "EXPENSE":
@@ -238,6 +329,13 @@ class FinanceRepository:
         alerts_to_trigger = []
         removed_attachment_id: Optional[str] = None
 
+        if "category_id" in payload and payload["category_id"]:
+            await FinanceRepository.verify_category_ownership(
+                user_id, payload["category_id"], expected_type=payload.get("type")
+            )
+        if "attachment_id" in payload and payload["attachment_id"]:
+            await FinanceRepository.verify_attachment_ownership(user_id, payload["attachment_id"])
+
         # Pre-fetch inter-service metadata OUTSIDE the DB transaction so row locks are never held during network I/O
         prefetched_hierarchy, prefetched_threshold = await asyncio.gather(
             FinanceRepository.fetch_category_hierarchy(),
@@ -258,7 +356,7 @@ class FinanceRepository:
                         return None, [], None
 
                     old_type = trans["type"]
-                    old_amount = trans["amount"]
+                    old_amount = Decimal(str(trans["amount"]))
                     old_wallet_id = trans["wallet_id"]
                     old_to_wallet_id = trans["to_wallet_id"]
                     old_attachment_id = trans.get("attachment_id")
@@ -267,19 +365,29 @@ class FinanceRepository:
                     new_type = payload.get("type") if payload.get("type") is not None else old_type
                     new_amount = Decimal(str(payload["amount"])) if "amount" in payload and payload["amount"] is not None else old_amount
                     new_wallet_id = payload["wallet_id"] if payload.get("wallet_id") is not None else old_wallet_id
-                    new_to_wallet_id = payload["to_wallet_id"] if payload.get("to_wallet_id") is not None else old_to_wallet_id
+                    new_to_wallet_id = payload["to_wallet_id"] if "to_wallet_id" in payload else old_to_wallet_id
 
-                    if new_type == "TRANSFER":
+                    if new_type != "TRANSFER":
+                        new_to_wallet_id = None
+                    else:
                         if not new_wallet_id or not new_to_wallet_id:
                             raise AppError("INVALID_TRANSFER", "Vui lòng chọn ví nguồn và ví đích", status_code=400)
                         if new_wallet_id == new_to_wallet_id:
                             raise AppError("INVALID_TRANSFER", "Ví nguồn và ví đích không được trùng nhau", status_code=400)
 
-                    await FinanceRepository._lock_wallets_ordered(
+                    locked = await FinanceRepository._lock_wallets_ordered(
                         cur,
                         user_id,
                         [old_wallet_id, old_to_wallet_id, new_wallet_id, new_to_wallet_id],
                     )
+                    if new_wallet_id:
+                        nw = locked.get(new_wallet_id)
+                        if not nw or (new_wallet_id != old_wallet_id and nw.get("status") != "ACTIVE"):
+                            raise AppError("WALLET_NOT_FOUND", "Ví nguồn không tồn tại hoặc đã lưu trữ", status_code=404)
+                    if new_type == "TRANSFER" and new_to_wallet_id:
+                        ntw = locked.get(new_to_wallet_id)
+                        if not ntw or (new_to_wallet_id != old_to_wallet_id and ntw.get("status") != "ACTIVE"):
+                            raise AppError("WALLET_NOT_FOUND", "Ví đích không tồn tại hoặc đã lưu trữ", status_code=404)
 
                     # Revert old balance
                     if old_type == "INCOME" and old_wallet_id:
@@ -302,6 +410,20 @@ class FinanceRepository:
                             await cur.execute(
                                 "UPDATE wallets SET balance = balance - %s WHERE wallet_id = %s AND user_id = %s",
                                 (old_amount, old_to_wallet_id, user_id),
+                            )
+
+                    # Verify balance sufficiency after reverting old transaction
+                    if new_type in ("EXPENSE", "TRANSFER") and new_wallet_id:
+                        await cur.execute(
+                            "SELECT balance, name FROM wallets WHERE wallet_id = %s AND user_id = %s",
+                            (new_wallet_id, user_id),
+                        )
+                        after_revert = await cur.fetchone()
+                        if after_revert and Decimal(str(after_revert["balance"])) < new_amount:
+                            raise AppError(
+                                "INSUFFICIENT_BALANCE",
+                                f"Số dư ví '{after_revert['name']}' không đủ để cập nhật giao dịch này",
+                                status_code=400,
                             )
 
                     # Apply new balance
@@ -327,16 +449,23 @@ class FinanceRepository:
                                 (new_amount, new_to_wallet_id, user_id),
                             )
 
-                    if "attachment_id" in payload and old_attachment_id and payload["attachment_id"] != old_attachment_id:
+                    effective_payload = dict(payload)
+                    if new_type != "TRANSFER":
+                        effective_payload["to_wallet_id"] = None
+                    else:
+                        effective_payload["category_id"] = None
+                        effective_payload["attachment_id"] = None
+
+                    if "attachment_id" in effective_payload and old_attachment_id and effective_payload["attachment_id"] != old_attachment_id:
                         removed_attachment_id = old_attachment_id
 
                     nullable_fields = {"attachment_id", "category_id", "to_wallet_id", "note"}
                     updates = []
                     params = []
                     for field in ["category_id", "wallet_id", "to_wallet_id", "attachment_id", "amount", "type", "transaction_date", "note"]:
-                        if field in payload and (payload[field] is not None or field in nullable_fields):
+                        if field in effective_payload and (effective_payload[field] is not None or field in nullable_fields):
                             updates.append(f"{field} = %s")
-                            params.append(payload[field])
+                            params.append(effective_payload[field])
 
                     if updates:
                         params.extend([transaction_id, user_id])
@@ -352,8 +481,8 @@ class FinanceRepository:
                             trans["transaction_date"],
                             hierarchy=prefetched_hierarchy,
                         )
-                    final_cat = payload.get("category_id") if "category_id" in payload else trans["category_id"]
-                    final_date = payload.get("transaction_date") if payload.get("transaction_date") is not None else trans["transaction_date"]
+                    final_cat = effective_payload.get("category_id") if "category_id" in effective_payload else trans["category_id"]
+                    final_date = effective_payload.get("transaction_date") if effective_payload.get("transaction_date") is not None else trans["transaction_date"]
                     if new_type == "EXPENSE":
                         alerts_to_trigger = await FinanceRepository._check_and_update_budgets_atomic(
                             conn,
@@ -466,8 +595,12 @@ class FinanceRepository:
                             children_map[pid] = []
                         children_map[pid].append(cid)
                 _hierarchy_cache = (now, (children_map, parent_map))
+                return children_map, parent_map
         except Exception:
             pass
+        # Stale-while-error fallback: preserve last known category hierarchy rather than silently breaking parent-child budget rollup
+        if _hierarchy_cache is not None:
+            return _hierarchy_cache[1]
         return children_map, parent_map
 
     @staticmethod
@@ -480,6 +613,7 @@ class FinanceRepository:
             SELECT COALESCE(SUM(amount), 0) as total_spent 
             FROM transactions 
             WHERE user_id = %s AND category_id IN ({fmt}) AND type = 'EXPENSE' AND status = 'COMPLETED'
+              AND (note IS NULL OR note NOT LIKE '[Điều chỉnh số dư]%%')
               AND transaction_date >= %s AND transaction_date <= %s
             """
             params = [user_id] + list(category_ids) + [f"{start_date} 00:00:00", f"{end_date} 23:59:59"]
@@ -490,6 +624,7 @@ class FinanceRepository:
                 SELECT COALESCE(SUM(amount), 0) as total_spent 
                 FROM transactions 
                 WHERE user_id = %s AND type = 'EXPENSE' AND status = 'COMPLETED'
+                  AND (note IS NULL OR note NOT LIKE '[Điều chỉnh số dư]%%')
                   AND transaction_date >= %s AND transaction_date <= %s
                 """,
                 (user_id, f"{start_date} 00:00:00", f"{end_date} 23:59:59"),
@@ -632,16 +767,14 @@ class FinanceRepository:
                 limit = Decimal(str(b["amount_limit"]))
                 pct = float((spent / limit) * 100) if limit > 0 else 0.0
 
-                # Check user-configured early alert threshold + 100% hard limit
+                # Check user-configured early alert threshold + 90% (BR-07) + 100% hard limit
                 await cur.execute(
                     "SELECT threshold_percent FROM budget_alerts WHERE budget_id = %s",
                     (b["budget_id"],),
                 )
                 triggered = {r["threshold_percent"] for r in await cur.fetchall()}
 
-                candidate_thresholds = [alert_threshold]
-                if alert_threshold < 100:
-                    candidate_thresholds.append(100)
+                candidate_thresholds = sorted({alert_threshold, *( [90] if alert_threshold < 90 else [] ), *( [100] if alert_threshold < 100 else [] )})
 
                 highest_new_threshold = None
                 for th in candidate_thresholds:
@@ -697,6 +830,7 @@ class FinanceRepository:
                     SELECT DATE(transaction_date) AS tx_date, category_id, COALESCE(SUM(amount), 0) AS total_spent
                     FROM transactions
                     WHERE user_id = %s AND type = 'EXPENSE' AND status = 'COMPLETED'
+                      AND (note IS NULL OR note NOT LIKE '[Điều chỉnh số dư]%%')
                       AND transaction_date >= %s AND transaction_date <= %s
                     GROUP BY DATE(transaction_date), category_id
                     """,
@@ -756,6 +890,9 @@ class FinanceRepository:
     @staticmethod
     async def create_budget(user_id: str, payload: dict) -> Tuple[Dict[str, Any], List[Dict[str, Any]]]:
         budget_id = str(uuid.uuid4())
+        if payload["end_date"] < payload["start_date"]:
+            raise AppError("INVALID_BUDGET_DATES", "Ngày kết thúc phải lớn hơn hoặc bằng ngày bắt đầu", status_code=400)
+        await FinanceRepository.verify_category_ownership(user_id, payload.get("category_id"), expected_type="EXPENSE")
         category_hierarchy = await FinanceRepository.fetch_category_hierarchy()
         alert_threshold = await FinanceRepository.fetch_user_alert_threshold(user_id)
         alerts: List[Dict[str, Any]] = []
@@ -787,14 +924,16 @@ class FinanceRepository:
                             payload["end_date"],
                         ),
                     )
-                alerts = await FinanceRepository._check_and_update_budgets_atomic(
-                    conn,
-                    user_id=user_id,
-                    category_id=payload.get("category_id"),
-                    trans_date=payload["start_date"],
-                    hierarchy=category_hierarchy,
-                    alert_threshold=alert_threshold,
-                )
+                today = _vn_today()
+                if payload["start_date"] <= today <= payload["end_date"]:
+                    alerts = await FinanceRepository._check_and_update_budgets_atomic(
+                        conn,
+                        user_id=user_id,
+                        category_id=payload.get("category_id"),
+                        trans_date=today,
+                        hierarchy=category_hierarchy,
+                        alert_threshold=alert_threshold,
+                    )
                 await conn.commit()
             except Exception as e:
                 await conn.rollback()
@@ -807,6 +946,14 @@ class FinanceRepository:
         existing = await FinanceRepository.get_budget(budget_id, user_id)
         if not existing:
             raise AppError("BUDGET_NOT_FOUND", "Không tìm thấy ngân sách cần cập nhật", status_code=404)
+
+        updated_cat = payload.get("category_id") if "category_id" in payload else existing["category_id"]
+        updated_start = payload.get("start_date") or existing["start_date"]
+        updated_end = payload.get("end_date") or existing["end_date"]
+        if updated_end < updated_start:
+            raise AppError("INVALID_BUDGET_DATES", "Ngày kết thúc phải lớn hơn hoặc bằng ngày bắt đầu", status_code=400)
+        if "category_id" in payload and payload["category_id"]:
+            await FinanceRepository.verify_category_ownership(user_id, payload["category_id"], expected_type="EXPENSE")
 
         updates = []
         params = []
@@ -830,9 +977,6 @@ class FinanceRepository:
         if updates:
             category_hierarchy = await FinanceRepository.fetch_category_hierarchy()
             alert_threshold = await FinanceRepository.fetch_user_alert_threshold(user_id)
-            updated_cat = payload.get("category_id") if "category_id" in payload else existing["category_id"]
-            updated_start = payload.get("start_date") or existing["start_date"]
-            updated_end = payload.get("end_date") or existing["end_date"]
 
             params.extend([budget_id, user_id])
             sql = f"UPDATE budgets SET {', '.join(updates)} WHERE budget_id = %s AND user_id = %s"
@@ -856,14 +1000,16 @@ class FinanceRepository:
                         updated_start,
                         hierarchy=category_hierarchy,
                     )
-                    alerts = await FinanceRepository._check_and_update_budgets_atomic(
-                        conn,
-                        user_id=user_id,
-                        category_id=updated_cat,
-                        trans_date=updated_start,
-                        hierarchy=category_hierarchy,
-                        alert_threshold=alert_threshold,
-                    )
+                    today = _vn_today()
+                    if updated_start <= today <= updated_end:
+                        alerts = await FinanceRepository._check_and_update_budgets_atomic(
+                            conn,
+                            user_id=user_id,
+                            category_id=updated_cat,
+                            trans_date=today,
+                            hierarchy=category_hierarchy,
+                            alert_threshold=alert_threshold,
+                        )
                     await conn.commit()
                 except Exception as e:
                     await conn.rollback()
@@ -891,15 +1037,27 @@ class FinanceRepository:
     @staticmethod
     async def create_recurring_rule(user_id: str, payload: dict) -> Dict[str, Any]:
         recurring_id = str(uuid.uuid4())
+        await FinanceRepository.verify_category_ownership(user_id, payload["category_id"], expected_type=payload["type"])
+        next_run: datetime.date = payload["next_run_date"]
+        anchor_day = next_run.day if payload["frequency"] == "MONTHLY" else None
+
         async with db_pool.acquire() as conn:
             await conn.begin()
             try:
                 async with conn.cursor(aiomysql.DictCursor) as cur:
+                    if payload.get("wallet_id"):
+                        await cur.execute(
+                            "SELECT wallet_id FROM wallets WHERE wallet_id = %s AND user_id = %s AND status = 'ACTIVE'",
+                            (payload["wallet_id"], user_id),
+                        )
+                        if not await cur.fetchone():
+                            raise AppError("WALLET_NOT_FOUND", "Ví chỉ định cho quy tắc định kỳ không tồn tại hoặc đã lưu trữ", status_code=404)
+
                     await cur.execute(
                         """
                         INSERT INTO recurring_rules (
-                            recurring_id, user_id, wallet_id, category_id, amount, type, note, frequency, next_run_date
-                        ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
+                            recurring_id, user_id, wallet_id, category_id, amount, type, note, frequency, anchor_day, next_run_date
+                        ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
                         """,
                         (
                             recurring_id,
@@ -910,7 +1068,8 @@ class FinanceRepository:
                             payload["type"],
                             payload.get("note", ""),
                             payload["frequency"],
-                            payload["next_run_date"],
+                            anchor_day,
+                            next_run,
                         ),
                     )
                     await cur.execute("SELECT * FROM recurring_rules WHERE recurring_id = %s", (recurring_id,))
@@ -933,24 +1092,42 @@ class FinanceRepository:
 
     @staticmethod
     async def update_recurring_rule(recurring_id: str, user_id: str, payload: dict) -> Optional[Dict[str, Any]]:
+        if "category_id" in payload and payload["category_id"]:
+            await FinanceRepository.verify_category_ownership(user_id, payload["category_id"], expected_type=payload.get("type"))
         allowed = ["wallet_id", "category_id", "amount", "type", "frequency", "next_run_date", "note", "is_active"]
         updates = []
         params: List[Any] = []
         for field in allowed:
-            if field in payload and payload[field] is not None:
+            if field in payload and (payload[field] is not None or field == "wallet_id"):
                 updates.append(f"{field} = %s")
                 params.append(payload[field])
+        if "next_run_date" in payload and payload["next_run_date"] is not None:
+            nd = payload["next_run_date"]
+            if isinstance(nd, datetime.date):
+                updates.append("anchor_day = %s")
+                params.append(nd.day)
         if not updates:
             return None
         params.extend([recurring_id, user_id])
         async with db_pool.acquire() as conn:
             async with conn.cursor(aiomysql.DictCursor) as cur:
+                if payload.get("wallet_id"):
+                    await cur.execute(
+                        "SELECT wallet_id FROM wallets WHERE wallet_id = %s AND user_id = %s AND status = 'ACTIVE'",
+                        (payload["wallet_id"], user_id),
+                    )
+                    if not await cur.fetchone():
+                        raise AppError("WALLET_NOT_FOUND", "Ví chỉ định không tồn tại hoặc đã lưu trữ", status_code=404)
+                await cur.execute(
+                    "SELECT recurring_id FROM recurring_rules WHERE recurring_id = %s AND user_id = %s",
+                    (recurring_id, user_id),
+                )
+                if not await cur.fetchone():
+                    return None
                 await cur.execute(
                     f"UPDATE recurring_rules SET {', '.join(updates)} WHERE recurring_id = %s AND user_id = %s",
                     tuple(params),
                 )
-                if cur.rowcount == 0:
-                    return None
                 await cur.execute(
                     "SELECT * FROM recurring_rules WHERE recurring_id = %s AND user_id = %s",
                     (recurring_id, user_id),
@@ -976,21 +1153,25 @@ class FinanceRepository:
 
     @staticmethod
     async def list_due_recurring_rules(user_id: Optional[str] = None) -> List[Dict[str, Any]]:
+        today = _vn_today()
         async with db_pool.acquire() as conn:
             async with conn.cursor(aiomysql.DictCursor) as cur:
                 if user_id:
                     await cur.execute(
-                        "SELECT * FROM recurring_rules WHERE is_active = TRUE AND next_run_date <= CURDATE() AND user_id = %s",
-                        (user_id,),
+                        "SELECT * FROM recurring_rules WHERE is_active = TRUE AND next_run_date <= %s AND user_id = %s",
+                        (today, user_id),
                     )
                 else:
                     await cur.execute(
-                        "SELECT * FROM recurring_rules WHERE is_active = TRUE AND next_run_date <= CURDATE()"
+                        "SELECT * FROM recurring_rules WHERE is_active = TRUE AND next_run_date <= %s",
+                        (today,),
                     )
                 return await cur.fetchall()
 
     @staticmethod
-    def _compute_next_recurring_date(cur_next: datetime.date, freq: str) -> datetime.date:
+    def _compute_next_recurring_date(
+        cur_next: datetime.date, freq: str, anchor_day: Optional[int] = None
+    ) -> datetime.date:
         if freq == "DAILY":
             return cur_next + datetime.timedelta(days=1)
         if freq == "WEEKLY":
@@ -999,7 +1180,8 @@ class FinanceRepository:
             month = cur_next.month % 12 + 1
             year = cur_next.year + (cur_next.month // 12)
             max_days = calendar.monthrange(year, month)[1]
-            day = min(cur_next.day, max_days)
+            desired_day = anchor_day if anchor_day else cur_next.day
+            day = min(desired_day, max_days)
             return datetime.date(year, month, day)
         return cur_next + datetime.timedelta(days=1)
 
@@ -1008,14 +1190,16 @@ class FinanceRepository:
         recurring_id: str,
         category_hierarchy: Tuple[Dict[str, List[str]], Dict[str, str]],
         alert_threshold: int,
-    ) -> Tuple[bool, List[Dict[str, Any]], Optional[Dict[str, Any]]]:
+    ) -> Tuple[int, List[Dict[str, Any]], Optional[Dict[str, Any]]]:
         """
         Atomically claim a due recurring rule using MySQL 8.0 FOR UPDATE SKIP LOCKED,
         resolve an active wallet (falling back to default active wallet if target wallet was archived),
-        insert its transaction, adjust wallet balance, recalculate budget alerts, and
-        advance next_run_date past today inside ONE single ACID transaction.
+        generate missed cycles (up to 12 catch-up periods max) with balance sufficiency guard for expenses,
+        adjust wallet balance, recalculate budget alerts, and advance next_run_date past today inside ONE ACID transaction.
         """
         alerts_to_trigger: List[Dict[str, Any]] = []
+        today = _vn_today()
+        now_dt = _vn_now()
         async with db_pool.acquire() as conn:
             await conn.begin()
             try:
@@ -1023,15 +1207,15 @@ class FinanceRepository:
                     await cur.execute(
                         """
                         SELECT * FROM recurring_rules
-                        WHERE recurring_id = %s AND is_active = TRUE AND next_run_date <= CURDATE()
+                        WHERE recurring_id = %s AND is_active = TRUE AND next_run_date <= %s
                         FOR UPDATE SKIP LOCKED
                         """,
-                        (recurring_id,),
+                        (recurring_id, today),
                     )
                     rule = await cur.fetchone()
                     if not rule:
                         await conn.rollback()
-                        return False, [], None
+                        return 0, [], None
 
                     r_user_id = rule["user_id"]
                     wallet_id = rule.get("wallet_id")
@@ -1058,78 +1242,92 @@ class FinanceRepository:
 
                     if not wallet_id or not target_wallet:
                         await conn.rollback()
-                        return False, [], None
+                        return 0, [], None
 
-                    transaction_id = str(uuid.uuid4())
                     amount = Decimal(str(rule["amount"]))
                     trans_type = rule["type"]
                     category_id = rule["category_id"]
-                    trans_date = datetime.datetime.now()
                     note = f"[Tự động] {rule.get('note') or ''}".strip()
+                    freq = rule["frequency"]
+                    anchor_day = rule.get("anchor_day") or rule["next_run_date"].day
+                    cur_balance = Decimal(str(target_wallet["balance"]))
+
+                    # Build catch-up schedule (capped at 12 periods to prevent runaway flood)
+                    due_dates: List[datetime.date] = []
+                    cursor_date: datetime.date = rule["next_run_date"]
+                    while cursor_date <= today and len(due_dates) < 12:
+                        due_dates.append(cursor_date)
+                        cursor_date = FinanceRepository._compute_next_recurring_date(cursor_date, freq, anchor_day)
+                    while cursor_date <= today:
+                        cursor_date = FinanceRepository._compute_next_recurring_date(cursor_date, freq, anchor_day)
+
+                    generated = 0
+                    last_trans_date = now_dt
+                    for run_d in due_dates:
+                        if trans_type == "EXPENSE" and cur_balance < amount:
+                            break
+                        tx_dt = now_dt if run_d == today else datetime.datetime.combine(run_d, now_dt.time())
+                        last_trans_date = tx_dt
+                        await cur.execute(
+                            """
+                            INSERT INTO transactions (
+                                transaction_id, user_id, category_id, wallet_id, to_wallet_id,
+                                attachment_id, amount, type, transaction_date, note, recurring_id
+                            ) VALUES (%s, %s, %s, %s, NULL, NULL, %s, %s, %s, %s, %s)
+                            """,
+                            (
+                                str(uuid.uuid4()),
+                                r_user_id,
+                                category_id,
+                                wallet_id,
+                                amount,
+                                trans_type,
+                                tx_dt,
+                                note,
+                                recurring_id,
+                            ),
+                        )
+                        if trans_type == "INCOME":
+                            cur_balance += amount
+                        elif trans_type == "EXPENSE":
+                            cur_balance -= amount
+                        generated += 1
+
+                    if generated == 0:
+                        await conn.rollback()
+                        return 0, [], None
 
                     await cur.execute(
-                        """
-                        INSERT INTO transactions (
-                            transaction_id, user_id, category_id, wallet_id, to_wallet_id,
-                            attachment_id, amount, type, transaction_date, note, recurring_id
-                        ) VALUES (%s, %s, %s, %s, NULL, NULL, %s, %s, %s, %s, %s)
-                        """,
-                        (
-                            transaction_id,
-                            r_user_id,
-                            category_id,
-                            wallet_id,
-                            amount,
-                            trans_type,
-                            trans_date,
-                            note,
-                            recurring_id,
-                        ),
+                        "UPDATE wallets SET balance = %s WHERE wallet_id = %s AND user_id = %s",
+                        (cur_balance, wallet_id, r_user_id),
                     )
-
-                    if trans_type == "INCOME":
-                        await cur.execute(
-                            "UPDATE wallets SET balance = balance + %s WHERE wallet_id = %s AND user_id = %s",
-                            (amount, wallet_id, r_user_id),
-                        )
-                    elif trans_type == "EXPENSE":
-                        await cur.execute(
-                            "UPDATE wallets SET balance = balance - %s WHERE wallet_id = %s AND user_id = %s",
-                            (amount, wallet_id, r_user_id),
-                        )
 
                     if trans_type == "EXPENSE":
                         alerts_to_trigger = await FinanceRepository._check_and_update_budgets_atomic(
                             conn,
                             r_user_id,
                             category_id,
-                            trans_date,
+                            last_trans_date,
                             hierarchy=category_hierarchy,
                             alert_threshold=alert_threshold,
                         )
 
-                    today = datetime.date.today()
-                    new_next = FinanceRepository._compute_next_recurring_date(
-                        rule["next_run_date"], rule["frequency"]
-                    )
-                    while new_next <= today:
-                        new_next = FinanceRepository._compute_next_recurring_date(new_next, rule["frequency"])
-
                     await cur.execute(
-                        "UPDATE recurring_rules SET next_run_date = %s WHERE recurring_id = %s",
-                        (new_next, recurring_id),
+                        "UPDATE recurring_rules SET next_run_date = %s, anchor_day = COALESCE(anchor_day, %s) WHERE recurring_id = %s",
+                        (cursor_date, anchor_day, recurring_id),
                     )
 
                 await conn.commit()
                 meta = {
                     "user_id": r_user_id,
-                    "amount": float(amount),
+                    "amount": float(amount * generated),
                     "type": trans_type,
                     "note": rule.get("note") or "",
                     "category_id": category_id,
                     "wallet_name": target_wallet.get("name") or "Ví mặc định",
+                    "generated_count": generated,
                 }
-                return True, alerts_to_trigger, meta
+                return generated, alerts_to_trigger, meta
             except Exception as e:
                 await conn.rollback()
                 raise e
@@ -1357,7 +1555,7 @@ class FinanceRepository:
                             wallet_id,
                             abs_amount,
                             trans_type,
-                            datetime.datetime.now(),
+                            _vn_now(),
                             adj_note,
                         ),
                     )
@@ -1398,14 +1596,21 @@ class FinanceRepository:
                     if not to_w:
                         raise AppError("WALLET_NOT_FOUND", "Không tìm thấy ví đích đang hoạt động", status_code=404)
 
+                    if Decimal(str(from_w["balance"])) < amount:
+                        raise AppError(
+                            "INSUFFICIENT_BALANCE",
+                            f"Số dư ví nguồn '{from_w['name']}' không đủ để thực hiện chuyển tiền",
+                            status_code=400,
+                        )
+
                     # Deduct from from_wallet, add to to_wallet
                     await cur.execute(
-                        "UPDATE wallets SET balance = balance - %s WHERE wallet_id = %s",
-                        (amount, from_wallet_id),
+                        "UPDATE wallets SET balance = balance - %s WHERE wallet_id = %s AND user_id = %s",
+                        (amount, from_wallet_id, user_id),
                     )
                     await cur.execute(
-                        "UPDATE wallets SET balance = balance + %s WHERE wallet_id = %s",
-                        (amount, to_wallet_id),
+                        "UPDATE wallets SET balance = balance + %s WHERE wallet_id = %s AND user_id = %s",
+                        (amount, to_wallet_id, user_id),
                     )
 
                     # Insert transfer transaction record

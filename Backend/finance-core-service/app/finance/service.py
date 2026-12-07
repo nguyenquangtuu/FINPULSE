@@ -46,10 +46,15 @@ class FinanceService:
 
     @staticmethod
     async def _safe_dispatch_budget_alert(alert: dict):
-        try:
-            await FinanceService._dispatch_budget_alert(alert)
-        except Exception as e:
-            logger.warning(f"Failed to dispatch budget alert to notification-service: {e}")
+        for attempt in range(2):
+            try:
+                await FinanceService._dispatch_budget_alert(alert)
+                return
+            except Exception as e:
+                if attempt == 0:
+                    await asyncio.sleep(0.3)
+                else:
+                    logger.warning(f"Failed to dispatch budget alert to notification-service: {e}")
 
     @staticmethod
     async def _cleanup_attachment(attachment_id: str, user_id: str):
@@ -66,7 +71,8 @@ class FinanceService:
 
     @staticmethod
     async def create_transfer(user_id: str, payload: dict) -> dict:
-        trans_date = payload.get("transaction_date") or datetime.datetime.now()
+        vn_tz = datetime.timezone(datetime.timedelta(hours=7))
+        trans_date = payload.get("transaction_date") or datetime.datetime.now(vn_tz).replace(tzinfo=None)
         amount = payload["amount"]
         return await FinanceRepository.create_transfer_atomic(
             user_id=user_id,
@@ -176,7 +182,8 @@ class FinanceService:
     async def execute_due_recurring(user_id: Optional[str] = None) -> dict:
         due_rules = await FinanceRepository.list_due_recurring_rules(user_id=user_id)
         executed_count = 0
-        today = datetime.date.today()
+        vn_tz = datetime.timezone(datetime.timedelta(hours=7))
+        today = datetime.datetime.now(vn_tz).date()
 
         if not due_rules:
             return {"executed_count": 0, "date": str(today)}
@@ -191,18 +198,15 @@ class FinanceService:
                 if rule["type"] == "EXPENSE" and r_uid not in threshold_cache:
                     threshold_cache[r_uid] = await FinanceRepository.fetch_user_alert_threshold(r_uid)
 
-                executed, alerts, meta = await FinanceRepository.execute_single_recurring_rule_atomic(
+                generated_cnt, alerts, meta = await FinanceRepository.execute_single_recurring_rule_atomic(
                     recurring_id=rule["recurring_id"],
                     category_hierarchy=category_hierarchy,
                     alert_threshold=threshold_cache.get(r_uid, 80),
                 )
-                if executed:
-                    executed_count += 1
+                if generated_cnt > 0:
+                    executed_count += int(generated_cnt)
                     for alert in alerts:
-                        try:
-                            await FinanceService._dispatch_budget_alert(alert)
-                        except Exception as e:
-                            logger.warning(f"Failed to dispatch recurring budget alert: {e}")
+                        await FinanceService._safe_dispatch_budget_alert(alert)
                     if meta:
                         await FinanceService._safe_notify_recurring_execution(meta)
             except Exception as e:

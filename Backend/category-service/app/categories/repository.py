@@ -96,7 +96,7 @@ class CategoryRepository:
         return await CategoryRepository.get_by_id(category_id, user_id)
 
     @staticmethod
-    async def update(category_id: str, name: Optional[str], icon: Optional[str], color: Optional[str], parent_id: Optional[str]) -> Dict[str, Any]:
+    async def update(category_id: str, name: Optional[str], icon: Optional[str], color: Optional[str], parent_id: Optional[str] = "__UNSET__") -> Dict[str, Any]:
         updates = []
         params = []
         if name is not None:
@@ -108,9 +108,9 @@ class CategoryRepository:
         if color is not None:
             updates.append("color = %s")
             params.append(color)
-        if parent_id is not None:
+        if parent_id != "__UNSET__":
             updates.append("parent_id = %s")
-            params.append(parent_id if parent_id != "" else None)
+            params.append(parent_id if parent_id else None)
             
         if not updates:
             return await CategoryRepository.get_by_id(category_id)

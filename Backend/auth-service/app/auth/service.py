@@ -146,6 +146,8 @@ class AuthService:
         if not target:
             raise AppError("USER_NOT_FOUND", "Không tìm thấy tài khoản người dùng", status_code=404)
 
+        previous_status = target.get("status", "ACTIVE")
+
         # Step 1: Lock account & revoke sessions immediately so access stops before downstream purge
         await AuthRepository.update_user_status_atomic(target_user_id, "LOCKED")
 
@@ -159,20 +161,24 @@ class AuthService:
 
         async with httpx.AsyncClient(timeout=8.0) as client:
             async def purge(svc_name: str, url: str) -> Optional[str]:
-                try:
-                    resp = await client.delete(url, headers=headers)
-                    if resp.status_code == 200:
-                        return None
-                    logger.warning(f"Purge returned {resp.status_code} from {svc_name}: {resp.text}")
-                    return svc_name
-                except Exception as e:
-                    logger.warning(f"Purge connection failed for {svc_name} ({url}): {e}")
-                    return svc_name
+                for attempt in range(2):
+                    try:
+                        resp = await client.delete(url, headers=headers)
+                        if resp.status_code == 200:
+                            return None
+                        logger.warning(f"Purge returned {resp.status_code} from {svc_name} (attempt {attempt + 1})")
+                    except Exception as e:
+                        logger.warning(f"Purge connection failed for {svc_name} (attempt {attempt + 1}): {e}")
+                    if attempt == 0:
+                        await asyncio.sleep(0.4)
+                return svc_name
 
             results = await asyncio.gather(*(purge(name, u) for name, u in cleanup_targets))
             failed_services = [name for name in results if name is not None]
 
         if failed_services:
+            if len(failed_services) == len(cleanup_targets) and previous_status != "LOCKED":
+                await AuthRepository.update_user_status_atomic(target_user_id, previous_status)
             raise AppError(
                 "DISTRIBUTED_PURGE_INCOMPLETE",
                 f"Tài khoản đã được khóa an toàn nhưng chưa hoàn tất thu dọn tại: {', '.join(failed_services)}. Vui lòng thử xóa lại.",

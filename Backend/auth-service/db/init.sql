@@ -36,14 +36,14 @@ CREATE TABLE IF NOT EXISTS sessions (
 CREATE TABLE IF NOT EXISTS email_otps (
     otp_id CHAR(36) PRIMARY KEY,
     email VARCHAR(255) NOT NULL,
-    otp_code CHAR(6) NOT NULL,
+    otp_code VARCHAR(64) NOT NULL,
     otp_type ENUM('REGISTER', 'LOGIN') NOT NULL,
     full_name VARCHAR(150) NULL,
     attempts INT UNSIGNED NOT NULL DEFAULT 0,
     is_used BOOLEAN NOT NULL DEFAULT FALSE,
     expires_at TIMESTAMP NOT NULL,
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    CONSTRAINT chk_otp_code CHECK (REGEXP_LIKE(otp_code, '^[0-9]{6}$')),
+    CONSTRAINT chk_otp_code CHECK (REGEXP_LIKE(otp_code, '^[0-9a-fA-F]{6,64}$')),
     INDEX idx_otp_active (email, is_used, expires_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
@@ -70,11 +70,10 @@ CREATE TABLE IF NOT EXISTS admin_audit_logs (
     CONSTRAINT fk_audit_admin FOREIGN KEY (admin_id) REFERENCES users (user_id) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- Seed data
+-- Bootstrap administrator & default system policies
 INSERT IGNORE INTO users (user_id, full_name, email, status, role, currency)
 VALUES
-    ('11111111-1111-1111-1111-111111111111', 'System Administrator', 'admin@finpulse.local', 'ACTIVE', 'ADMIN', 'VND'),
-    ('22222222-2222-2222-2222-222222222222', 'Demo User', 'demo@finpulse.local', 'ACTIVE', 'USER', 'VND');
+    ('11111111-1111-1111-1111-111111111111', 'Quản trị viên hệ thống', 'admin@gmail.com', 'ACTIVE', 'ADMIN', 'VND');
 
 INSERT IGNORE INTO system_settings (setting_key, setting_value, updated_by)
 VALUES

@@ -1,9 +1,19 @@
 import uuid
 import hashlib
+import hmac
 import datetime
 from typing import Optional, Dict, Any, List, Tuple
 import aiomysql
 from app.core.database import db_pool
+from app.core.config import settings
+from app.core.security import hash_otp
+from app.core.errors import AppError
+
+VN_TZ = datetime.timezone(datetime.timedelta(hours=7))
+
+
+def _vn_now() -> datetime.datetime:
+    return datetime.datetime.now(VN_TZ).replace(tzinfo=None)
 
 class AuthRepository:
     @staticmethod
@@ -67,22 +77,42 @@ class AuthRepository:
     @staticmethod
     async def save_otp(email: str, otp_code: str, otp_type: str, full_name: Optional[str] = None) -> str:
         otp_id = str(uuid.uuid4())
-        expires_at = datetime.datetime.now() + datetime.timedelta(minutes=5)
+        clean_email = email.strip().lower()
+        otp_digest = hash_otp(clean_email, otp_code)
+        expires_at = _vn_now() + datetime.timedelta(minutes=5)
         async with db_pool.acquire() as conn:
             await conn.begin()
             try:
-                async with conn.cursor() as cur:
+                async with conn.cursor(aiomysql.DictCursor) as cur:
+                    # Rate-limit OTP generation per email (max 5 requests per 5 minutes to defeat infinite OTP reset brute-force & mail flooding)
+                    await cur.execute(
+                        """
+                        SELECT COUNT(*) AS recent_cnt
+                        FROM email_otps
+                        WHERE email = %s AND created_at >= DATE_SUB(NOW(), INTERVAL 5 MINUTE)
+                        """,
+                        (clean_email,),
+                    )
+                    row = await cur.fetchone() or {}
+                    if int(row.get("recent_cnt", 0)) >= 5:
+                        await conn.rollback()
+                        raise AppError(
+                            "OTP_RATE_LIMITED",
+                            "Bạn đã yêu cầu gửi mã OTP quá nhiều lần. Vui lòng đợi 5 phút rồi thử lại",
+                            status_code=429,
+                        )
+
                     # Invalidate previous unused OTPs for this email (OWASP single-active-OTP rule)
                     await cur.execute(
                         "UPDATE email_otps SET is_used = TRUE WHERE email = %s AND is_used = FALSE",
-                        (email,),
+                        (clean_email,),
                     )
                     await cur.execute(
                         """
                         INSERT INTO email_otps (otp_id, email, otp_code, otp_type, full_name, attempts, is_used, expires_at)
                         VALUES (%s, %s, %s, %s, %s, 0, FALSE, %s)
                         """,
-                        (otp_id, email, otp_code, otp_type, full_name, expires_at),
+                        (otp_id, clean_email, otp_digest, otp_type, full_name, expires_at),
                     )
                 await conn.commit()
             except Exception as e:
@@ -96,10 +126,12 @@ class AuthRepository:
         otp_code: str,
     ) -> Tuple[str, Optional[Dict[str, Any]]]:
         """
-        Atomically verify OTP, enforce max-3-attempts brute-force protection, consume OTP once,
+        Atomically verify HMAC-hashed OTP, enforce max-3-attempts brute-force protection, consume OTP once,
         and provision user if registering — all under InnoDB row-level X-lock (FOR UPDATE).
         Eliminates TOCTOU attempt bypass, concurrent OTP replay, and duplicate registration races.
         """
+        clean_email = email.strip().lower()
+        candidate_digest = hash_otp(clean_email, otp_code)
         async with db_pool.acquire() as conn:
             await conn.begin()
             try:
@@ -111,7 +143,7 @@ class AuthRepository:
                         ORDER BY created_at DESC LIMIT 1
                         FOR UPDATE
                         """,
-                        (email,),
+                        (clean_email,),
                     )
                     otp_record = await cur.fetchone()
                     if not otp_record:
@@ -122,7 +154,13 @@ class AuthRepository:
                         await conn.rollback()
                         return "OTP_MAX_ATTEMPTS", None
 
-                    if otp_record["otp_code"] != otp_code:
+                    stored_code = str(otp_record["otp_code"])
+                    is_match = (
+                        hmac.compare_digest(stored_code, candidate_digest)
+                        if len(stored_code) == 64
+                        else hmac.compare_digest(stored_code, otp_code.strip())
+                    )
+                    if not is_match:
                         await cur.execute(
                             "UPDATE email_otps SET attempts = attempts + 1 WHERE otp_id = %s",
                             (otp_record["otp_id"],),
@@ -133,12 +171,12 @@ class AuthRepository:
                     # Valid OTP -> consume atomically
                     await cur.execute(
                         "UPDATE email_otps SET is_used = TRUE WHERE email = %s AND is_used = FALSE",
-                        (email,),
+                        (clean_email,),
                     )
 
                     await cur.execute(
                         "SELECT * FROM users WHERE email = %s FOR UPDATE",
-                        (email,),
+                        (clean_email,),
                     )
                     user = await cur.fetchone()
                     if not user:
@@ -158,7 +196,7 @@ class AuthRepository:
                             INSERT INTO users (user_id, full_name, email, status, role, currency, last_login_at)
                             VALUES (%s, %s, %s, 'ACTIVE', 'USER', 'VND', NOW())
                             """,
-                            (new_uid, full_name, email),
+                            (new_uid, full_name, clean_email),
                         )
                         await cur.execute("SELECT * FROM users WHERE user_id = %s", (new_uid,))
                         user = await cur.fetchone()
@@ -182,36 +220,10 @@ class AuthRepository:
                 raise e
 
     @staticmethod
-    async def get_latest_valid_otp(email: str) -> Optional[Dict[str, Any]]:
-        async with db_pool.acquire() as conn:
-            async with conn.cursor(aiomysql.DictCursor) as cur:
-                await cur.execute(
-                    """
-                    SELECT * FROM email_otps 
-                    WHERE email = %s AND is_used = FALSE AND expires_at > NOW()
-                    ORDER BY created_at DESC LIMIT 1
-                    """,
-                    (email,),
-                )
-                return await cur.fetchone()
-
-    @staticmethod
-    async def increment_otp_attempts(otp_id: str):
-        async with db_pool.acquire() as conn:
-            async with conn.cursor() as cur:
-                await cur.execute("UPDATE email_otps SET attempts = attempts + 1 WHERE otp_id = %s", (otp_id,))
-
-    @staticmethod
-    async def mark_otp_used(otp_id: str):
-        async with db_pool.acquire() as conn:
-            async with conn.cursor() as cur:
-                await cur.execute("UPDATE email_otps SET is_used = TRUE WHERE otp_id = %s", (otp_id,))
-
-    @staticmethod
     async def create_session(user_id: str, refresh_token: str, device_info: Optional[str], ip_address: Optional[str]) -> str:
         session_id = str(uuid.uuid4())
         token_hash = hashlib.sha256(refresh_token.encode("utf-8")).hexdigest()
-        expires_at = datetime.datetime.now() + datetime.timedelta(days=7)
+        expires_at = _vn_now() + datetime.timedelta(days=settings.JWT_REFRESH_EXPIRE_DAYS)
         async with db_pool.acquire() as conn:
             async with conn.cursor() as cur:
                 await cur.execute(

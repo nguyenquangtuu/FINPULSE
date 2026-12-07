@@ -1,15 +1,17 @@
-import io
 import csv
+import io
 import os
+from decimal import Decimal
 from typing import List, Dict, Any
+from xml.sax.saxutils import escape as xml_escape
 import openpyxl
-from openpyxl.styles import Font, PatternFill, Alignment, Border, Side
-from reportlab.lib.pagesizes import A4
-from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle
-from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
+from openpyxl.styles import Font, PatternFill, Alignment
 from reportlab.lib import colors
+from reportlab.lib.pagesizes import A4
+from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
 from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
+from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle
 
 # Register Unicode fonts for Vietnamese text in PDF
 FONT_DIR = os.path.join(os.path.dirname(os.path.dirname(__file__)), "fonts")
@@ -26,31 +28,40 @@ try:
     if os.path.exists(ARIALBD_PATH):
         pdfmetrics.registerFont(TTFont("Arial-Bold", ARIALBD_PATH))
         PDF_FONT_BOLD = "Arial-Bold"
-except Exception as e:
+except Exception:
     pass
+
+
+def _safe_spreadsheet_cell(val: Any) -> str:
+    """Prevent CSV / Excel formula injection when opening user notes or category names in spreadsheet editors."""
+    s = str(val if val is not None else "")
+    if s and s[0] in ("=", "+", "-", "@", "\t", "\r"):
+        return "'" + s
+    return s
+
 
 class FinancialExporter:
     @staticmethod
     def export_csv(transactions: List[Dict[str, Any]], cat_map: Dict[str, Dict[str, Any]]) -> bytes:
         output = io.StringIO()
-        # UTF-8 with BOM for proper Excel Vietnamese support
         writer = csv.writer(output)
         writer.writerow(["Mã Giao Dịch", "Ngày", "Loại", "Danh Mục", "Số Tiền (VND)", "Ghi Chú", "Trạng Thái"])
-        
+
         for t in transactions:
             cat_name = cat_map.get(t.get("category_id"), {}).get("name", "Chưa phân loại")
             t_type = t.get("type")
             type_label = "Thu" if t_type == "INCOME" else ("Chuyển khoản" if t_type == "TRANSFER" else "Chi")
+            amt = Decimal(str(t.get("amount", 0)))
             writer.writerow([
-                t.get("transaction_id", ""),
-                str(t.get("transaction_date", ""))[:19],
+                _safe_spreadsheet_cell(t.get("transaction_id", "")),
+                _safe_spreadsheet_cell(str(t.get("transaction_date", ""))[:19]),
                 type_label,
-                cat_name,
-                f"{float(t.get('amount', 0)):,.0f}",
-                t.get("note", ""),
-                t.get("status", "COMPLETED"),
+                _safe_spreadsheet_cell(cat_name),
+                f"{amt:,.0f}",
+                _safe_spreadsheet_cell(t.get("note", "")),
+                _safe_spreadsheet_cell(t.get("status", "COMPLETED")),
             ])
-        
+
         return ("\ufeff" + output.getvalue()).encode("utf-8")
 
     @staticmethod
@@ -59,7 +70,6 @@ class FinancialExporter:
         ws = wb.active
         ws.title = "Bảng Kê Thu Chi"
 
-        # Headers
         headers = ["Mã Giao Dịch", "Ngày Giao Dịch", "Loại", "Danh Mục", "Số Tiền (VND)", "Ghi Chú", "Trạng Thái"]
         ws.append(headers)
 
@@ -73,26 +83,24 @@ class FinancialExporter:
             cell.fill = header_fill
             cell.alignment = alignment_center
 
-        # Rows
         for t in transactions:
             cat_name = cat_map.get(t.get("category_id"), {}).get("name", "Chưa phân loại")
             t_type = t.get("type")
             trans_type = "Khoản Thu" if t_type == "INCOME" else ("Chuyển khoản" if t_type == "TRANSFER" else "Khoản Chi")
             ws.append([
-                t.get("transaction_id", ""),
-                str(t.get("transaction_date", ""))[:19],
+                _safe_spreadsheet_cell(t.get("transaction_id", "")),
+                _safe_spreadsheet_cell(str(t.get("transaction_date", ""))[:19]),
                 trans_type,
-                cat_name,
-                float(t.get("amount", 0)),
-                t.get("note", ""),
-                t.get("status", "COMPLETED"),
+                _safe_spreadsheet_cell(cat_name),
+                float(Decimal(str(t.get("amount", 0)))),
+                _safe_spreadsheet_cell(t.get("note", "")),
+                _safe_spreadsheet_cell(t.get("status", "COMPLETED")),
             ])
 
-        # Auto-fit column widths
         for col in ws.columns:
             max_len = max(len(str(cell.value or "")) for cell in col)
             col_letter = openpyxl.utils.get_column_letter(col[0].column)
-            ws.column_dimensions[col_letter].width = max(max_len + 3, 14)
+            ws.column_dimensions[col_letter].width = min(max(max_len + 3, 14), 60)
 
         stream = io.BytesIO()
         wb.save(stream)
@@ -111,7 +119,7 @@ class FinancialExporter:
             fontName=PDF_FONT_BOLD,
             fontSize=16,
             leading=20,
-            alignment=1, # Center
+            alignment=1,
             textColor=colors.HexColor("#1E3A8A"),
         )
         subtitle_style = ParagraphStyle(
@@ -128,7 +136,6 @@ class FinancialExporter:
         elements.append(Paragraph("Bảng kê giao dịch và tổng kết dòng tiền thu chi", subtitle_style))
         elements.append(Spacer(1, 15))
 
-        # Summary Table
         summary_data = [
             ["Tổng Thu Nhập", "Tổng Chi Tiêu", "Dòng Tiền Ròng (Surplus)", "Tỷ Lệ Tiết Kiệm"],
             [
@@ -152,21 +159,21 @@ class FinancialExporter:
         elements.append(summary_table)
         elements.append(Spacer(1, 20))
 
-        # Transactions List Table
+        pdf_max_rows = 500
         table_rows = [["Ngày", "Loại", "Danh Mục", "Số Tiền (VND)", "Ghi Chú"]]
-        for t in transactions[:100]: # top 100 for PDF layout
+        for t in transactions[:pdf_max_rows]:
             cat_name = cat_map.get(t.get("category_id"), {}).get("name", "Chưa phân loại")
             raw_type = t.get("type")
             t_type = "Thu" if raw_type == "INCOME" else ("Chuyển" if raw_type == "TRANSFER" else "Chi")
             table_rows.append([
                 str(t.get("transaction_date", ""))[:10],
                 t_type,
-                cat_name[:25],
-                f"{float(t.get('amount', 0)):,.0f}",
-                (t.get("note") or "")[:30],
+                cat_name[:28],
+                f"{Decimal(str(t.get('amount', 0))):,.0f}",
+                (t.get("note") or "")[:36],
             ])
 
-        tx_table = Table(table_rows, colWidths=[75, 45, 130, 110, 170])
+        tx_table = Table(table_rows, colWidths=[75, 45, 130, 110, 170], repeatRows=1)
         tx_table.setStyle(TableStyle([
             ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#1E3A8A")),
             ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
@@ -179,6 +186,17 @@ class FinancialExporter:
             ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
         ]))
         elements.append(tx_table)
+
+        if len(transactions) > pdf_max_rows:
+            elements.append(Spacer(1, 10))
+            elements.append(
+                Paragraph(
+                    xml_escape(
+                        f"* Bản PDF hiển thị {pdf_max_rows}/{len(transactions)} giao dịch gần nhất. Vui lòng xuất Excel/CSV để tải toàn bộ bảng kê."
+                    ),
+                    subtitle_style,
+                )
+            )
 
         doc.build(elements)
         return stream.getvalue()

@@ -1,3 +1,4 @@
+import asyncio
 import logging
 import uuid
 import httpx
@@ -8,6 +9,7 @@ from app.core.email import send_alert_email
 from app.core.config import settings
 
 logger = logging.getLogger("notification-service.service")
+
 
 class NotificationService:
     @staticmethod
@@ -22,13 +24,12 @@ class NotificationService:
         title = f"⚠️ Cảnh báo ngân sách: Đạt {threshold}% hạn mức"
         if threshold >= 100:
             title = f"🚨 VƯỢT NGÂN SÁCH ({pct}%): {category_name}"
-        
+
         content = (
             f"Chi tiêu cho '{category_name}' hiện tại là {spent:,.0f} VND / "
             f"{limit:,.0f} VND ({pct}% hạn mức). Vui lòng cân nhắc điều chỉnh chi tiêu!"
         )
 
-        # 1. Save in-app notification
         record = await NotificationRepository.create(
             user_id=user_id,
             notif_type="BUDGET_WARNING",
@@ -37,14 +38,8 @@ class NotificationService:
             data=payload,
         )
 
-        # 2. Push real-time WebSocket
-        ws_msg = {
-            "event": "BUDGET_ALERT",
-            "notification": record,
-        }
-        await ws_manager.send_to_user(user_id, ws_msg)
+        await ws_manager.send_to_user(user_id, {"event": "BUDGET_ALERT", "notification": record})
 
-        # 3. Check preferences & Send Email via SMTP
         prefs = await NotificationRepository.get_preferences(user_id)
         if prefs.get("email_alerts_enabled", True):
             user_email = await NotificationService._get_user_email(user_id)
@@ -61,7 +56,7 @@ Chu kỳ ngân sách của bạn đang được giám sát chặt chẽ trên FI
 Trân trọng,
 Hệ thống Cảnh báo Tài chính FINPULSE
 """
-                await send_alert_email(user_email, title, email_body)
+                asyncio.create_task(send_alert_email(user_email, title, email_body))
 
         return record
 
@@ -74,15 +69,15 @@ Hệ thống Cảnh báo Tài chính FINPULSE
             content=content,
         )
 
-        # Push WebSocket
         await ws_manager.send_to_user(user_id, {"event": "DAILY_REMINDER", "notification": record})
 
-        # Send email if enabled
         prefs = await NotificationRepository.get_preferences(user_id)
         if prefs.get("email_alerts_enabled", True):
             user_email = await NotificationService._get_user_email(user_id)
             if user_email:
-                await send_alert_email(user_email, title, f"{content}\n\nTruy cập FINPULSE để ghi sổ thu chi!")
+                asyncio.create_task(
+                    send_alert_email(user_email, title, f"{content}\n\nTruy cập FINPULSE để ghi sổ thu chi!")
+                )
 
         return record
 
@@ -108,6 +103,16 @@ Hệ thống Cảnh báo Tài chính FINPULSE
         return sent_count
 
     @staticmethod
+    async def _send_broadcast_emails_bg(emails: List[str], subject: str, body: str):
+        sem = asyncio.Semaphore(8)
+
+        async def _send_one(addr: str):
+            async with sem:
+                await send_alert_email(addr, subject, body)
+
+        await asyncio.gather(*(_send_one(e) for e in emails if e), return_exceptions=True)
+
+    @staticmethod
     async def broadcast_system_announcement(
         title: str,
         content: str,
@@ -128,36 +133,40 @@ Hệ thống Cảnh báo Tài chính FINPULSE
         except Exception as e:
             logger.warning(f"Error fetching active users for system broadcast: {e}")
 
-        recipient_count = len(recipients)
-        batch_meta = {
-            "broadcast_id": broadcast_id,
-            "recipient_count": recipient_count,
-            "send_email": send_email,
-            "sent_by_email": sent_by_email,
-        }
+        recipient_ids = [u["user_id"] for u in recipients]
+        records = await NotificationRepository.create_many_system_broadcast(
+            broadcast_id=broadcast_id,
+            title=title,
+            content=content,
+            recipient_ids=recipient_ids,
+            send_email=send_email,
+            sent_by_email=sent_by_email,
+        )
 
-        for u in recipients:
-            uid = u["user_id"]
-            record = await NotificationRepository.create(
-                user_id=uid,
-                notif_type="SYSTEM",
-                title=title,
-                content=content,
-                data=batch_meta,
+        # Push WebSocket concurrently without blocking
+        if records:
+            await asyncio.gather(
+                *(ws_manager.send_to_user(rec["user_id"], {"event": "SYSTEM_BROADCAST", "notification": rec}) for rec in records),
+                return_exceptions=True,
             )
-            await ws_manager.send_to_user(uid, {"event": "SYSTEM_BROADCAST", "notification": record})
-            if send_email and u.get("email"):
-                await send_alert_email(
-                    u["email"],
-                    f"[FINPULSE] {title}",
-                    f"{content}\n\n---\nThông báo từ Quản trị hệ thống FINPULSE ({settings.FRONTEND_URL})",
+
+        # Dispatch emails asynchronously in background with bounded concurrency so HTTP response never times out
+        if send_email:
+            email_list = [u.get("email", "") for u in recipients if u.get("email")]
+            if email_list:
+                asyncio.create_task(
+                    NotificationService._send_broadcast_emails_bg(
+                        email_list,
+                        f"[FINPULSE] {title}",
+                        f"{content}\n\n---\nThông báo từ Quản trị hệ thống FINPULSE ({settings.FRONTEND_URL})",
+                    )
                 )
 
         return {
             "broadcast_id": broadcast_id,
             "title": title,
             "content": content,
-            "recipient_count": recipient_count,
+            "recipient_count": len(recipient_ids),
             "send_email": send_email,
             "sent_by_email": sent_by_email,
         }

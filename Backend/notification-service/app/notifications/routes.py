@@ -1,3 +1,5 @@
+import asyncio
+import logging
 import httpx
 from fastapi import APIRouter, Depends, Query, Request, WebSocket, WebSocketDisconnect
 from app.notifications.schemas import (
@@ -15,27 +17,34 @@ from app.core.websocket import ws_manager
 from app.core.security import get_current_user_claims, require_admin_claims, verify_internal_key, decode_token
 from app.core.errors import success, AppError
 
+logger = logging.getLogger("notification-service.routes")
 router = APIRouter()
 
 async def _emit_admin_audit(claims: dict, action: str, target_label: str, detail: str, request: Request):
-    try:
-        ip = request.headers.get("X-Forwarded-For", "").split(",")[0].strip() or (request.client.host if request.client else "127.0.0.1")
-        async with httpx.AsyncClient(timeout=2.5) as client:
-            await client.post(
-                f"{settings.AUTH_SERVICE_URL}/api/auth/internal/audit-logs",
-                json={
-                    "admin_id": claims.get("sub"),
-                    "admin_email": claims.get("email") or "admin",
-                    "action": action,
-                    "target_type": "BROADCAST",
-                    "target_label": target_label,
-                    "detail": detail,
-                    "ip_address": ip[:50],
-                },
-                headers={"X-Internal-Service-Key": settings.INTERNAL_SERVICE_KEY},
-            )
-    except Exception:
-        pass
+    ip = request.headers.get("X-Forwarded-For", "").split(",")[0].strip() or (request.client.host if request.client else "127.0.0.1")
+    for attempt in range(2):
+        try:
+            async with httpx.AsyncClient(timeout=2.5) as client:
+                r = await client.post(
+                    f"{settings.AUTH_SERVICE_URL}/api/auth/internal/audit-logs",
+                    json={
+                        "admin_id": claims.get("sub"),
+                        "admin_email": claims.get("email") or "admin",
+                        "action": action,
+                        "target_type": "BROADCAST",
+                        "target_label": target_label,
+                        "detail": detail,
+                        "ip_address": ip[:50],
+                    },
+                    headers={"X-Internal-Service-Key": settings.INTERNAL_SERVICE_KEY},
+                )
+                if r.status_code == 200:
+                    return
+        except Exception as e:
+            if attempt == 1:
+                logger.warning(f"Failed to emit admin audit log ({action}): {e}")
+        if attempt == 0:
+            await asyncio.sleep(0.25)
 
 # --- WEB APP NOTIFICATION CENTER ---
 @router.get("")
@@ -198,7 +207,7 @@ async def dispatch_due_daily_reminders(time_hhmm: str = Query(..., pattern=r"^([
         if uid in logged_today:
             skipped_logged += 1
             continue
-        if await NotificationRepository.has_reminder_sent_today(uid):
+        if not await NotificationRepository.claim_reminder_for_today(uid):
             continue
         await NotificationService.process_daily_reminder(
             uid,
@@ -218,7 +227,7 @@ async def websocket_notifications(websocket: WebSocket, token: str = Query(None)
         await websocket.close(code=1008)
         return
     try:
-        claims = decode_token(token)
+        claims = decode_token(token, expected_type="access")
         user_id = claims["sub"]
     except Exception:
         await websocket.close(code=1008)
@@ -227,9 +236,10 @@ async def websocket_notifications(websocket: WebSocket, token: str = Query(None)
     await ws_manager.connect(user_id, websocket)
     try:
         while True:
-            # Keep connection open / listen for heartbeat ping
             data = await websocket.receive_text()
             if data == "ping":
                 await websocket.send_text("pong")
-    except WebSocketDisconnect:
+    except (WebSocketDisconnect, Exception):
+        pass
+    finally:
         ws_manager.disconnect(user_id, websocket)

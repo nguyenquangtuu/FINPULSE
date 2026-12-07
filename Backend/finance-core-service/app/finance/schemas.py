@@ -1,4 +1,4 @@
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 from typing import Optional, List
 from datetime import datetime, date
 from decimal import Decimal
@@ -61,8 +61,8 @@ class TransactionResponse(BaseModel):
 class WalletCreate(BaseModel):
     name: str = Field(..., min_length=1, max_length=100)
     wallet_type: str = Field("CASH", pattern="^(CASH|BANK|E_WALLET|SAVINGS|OTHER)$")
-    initial_balance: Decimal = Decimal(0)
-    currency: str = "VND"
+    initial_balance: Decimal = Field(Decimal(0), ge=0)
+    currency: str = Field("VND", pattern="^VND$")
     icon: Optional[str] = "Wallet"
     color: Optional[str] = "#10B981"
     account_number: Optional[str] = Field(
@@ -77,7 +77,7 @@ class WalletCreate(BaseModel):
         return _normalize_account_number(value)
 
 class WalletUpdate(BaseModel):
-    name: Optional[str] = None
+    name: Optional[str] = Field(None, min_length=1, max_length=100)
     wallet_type: Optional[str] = Field(None, pattern="^(CASH|BANK|E_WALLET|SAVINGS|OTHER)$")
     icon: Optional[str] = None
     color: Optional[str] = None
@@ -93,7 +93,7 @@ class WalletUpdate(BaseModel):
         return _normalize_account_number(value)
 
 class WalletAdjustBalance(BaseModel):
-    actual_balance: Decimal = Field(..., description="Số dư thực tế cần đối soát")
+    actual_balance: Decimal = Field(..., ge=0, description="Số dư thực tế cần đối soát (>= 0)")
     note: Optional[str] = ""
 
 class WalletResponse(BaseModel):
@@ -125,12 +125,24 @@ class BudgetCreate(BaseModel):
     start_date: date
     end_date: date
 
+    @model_validator(mode="after")
+    def _validate_budget_dates(self):
+        if self.end_date < self.start_date:
+            raise ValueError("Ngày kết thúc ngân sách phải lớn hơn hoặc bằng ngày bắt đầu")
+        return self
+
 class BudgetUpdate(BaseModel):
     category_id: Optional[str] = None
     amount_limit: Optional[Decimal] = Field(None, gt=0)
-    period: Optional[str] = None
+    period: Optional[str] = Field(None, pattern="^(WEEK|MONTH|YEAR)$")
     start_date: Optional[date] = None
     end_date: Optional[date] = None
+
+    @model_validator(mode="after")
+    def _validate_budget_dates(self):
+        if self.start_date and self.end_date and self.end_date < self.start_date:
+            raise ValueError("Ngày kết thúc ngân sách phải lớn hơn hoặc bằng ngày bắt đầu")
+        return self
 
 class BudgetResponse(BaseModel):
     budget_id: str

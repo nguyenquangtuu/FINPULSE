@@ -23,12 +23,19 @@ CREATE TABLE IF NOT EXISTS notification_preferences (
     alert_threshold TINYINT UNSIGNED NOT NULL DEFAULT 80,
     daily_reminder_enabled BOOLEAN NOT NULL DEFAULT TRUE,
     daily_reminder_time CHAR(5) NOT NULL DEFAULT '20:00',
+    last_reminded_date DATE NULL DEFAULT NULL,
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     CONSTRAINT chk_alert_threshold CHECK (alert_threshold > 0 AND alert_threshold <= 100),
     CONSTRAINT chk_reminder_time CHECK (REGEXP_LIKE(daily_reminder_time, '^([01][0-9]|2[0-3]):[0-5][0-9]$'))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- Seed Data
-INSERT IGNORE INTO notifications (notification_id, user_id, type, title, content, is_read)
-VALUES
-    ('50000000-0000-0000-0000-000000000001', '22222222-2222-2222-2222-222222222222', 'SYSTEM', 'Chào mừng đến với FINPULSE', 'Nền tảng quản lý tài chính của bạn đã sẵn sàng sử dụng!', TRUE);
+CREATE TABLE IF NOT EXISTS system_broadcasts (
+    broadcast_id CHAR(36) PRIMARY KEY,
+    title VARCHAR(255) NOT NULL,
+    content TEXT NOT NULL,
+    recipient_count INT UNSIGNED NOT NULL DEFAULT 0,
+    send_email BOOLEAN NOT NULL DEFAULT FALSE,
+    sent_by_email VARCHAR(255) NULL,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    INDEX idx_broadcast_created (created_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

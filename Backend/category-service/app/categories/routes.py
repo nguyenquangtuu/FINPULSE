@@ -1,3 +1,5 @@
+import asyncio
+import logging
 from typing import Optional
 import httpx
 from fastapi import APIRouter, Depends, Query, Request
@@ -8,27 +10,34 @@ from app.core.config import settings
 from app.core.security import get_current_user_claims, require_admin_claims, verify_internal_key
 from app.core.errors import success, AppError
 
+logger = logging.getLogger("category-service.routes")
 router = APIRouter()
 
 async def _emit_admin_audit(claims: dict, action: str, target_label: str, detail: str, request: Request):
-    try:
-        ip = request.headers.get("X-Forwarded-For", "").split(",")[0].strip() or (request.client.host if request.client else "127.0.0.1")
-        async with httpx.AsyncClient(timeout=2.5) as client:
-            await client.post(
-                f"{settings.AUTH_SERVICE_URL}/api/auth/internal/audit-logs",
-                json={
-                    "admin_id": claims.get("sub"),
-                    "admin_email": claims.get("email") or "admin",
-                    "action": action,
-                    "target_type": "CATEGORY",
-                    "target_label": target_label,
-                    "detail": detail,
-                    "ip_address": ip[:50],
-                },
-                headers={"X-Internal-Service-Key": settings.INTERNAL_SERVICE_KEY},
-            )
-    except Exception:
-        pass
+    ip = request.headers.get("X-Forwarded-For", "").split(",")[0].strip() or (request.client.host if request.client else "127.0.0.1")
+    for attempt in range(2):
+        try:
+            async with httpx.AsyncClient(timeout=2.5) as client:
+                r = await client.post(
+                    f"{settings.AUTH_SERVICE_URL}/api/auth/internal/audit-logs",
+                    json={
+                        "admin_id": claims.get("sub"),
+                        "admin_email": claims.get("email") or "admin",
+                        "action": action,
+                        "target_type": "CATEGORY",
+                        "target_label": target_label,
+                        "detail": detail,
+                        "ip_address": ip[:50],
+                    },
+                    headers={"X-Internal-Service-Key": settings.INTERNAL_SERVICE_KEY},
+                )
+                if r.status_code == 200:
+                    return
+        except Exception as e:
+            if attempt == 1:
+                logger.warning(f"Failed to emit admin audit log ({action}): {e}")
+        if attempt == 0:
+            await asyncio.sleep(0.25)
 
 @router.get("")
 async def get_categories(
@@ -169,6 +178,8 @@ async def get_category_by_id(category_id: str, claims: dict = Depends(get_curren
     category = await CategoryRepository.get_by_id(category_id, claims["sub"])
     if not category:
         raise AppError("CATEGORY_NOT_FOUND", "Không tìm thấy danh mục", status_code=404)
+    if category["user_id"] is not None and category["user_id"] != claims["sub"]:
+        raise AppError("FORBIDDEN", "Không có quyền xem danh mục cá nhân của người dùng khác", status_code=403)
     category["is_system"] = category["user_id"] is None
     return success(data=category)
 
