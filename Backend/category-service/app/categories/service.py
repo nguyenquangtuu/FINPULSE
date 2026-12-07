@@ -1,5 +1,6 @@
 from typing import List, Dict, Any, Optional
 from app.categories.repository import CategoryRepository
+from app.core.cache import cache_get_json, cache_set_json, cache_delete_pattern
 from app.core.errors import AppError
 
 
@@ -60,6 +61,11 @@ class CategoryService:
 
     @staticmethod
     async def get_categories_tree(user_id: str, category_type: Optional[str] = None, include_archived: bool = False) -> List[Dict[str, Any]]:
+        cache_key = f"categories:tree:{user_id}:{category_type or 'all'}:{int(include_archived)}"
+        cached = await cache_get_json(cache_key)
+        if cached is not None:
+            return cached
+
         rows = await CategoryRepository.list_for_user(user_id, category_type, include_archived=include_archived)
 
         by_id = {}
@@ -76,6 +82,7 @@ class CategoryService:
             else:
                 root_nodes.append(row)
 
+        await cache_set_json(cache_key, root_nodes, ttl_seconds=300)
         return root_nodes
 
     @staticmethod
@@ -99,6 +106,7 @@ class CategoryService:
             parent_id=parent_id,
         )
         category["is_system"] = category["user_id"] is None
+        await cache_delete_pattern("categories:tree:*")
         return category
 
     @staticmethod
@@ -122,6 +130,7 @@ class CategoryService:
             )
             updated = await CategoryRepository.get_by_id(category_id, user_id)
             updated["is_system"] = True
+            await cache_delete_pattern(f"categories:tree:{user_id}:*")
             return updated
 
         if "parent_id" in payload:
@@ -142,6 +151,7 @@ class CategoryService:
             parent_id=payload["parent_id"] if "parent_id" in payload else "__UNSET__",
         )
         updated["is_system"] = updated["user_id"] is None
+        await cache_delete_pattern("categories:tree:*")
         return updated
 
     @staticmethod
@@ -167,9 +177,11 @@ class CategoryService:
                         await CategoryRepository.upsert_user_override(user_id=user_id, category_id=cid, is_archived=True)
                     elif child["user_id"] == user_id:
                         await CategoryRepository.soft_delete(cid)
+            await cache_delete_pattern(f"categories:tree:{user_id}:*")
             return
 
         await CategoryRepository.soft_delete_cascade(category_id)
+        await cache_delete_pattern("categories:tree:*")
 
     @staticmethod
     async def restore_category(category_id: str, user_id: str, user_role: str):
@@ -190,8 +202,10 @@ class CategoryService:
             )
             if parent_id:
                 await CategoryRepository.upsert_user_override(user_id=user_id, category_id=parent_id, is_archived=False)
+            await cache_delete_pattern(f"categories:tree:{user_id}:*")
             return
 
         await CategoryRepository.restore(category_id)
         if parent_id:
             await CategoryRepository.restore(parent_id)
+        await cache_delete_pattern("categories:tree:*")

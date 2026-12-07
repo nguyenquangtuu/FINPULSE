@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, Query, Request
 from app.categories.schemas import CategoryCreate, CategoryUpdate
 from app.categories.service import CategoryService
 from app.categories.repository import CategoryRepository
+from app.core.cache import cache_delete_pattern
 from app.core.config import settings
 from app.core.security import get_current_user_claims, require_admin_claims, verify_internal_key
 from app.core.errors import success, AppError
@@ -155,6 +156,7 @@ async def admin_permanent_delete_system_category(
             "Danh mục này đã được người dùng tùy biến sử dụng, chỉ có thể Ẩn danh mục",
             status_code=409,
         )
+    await cache_delete_pattern("categories:tree:*")
     await _emit_admin_audit(
         claims,
         "DELETE_CATEGORY",
@@ -179,6 +181,7 @@ async def get_category_stats_internal():
 @router.delete("/internal/users/{user_id}", dependencies=[Depends(verify_internal_key)])
 async def purge_user_categories_internal(user_id: str):
     purged = await CategoryRepository.purge_user_data(user_id)
+    await cache_delete_pattern(f"categories:tree:{user_id}:*")
     return success(data=purged, message="Đã xóa danh mục cá nhân của người dùng")
 
 @router.get("/internal/all/list", dependencies=[Depends(verify_internal_key)])
@@ -219,7 +222,8 @@ async def create_category(
         payload=payload.model_dump(),
     )
     if role == "ADMIN" and created.get("is_system"):
-        await _emit_admin_audit(claims, "CREATE_CATEGORY", created["name"], f"Thêm danh mục mặc định ({created['type']})", request)
+        await cache_delete_pattern("categories:tree:*")
+    await _emit_admin_audit(claims, "CREATE_CATEGORY", created["name"], f"Thêm danh mục mặc định ({created['type']})", request)
     return success(data=created, message="Tạo danh mục mới thành công")
 
 @router.put("/{category_id}")
@@ -237,7 +241,8 @@ async def update_category(
         payload=payload.model_dump(exclude_unset=True),
     )
     if role == "ADMIN" and updated.get("is_system"):
-        await _emit_admin_audit(claims, "UPDATE_CATEGORY", updated["name"], "Cập nhật danh mục mặc định", request)
+        await cache_delete_pattern("categories:tree:*")
+    await _emit_admin_audit(claims, "UPDATE_CATEGORY", updated["name"], "Cập nhật danh mục mặc định", request)
     return success(data=updated, message="Cập nhật danh mục thành công")
 
 @router.delete("/{category_id}")
@@ -254,7 +259,8 @@ async def delete_category(
         user_role=role,
     )
     if role == "ADMIN" and existing and existing.get("user_id") is None:
-        await _emit_admin_audit(claims, "ARCHIVE_CATEGORY", existing["name"], "Ẩn danh mục mặc định", request)
+        await cache_delete_pattern("categories:tree:*")
+    await _emit_admin_audit(claims, "ARCHIVE_CATEGORY", existing["name"], "Ẩn danh mục mặc định", request)
     return success(message="Lưu trữ ẩn danh mục thành công (Soft Delete)")
 
 @router.post("/{category_id}/restore")
@@ -271,5 +277,6 @@ async def restore_category(
         user_role=role,
     )
     if role == "ADMIN" and existing and existing.get("user_id") is None:
-        await _emit_admin_audit(claims, "RESTORE_CATEGORY", existing["name"], "Khôi phục danh mục mặc định", request)
+        await cache_delete_pattern("categories:tree:*")
+    await _emit_admin_audit(claims, "RESTORE_CATEGORY", existing["name"], "Khôi phục danh mục mặc định", request)
     return success(message="Khôi phục danh mục thành công")

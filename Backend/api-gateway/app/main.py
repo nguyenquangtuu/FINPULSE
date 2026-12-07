@@ -16,6 +16,12 @@ import websockets
 
 from app.config import settings
 from app.forwarder import forward_request, get_http_client, close_http_client
+from app.cache import (
+    get_cached_access_state,
+    cache_access_state,
+    evict_redis_user_access,
+    close_redis,
+)
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] [%(name)s] %(message)s")
 logger = logging.getLogger("api-gateway")
@@ -154,6 +160,7 @@ async def lifespan(app: FastAPI):
         return_exceptions=True,
     )
     yield
+    await close_redis()
     await close_http_client()
 
 
@@ -216,6 +223,7 @@ async def _fetch_live_access_state(cache_key: tuple, user_id: str, session_id: O
         if resp.status_code == 200:
             result = resp.json().get("data") or {"valid": True, "role": fallback_role}
             _cache_put_access_state(cache_key, result)
+            await cache_access_state(user_id, session_id, result, ttl_seconds=45)
             return result
     except Exception as e:
         logger.warning(f"Live access check error: {e}")
@@ -240,6 +248,11 @@ async def verify_live_access_state(user_id: str, session_id: Optional[str], fall
     if cached and (now - cached[0]) < _ACCESS_CACHE_TTL_SEC:
         _ACCESS_STATE_CACHE.move_to_end(cache_key)
         return cached[1]
+
+    redis_cached = await get_cached_access_state(user_id, session_id)
+    if redis_cached is not None:
+        _cache_put_access_state(cache_key, redis_cached)
+        return redis_cached
 
     inflight = _ACCESS_INFLIGHT.get(cache_key)
     if inflight is None:
@@ -413,10 +426,12 @@ async def gateway_auth_and_proxy_middleware(request: Request, call_next):
         if request.method in ("POST", "PUT", "DELETE"):
             if norm_path == "/api/auth/logout" or norm_path.startswith("/api/auth/sessions"):
                 _evict_user_from_access_cache(caller_uid)
+                await evict_redis_user_access(caller_uid)
             elif norm_path.startswith("/api/auth/admin/users"):
                 parts = [p for p in norm_path.split("/") if p]
                 target_uid = parts[4] if len(parts) >= 5 else None
                 _evict_user_from_access_cache(target_uid)
+                await evict_redis_user_access(target_uid)
         for k, v in get_cors_headers(request).items():
             resp.headers[k] = v
         return resp

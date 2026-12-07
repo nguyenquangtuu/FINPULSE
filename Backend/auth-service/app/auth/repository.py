@@ -6,6 +6,7 @@ from typing import Optional, Dict, Any, List, Tuple
 import aiomysql
 from app.core.database import db_pool
 from app.core.config import settings
+from app.core.cache import mark_session_revoked, invalidate_user_access_cache
 from app.core.security import hash_otp
 from app.core.errors import AppError
 
@@ -305,18 +306,31 @@ class AuthRepository:
                     "UPDATE sessions SET status = 'REVOKED' WHERE session_id = %s AND user_id = %s",
                     (session_id, user_id),
                 )
-                return cur.rowcount > 0
+                revoked = cur.rowcount > 0
+        if revoked:
+            await mark_session_revoked(session_id, user_id=user_id)
+        return revoked
 
     @staticmethod
     async def revoke_session_by_token(refresh_token: str) -> bool:
         token_hash = hashlib.sha256(refresh_token.encode("utf-8")).hexdigest()
+        revoked_row = None
         async with db_pool.acquire() as conn:
+            async with conn.cursor(aiomysql.DictCursor) as cur:
+                await cur.execute(
+                    "SELECT session_id, user_id FROM sessions WHERE refresh_token_hash = %s AND status = 'ACTIVE' LIMIT 1",
+                    (token_hash,),
+                )
+                revoked_row = await cur.fetchone()
             async with conn.cursor() as cur:
                 await cur.execute(
                     "UPDATE sessions SET status = 'REVOKED' WHERE refresh_token_hash = %s AND status = 'ACTIVE'",
                     (token_hash,),
                 )
-                return cur.rowcount > 0
+                revoked = cur.rowcount > 0
+        if revoked and revoked_row:
+            await mark_session_revoked(revoked_row["session_id"], user_id=revoked_row["user_id"])
+        return revoked
 
     @staticmethod
     async def list_active_sessions(
@@ -425,17 +439,29 @@ class AuthRepository:
             except Exception as e:
                 await conn.rollback()
                 raise e
+        await invalidate_user_access_cache(target_user_id)
         return await AuthRepository.get_user_by_id(target_user_id)
 
     @staticmethod
     async def revoke_all_user_sessions(target_user_id: str) -> int:
+        session_ids: List[str] = []
         async with db_pool.acquire() as conn:
+            async with conn.cursor(aiomysql.DictCursor) as cur:
+                await cur.execute(
+                    "SELECT session_id FROM sessions WHERE user_id = %s AND status = 'ACTIVE'",
+                    (target_user_id,),
+                )
+                session_ids = [r["session_id"] for r in await cur.fetchall()]
             async with conn.cursor() as cur:
                 await cur.execute(
                     "UPDATE sessions SET status = 'REVOKED' WHERE user_id = %s AND status = 'ACTIVE'",
                     (target_user_id,),
                 )
-                return cur.rowcount
+                count = cur.rowcount
+        for sid in session_ids:
+            await mark_session_revoked(sid, user_id=target_user_id)
+        await invalidate_user_access_cache(target_user_id)
+        return count
 
     @staticmethod
     async def touch_last_login(user_id: str):
@@ -482,6 +508,7 @@ class AuthRepository:
             except Exception as e:
                 await conn.rollback()
                 raise e
+        await invalidate_user_access_cache(target_user_id)
         return await AuthRepository.get_user_by_id(target_user_id)
 
     @staticmethod

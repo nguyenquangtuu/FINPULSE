@@ -70,6 +70,20 @@ services:
     networks:
       - finpulse-net
 
+  redis:
+    image: redis:7-alpine
+    container_name: finpulse-redis
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - finpulse-net
+
   minio:
     image: cgr.dev/chainguard/minio:latest
     container_name: finpulse-minio
@@ -135,6 +149,7 @@ services:
       JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is required in .env}
       INTERNAL_SERVICE_KEY: ${INTERNAL_SERVICE_KEY:?INTERNAL_SERVICE_KEY is required in .env}
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000,http://127.0.0.1:3000}
+      REDIS_URL: ${REDIS_URL:-redis://redis:6379/0}
       AUTH_SERVICE_URL: http://auth-service:8001
       FINANCE_SERVICE_URL: http://finance-core-service:8002
       CATEGORY_SERVICE_URL: http://category-service:8003
@@ -184,9 +199,14 @@ services:
       JWT_REFRESH_EXPIRE_DAYS: 7
       INTERNAL_SERVICE_KEY: ${INTERNAL_SERVICE_KEY:?INTERNAL_SERVICE_KEY is required in .env}
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000,http://127.0.0.1:3000}
-      SMTP_HOST: mailpit
-      SMTP_PORT: 1025
-      MAIL_FROM: noreply@finpulse.local
+      REDIS_URL: ${REDIS_URL:-redis://redis:6379/0}
+      SMTP_HOST: ${SMTP_HOST:-mailpit}
+      SMTP_PORT: ${SMTP_PORT:-1025}
+      SMTP_USERNAME: ${SMTP_USERNAME:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_START_TLS: ${SMTP_START_TLS:-false}
+      SMTP_USE_TLS: ${SMTP_USE_TLS:-false}
+      MAIL_FROM: ${MAIL_FROM:-noreply@finpulse.local}
       FINANCE_SERVICE_URL: http://finance-core-service:8002
       CATEGORY_SERVICE_URL: http://category-service:8003
       ATTACHMENT_SERVICE_URL: http://attachment-service:8005
@@ -262,6 +282,7 @@ services:
       JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is required in .env}
       INTERNAL_SERVICE_KEY: ${INTERNAL_SERVICE_KEY:?INTERNAL_SERVICE_KEY is required in .env}
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000,http://127.0.0.1:3000}
+      REDIS_URL: ${REDIS_URL:-redis://redis:6379/0}
       AUTH_SERVICE_URL: http://auth-service:8001
       FINANCE_SERVICE_URL: http://finance-core-service:8002
     healthcheck:
@@ -325,6 +346,7 @@ services:
       JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is required in .env}
       INTERNAL_SERVICE_KEY: ${INTERNAL_SERVICE_KEY:?INTERNAL_SERVICE_KEY is required in .env}
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000,http://127.0.0.1:3000}
+      REDIS_URL: ${REDIS_URL:-redis://redis:6379/0}
       AUTH_SERVICE_URL: http://auth-service:8001
       MINIO_ENDPOINT: minio:9000
       MINIO_ACCESS_KEY: ${MINIO_ROOT_USER:?MINIO_ROOT_USER is required in .env}
@@ -368,9 +390,13 @@ services:
       JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is required in .env}
       INTERNAL_SERVICE_KEY: ${INTERNAL_SERVICE_KEY:?INTERNAL_SERVICE_KEY is required in .env}
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000,http://127.0.0.1:3000}
-      SMTP_HOST: mailpit
-      SMTP_PORT: 1025
-      MAIL_FROM: noreply@finpulse.local
+      SMTP_HOST: ${SMTP_HOST:-mailpit}
+      SMTP_PORT: ${SMTP_PORT:-1025}
+      SMTP_USERNAME: ${SMTP_USERNAME:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_START_TLS: ${SMTP_START_TLS:-false}
+      SMTP_USE_TLS: ${SMTP_USE_TLS:-false}
+      MAIL_FROM: ${MAIL_FROM:-noreply@finpulse.local}
       AUTH_SERVICE_URL: http://auth-service:8001
       FINANCE_SERVICE_URL: http://finance-core-service:8002
       FRONTEND_URL: ${FRONTEND_URL:-http://localhost:3000}
