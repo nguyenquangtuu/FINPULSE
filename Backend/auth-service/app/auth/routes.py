@@ -1,7 +1,10 @@
 import csv
+import hmac
 import io
+import ipaddress
 from typing import Optional
 from fastapi import APIRouter, Depends, Header, Query, Request, Response
+from fastapi.responses import JSONResponse
 from app.auth.schemas import (
     RegisterRequest,
     LoginRequest,
@@ -18,26 +21,90 @@ from app.auth.schemas import (
 )
 from app.auth.service import AuthService
 from app.auth.repository import AuthRepository
-from app.core.security import get_current_user_claims, require_admin_claims, verify_internal_key
+from app.core.config import settings
+from app.core.security import (
+    create_ws_ticket,
+    get_current_user_claims,
+    require_admin_claims,
+    verify_internal_key,
+)
 from app.core.errors import success, AppError
 
 router = APIRouter()
+REFRESH_COOKIE_NAME = "finpulse_rt"
+
+
+def _parse_trusted_networks(spec: str):
+    nets = []
+    for part in (spec or "").split(","):
+        p = part.strip()
+        if not p:
+            continue
+        try:
+            if "/" in p:
+                nets.append(ipaddress.ip_network(p, strict=False))
+            else:
+                addr = ipaddress.ip_address(p)
+                nets.append(ipaddress.ip_network(f"{addr}/{addr.max_prefixlen}", strict=False))
+        except ValueError:
+            continue
+    return nets
+
+
+_TRUSTED_NETWORKS = _parse_trusted_networks(settings.TRUSTED_PROXIES)
+
 
 def _client_ip(request: Request) -> str:
-    forwarded = request.headers.get("X-Forwarded-For")
-    if forwarded:
-        return forwarded.split(",")[0].strip()[:50]
-    return request.client.host if request.client else "127.0.0.1"
+    peer = request.client.host if request.client else "127.0.0.1"
+    internal_key = request.headers.get("X-Internal-Service-Key")
+    is_trusted = bool(
+        internal_key and hmac.compare_digest(internal_key, settings.INTERNAL_SERVICE_KEY)
+    )
+    if not is_trusted:
+        if peer == "localhost":
+            is_trusted = True
+        else:
+            try:
+                addr = ipaddress.ip_address(peer)
+                is_trusted = any(addr in net for net in _TRUSTED_NETWORKS)
+            except ValueError:
+                is_trusted = False
+    if is_trusted:
+        forwarded = request.headers.get("X-Forwarded-For")
+        if forwarded:
+            return forwarded.split(",")[0].strip()[:50]
+    return peer[:50]
+
+
+def _set_refresh_cookie(resp: Response, refresh_token: str, request: Request):
+    proto = (request.headers.get("X-Forwarded-Proto") or request.url.scheme or "http").lower()
+    is_secure = proto == "https" or settings.APP_ENV.lower() == "production"
+    resp.set_cookie(
+        key=REFRESH_COOKIE_NAME,
+        value=refresh_token,
+        max_age=settings.JWT_REFRESH_EXPIRE_DAYS * 86400,
+        httponly=True,
+        secure=is_secure,
+        samesite="lax",
+        path="/api/auth",
+    )
+
+
+def _clear_refresh_cookie(resp: Response):
+    resp.delete_cookie(key=REFRESH_COOKIE_NAME, path="/api/auth")
+
 
 @router.post("/register-request")
 async def register_request(payload: RegisterRequest):
     result = await AuthService.request_register(payload.email, payload.full_name)
     return success(data=result, message="Yêu cầu đăng ký đã được tiếp nhận")
 
+
 @router.post("/login-request")
 async def login_request(payload: LoginRequest):
     result = await AuthService.request_login(payload.email)
     return success(data=result, message="Yêu cầu gửi OTP đăng nhập thành công")
+
 
 @router.post("/verify-otp")
 async def verify_otp(payload: VerifyOtpRequest, request: Request):
@@ -47,18 +114,46 @@ async def verify_otp(payload: VerifyOtpRequest, request: Request):
         device_info=payload.device_info or "Web Browser",
         ip_address=_client_ip(request),
     )
-    return success(data=result, message="Xác thực đăng nhập thành công")
+    resp = JSONResponse(content=success(data=result, message="Xác thực đăng nhập thành công"))
+    _set_refresh_cookie(resp, result["refresh_token"], request)
+    return resp
+
 
 @router.post("/refresh-token")
-async def refresh_token(payload: RefreshTokenRequest):
-    result = await AuthService.refresh_access_token(payload.refresh_token)
-    return success(data=result, message="Làm mới token thành công")
+async def refresh_token(request: Request, payload: Optional[RefreshTokenRequest] = None):
+    cookie_rt = request.cookies.get(REFRESH_COOKIE_NAME)
+    body_rt = payload.refresh_token if payload else None
+    effective_rt = cookie_rt or body_rt
+    if not effective_rt:
+        raise AppError("INVALID_TOKEN", "Không tìm thấy phiên đăng nhập cần làm mới", status_code=401)
+    result = await AuthService.refresh_access_token(effective_rt, rotate=True)
+    resp = JSONResponse(content=success(data=result, message="Làm mới token thành công"))
+    if result.get("refresh_token"):
+        _set_refresh_cookie(resp, result["refresh_token"], request)
+    return resp
+
 
 @router.post("/logout")
-async def logout_session(payload: LogoutRequest):
-    if payload.refresh_token:
-        await AuthRepository.revoke_session_by_token(payload.refresh_token)
-    return success(message="Đăng xuất và thu hồi phiên thành công")
+async def logout_session(request: Request, payload: Optional[LogoutRequest] = None):
+    cookie_rt = request.cookies.get(REFRESH_COOKIE_NAME)
+    body_rt = payload.refresh_token if payload else None
+    for tok in {t for t in (cookie_rt, body_rt) if t}:
+        await AuthRepository.revoke_session_by_token(tok)
+    resp = JSONResponse(content=success(message="Đăng xuất và thu hồi phiên thành công"))
+    _clear_refresh_cookie(resp)
+    return resp
+
+
+@router.post("/ws-ticket")
+async def issue_ws_ticket(claims: dict = Depends(get_current_user_claims)):
+    ticket = create_ws_ticket(
+        user_id=claims["sub"],
+        email=claims.get("email", ""),
+        role=claims.get("role", "USER"),
+        session_id=claims.get("sid"),
+        ttl_seconds=30,
+    )
+    return success(data={"ticket": ticket, "expires_in": 30})
 
 @router.get("/me")
 async def get_my_profile(claims: dict = Depends(get_current_user_claims)):
@@ -82,10 +177,16 @@ async def update_my_profile(
 
 @router.get("/sessions")
 async def get_active_sessions(
+    request: Request,
     claims: dict = Depends(get_current_user_claims),
     x_refresh_token: Optional[str] = Header(None),
 ):
-    sessions = await AuthRepository.list_active_sessions(claims["sub"], x_refresh_token)
+    rt = x_refresh_token or request.cookies.get(REFRESH_COOKIE_NAME)
+    sessions = await AuthRepository.list_active_sessions(
+        claims["sub"],
+        current_refresh_token=rt,
+        current_session_id=claims.get("sid"),
+    )
     return success(data=sessions)
 
 @router.post("/sessions/{session_id}/revoke")
@@ -398,3 +499,9 @@ async def get_user_internal(user_id: str):
     if not user:
         raise AppError("USER_NOT_FOUND", "Không tìm thấy người dùng", status_code=404)
     return success(data=user)
+
+
+@router.post("/internal/cleanup-expired", dependencies=[Depends(verify_internal_key)])
+async def cleanup_expired_auth_records_internal():
+    cleaned = await AuthRepository.cleanup_expired_records()
+    return success(data=cleaned, message="Đã dọn dẹp bản ghi OTP và phiên hết hạn")

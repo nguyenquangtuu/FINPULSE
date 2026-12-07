@@ -1,5 +1,5 @@
-from pydantic import BaseModel, Field
-from typing import Optional, Any
+from pydantic import BaseModel, Field, field_validator
+from typing import Optional, Any, List
 from datetime import datetime
 
 class BudgetAlertPayload(BaseModel):
@@ -20,6 +20,7 @@ class SystemBroadcastPayload(BaseModel):
     title: str = Field(..., min_length=3, max_length=255)
     content: str = Field(..., min_length=5, max_length=3000)
     send_email: bool = False
+    recipient_emails: Optional[List[str]] = None
 
 class NotificationResponse(BaseModel):
     notification_id: str
@@ -33,12 +34,20 @@ class NotificationResponse(BaseModel):
 
 class NotificationPreferenceUpdate(BaseModel):
     email_alerts_enabled: Optional[bool] = None
-    alert_threshold: Optional[int] = Field(default=None, ge=1, le=100)
+    alert_threshold: Optional[int] = Field(default=None, ge=50, le=100)
     daily_reminder_enabled: Optional[bool] = None
     daily_reminder_time: Optional[str] = Field(default=None, pattern=r"^([01][0-9]|2[0-3]):[0-5][0-9]$")
 
+    @field_validator("alert_threshold")
+    @classmethod
+    def _validate_threshold_choice(cls, v: Optional[int]) -> Optional[int]:
+        if v is not None and v not in (50, 70, 80, 90, 100):
+            raise ValueError("Mốc cảnh báo phải thuộc 50, 70, 80, 90 hoặc 100%")
+        return v
+
+
 class InitPreferencesPayload(BaseModel):
-    alert_threshold: int = Field(default=80, ge=1, le=100)
+    alert_threshold: int = Field(default=80, ge=50, le=100)
     daily_reminder_time: str = Field(default="20:00", pattern=r"^([01][0-9]|2[0-3]):[0-5][0-9]$")
 
 class DirectUserNotificationPayload(BaseModel):

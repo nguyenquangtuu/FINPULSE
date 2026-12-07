@@ -27,7 +27,7 @@ class VerifyOtpRequest(EmailBase):
     device_info: Optional[str] = "Web Browser"
 
 class RefreshTokenRequest(BaseModel):
-    refresh_token: str
+    refresh_token: Optional[str] = None
 
 class LogoutRequest(BaseModel):
     refresh_token: Optional[str] = None
@@ -35,7 +35,7 @@ class LogoutRequest(BaseModel):
 class UpdateProfileRequest(BaseModel):
     full_name: Optional[str] = Field(None, min_length=2, max_length=150)
     currency: Optional[str] = Field(None, pattern="^VND$")
-    avatar_url: Optional[str] = None
+    avatar_url: Optional[str] = Field(None, max_length=500, pattern=r"^https?://[^\s]+$")
 
 class AdminUpdateUserStatusRequest(BaseModel):
     status: str = Field(..., pattern="^(ACTIVE|LOCKED)$")
@@ -52,16 +52,9 @@ class AdminUpdateUserEmailRequest(EmailBase):
 
 class AdminSystemSettingsUpdateRequest(BaseModel):
     allow_registration: Optional[bool] = None
-    default_alert_threshold: Optional[int] = Field(None, ge=50, le=100)
+    default_alert_threshold: Optional[int] = Field(None, ge=1, le=100)
     default_reminder_time: Optional[str] = Field(None, pattern=r"^([01][0-9]|2[0-3]):[0-5][0-9]$")
     max_attachment_size_mb: Optional[int] = Field(None, ge=1, le=20)
-
-    @field_validator("default_alert_threshold")
-    @classmethod
-    def validate_threshold_choice(cls, v: Optional[int]) -> Optional[int]:
-        if v is not None and v not in (50, 70, 80, 90, 100):
-            raise ValueError("Mốc cảnh báo mặc định phải thuộc 50, 70, 80, 90 hoặc 100%")
-        return v
 
 class InternalAuditLogRequest(BaseModel):
     admin_id: Optional[str] = None

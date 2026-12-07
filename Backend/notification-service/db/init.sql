@@ -14,7 +14,8 @@ CREATE TABLE IF NOT EXISTS notifications (
     is_read BOOLEAN NOT NULL DEFAULT FALSE,
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     INDEX idx_notif_unread (user_id, is_read),
-    INDEX idx_notif_user_created (user_id, created_at)
+    INDEX idx_notif_user_created (user_id, created_at),
+    INDEX idx_notif_type_created (type, created_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS notification_preferences (

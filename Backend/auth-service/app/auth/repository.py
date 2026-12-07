@@ -247,6 +247,57 @@ class AuthRepository:
                 return await cur.fetchone()
 
     @staticmethod
+    async def rotate_session_refresh_token(session_id: str, old_refresh_token: str, new_refresh_token: str) -> Optional[Dict[str, Any]]:
+        old_hash = hashlib.sha256(old_refresh_token.encode("utf-8")).hexdigest()
+        new_hash = hashlib.sha256(new_refresh_token.encode("utf-8")).hexdigest()
+        new_expires = _vn_now() + datetime.timedelta(days=settings.JWT_REFRESH_EXPIRE_DAYS)
+        async with db_pool.acquire() as conn:
+            await conn.begin()
+            try:
+                async with conn.cursor(aiomysql.DictCursor) as cur:
+                    await cur.execute(
+                        """
+                        SELECT * FROM sessions
+                        WHERE session_id = %s AND refresh_token_hash = %s AND status = 'ACTIVE' AND expires_at > NOW()
+                        FOR UPDATE
+                        """,
+                        (session_id, old_hash),
+                    )
+                    session = await cur.fetchone()
+                    if not session:
+                        await conn.rollback()
+                        return None
+                    await cur.execute(
+                        "UPDATE sessions SET refresh_token_hash = %s, expires_at = %s WHERE session_id = %s",
+                        (new_hash, new_expires, session_id),
+                    )
+                await conn.commit()
+                return session
+            except Exception as e:
+                await conn.rollback()
+                raise e
+
+    @staticmethod
+    async def cleanup_expired_records() -> Dict[str, int]:
+        async with db_pool.acquire() as conn:
+            await conn.begin()
+            try:
+                async with conn.cursor() as cur:
+                    await cur.execute(
+                        "DELETE FROM email_otps WHERE expires_at < DATE_SUB(NOW(), INTERVAL 1 DAY) OR (is_used = TRUE AND created_at < DATE_SUB(NOW(), INTERVAL 1 DAY))"
+                    )
+                    otps_deleted = cur.rowcount
+                    await cur.execute(
+                        "DELETE FROM sessions WHERE expires_at < DATE_SUB(NOW(), INTERVAL 7 DAY) OR (status = 'REVOKED' AND created_at < DATE_SUB(NOW(), INTERVAL 7 DAY))"
+                    )
+                    sessions_deleted = cur.rowcount
+                await conn.commit()
+                return {"expired_otps_deleted": otps_deleted, "expired_sessions_deleted": sessions_deleted}
+            except Exception as e:
+                await conn.rollback()
+                raise e
+
+    @staticmethod
     async def revoke_session(session_id: str, user_id: str) -> bool:
         async with db_pool.acquire() as conn:
             async with conn.cursor() as cur:
@@ -268,7 +319,11 @@ class AuthRepository:
                 return cur.rowcount > 0
 
     @staticmethod
-    async def list_active_sessions(user_id: str, current_refresh_token: Optional[str] = None) -> List[Dict[str, Any]]:
+    async def list_active_sessions(
+        user_id: str,
+        current_refresh_token: Optional[str] = None,
+        current_session_id: Optional[str] = None,
+    ) -> List[Dict[str, Any]]:
         current_hash = (
             hashlib.sha256(current_refresh_token.encode("utf-8")).hexdigest()
             if current_refresh_token
@@ -286,7 +341,9 @@ class AuthRepository:
                 )
                 rows = await cur.fetchall()
                 for r in rows:
-                    r["is_current"] = bool(current_hash and r.get("refresh_token_hash") == current_hash)
+                    by_sid = bool(current_session_id and r.get("session_id") == current_session_id)
+                    by_hash = bool(current_hash and r.get("refresh_token_hash") == current_hash)
+                    r["is_current"] = by_sid or by_hash
                     r.pop("refresh_token_hash", None)
                 return rows
 

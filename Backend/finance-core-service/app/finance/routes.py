@@ -1,6 +1,6 @@
 from typing import Optional
 from datetime import datetime
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Header, Query
 from app.finance.schemas import (
     TransactionCreate,
     TransactionUpdate,
@@ -20,15 +20,28 @@ from app.core.errors import success, AppError
 
 router = APIRouter()
 
+def _normalize_idempotency_key(raw_key: Optional[str]) -> Optional[str]:
+    if raw_key is None:
+        return None
+    cleaned = raw_key.strip()
+    if not cleaned:
+        return None
+    if len(cleaned) > 64:
+        raise AppError("INVALID_IDEMPOTENCY_KEY", "Idempotency-Key không được vượt quá 64 ký tự", status_code=400)
+    return cleaned
+
+
 # --- TRANSACTIONS ---
 @router.post("/transactions")
 async def create_transaction(
     payload: TransactionCreate,
+    idempotency_key: Optional[str] = Header(default=None, alias="Idempotency-Key"),
     claims: dict = Depends(get_current_user_claims),
 ):
     created = await FinanceService.create_transaction(
         user_id=claims["sub"],
         payload=payload.model_dump(),
+        idempotency_key=_normalize_idempotency_key(idempotency_key),
     )
     return success(data=created, message="Ghi nhận giao dịch thành công")
 
@@ -92,9 +105,14 @@ async def delete_transaction(
 @router.post("/transfers")
 async def create_transfer(
     payload: TransferCreate,
+    idempotency_key: Optional[str] = Header(default=None, alias="Idempotency-Key"),
     claims: dict = Depends(get_current_user_claims),
 ):
-    result = await FinanceService.create_transfer(claims["sub"], payload.model_dump())
+    result = await FinanceService.create_transfer(
+        claims["sub"],
+        payload.model_dump(),
+        idempotency_key=_normalize_idempotency_key(idempotency_key),
+    )
     return success(data=result, message="Chuyển tiền giữa các ví thành công")
 
 # --- WALLETS ---
@@ -298,3 +316,17 @@ async def get_user_transactions_internal(
         limit=limit,
     )
     return success(data=items, message=f"total={total}")
+
+
+@router.get("/internal/user-analytics-aggregate", dependencies=[Depends(verify_internal_key)])
+async def get_user_analytics_aggregate_internal(
+    user_id: str = Query(...),
+    from_date: Optional[datetime] = Query(None),
+    to_date: Optional[datetime] = Query(None),
+):
+    agg = await FinanceRepository.aggregate_user_analytics(
+        user_id=user_id,
+        from_date=from_date,
+        to_date=to_date,
+    )
+    return success(data=agg)

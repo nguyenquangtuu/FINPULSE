@@ -22,6 +22,18 @@ def _normalize_account_number(value: Optional[str]) -> Optional[str]:
         raise ValueError("Số tài khoản tối đa 25 chữ số")
     return digits
 
+UUID_REGEX = re.compile(r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
+
+
+def _validate_optional_uuid(val: Optional[str], field_label: str) -> Optional[str]:
+    if val is None or val == "":
+        return None
+    s = str(val).strip()
+    if not UUID_REGEX.match(s):
+        raise ValueError(f"{field_label} không đúng định dạng UUID hợp lệ")
+    return s
+
+
 class TransactionCreate(BaseModel):
     category_id: Optional[str] = None
     wallet_id: Optional[str] = None
@@ -32,6 +44,22 @@ class TransactionCreate(BaseModel):
     attachment_id: Optional[str] = None
     to_wallet_id: Optional[str] = None
 
+    @field_validator("category_id")
+    @classmethod
+    def _chk_cat_uuid(cls, v: Optional[str]) -> Optional[str]:
+        return _validate_optional_uuid(v, "Mã danh mục")
+
+    @field_validator("wallet_id", "to_wallet_id")
+    @classmethod
+    def _chk_wallet_uuid(cls, v: Optional[str]) -> Optional[str]:
+        return _validate_optional_uuid(v, "Mã ví")
+
+    @field_validator("attachment_id")
+    @classmethod
+    def _chk_att_uuid(cls, v: Optional[str]) -> Optional[str]:
+        return _validate_optional_uuid(v, "Mã chứng từ")
+
+
 class TransactionUpdate(BaseModel):
     category_id: Optional[str] = None
     wallet_id: Optional[str] = None
@@ -41,6 +69,21 @@ class TransactionUpdate(BaseModel):
     note: Optional[str] = None
     attachment_id: Optional[str] = None
     to_wallet_id: Optional[str] = None
+
+    @field_validator("category_id")
+    @classmethod
+    def _chk_cat_uuid(cls, v: Optional[str]) -> Optional[str]:
+        return _validate_optional_uuid(v, "Mã danh mục")
+
+    @field_validator("wallet_id", "to_wallet_id")
+    @classmethod
+    def _chk_wallet_uuid(cls, v: Optional[str]) -> Optional[str]:
+        return _validate_optional_uuid(v, "Mã ví")
+
+    @field_validator("attachment_id")
+    @classmethod
+    def _chk_att_uuid(cls, v: Optional[str]) -> Optional[str]:
+        return _validate_optional_uuid(v, "Mã chứng từ")
 
 class TransactionResponse(BaseModel):
     transaction_id: str

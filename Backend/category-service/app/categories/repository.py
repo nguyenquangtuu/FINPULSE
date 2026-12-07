@@ -147,10 +147,45 @@ class CategoryRepository:
                 )
 
     @staticmethod
+    async def has_children(category_id: str) -> bool:
+        async with db_pool.acquire() as conn:
+            async with conn.cursor() as cur:
+                await cur.execute("SELECT 1 FROM categories WHERE parent_id = %s LIMIT 1", (category_id,))
+                return (await cur.fetchone()) is not None
+
+    @staticmethod
+    async def list_child_ids(category_id: str, user_id: Optional[str] = None) -> List[str]:
+        async with db_pool.acquire() as conn:
+            async with conn.cursor(aiomysql.DictCursor) as cur:
+                if user_id:
+                    await cur.execute(
+                        "SELECT category_id FROM categories WHERE parent_id = %s AND (user_id IS NULL OR user_id = %s)",
+                        (category_id, user_id),
+                    )
+                else:
+                    await cur.execute("SELECT category_id FROM categories WHERE parent_id = %s", (category_id,))
+                return [r["category_id"] for r in await cur.fetchall()]
+
+    @staticmethod
     async def soft_delete(category_id: str):
         async with db_pool.acquire() as conn:
             async with conn.cursor() as cur:
                 await cur.execute("UPDATE categories SET is_archived = TRUE WHERE category_id = %s", (category_id,))
+
+    @staticmethod
+    async def soft_delete_cascade(category_id: str):
+        async with db_pool.acquire() as conn:
+            await conn.begin()
+            try:
+                async with conn.cursor() as cur:
+                    await cur.execute(
+                        "UPDATE categories SET is_archived = TRUE WHERE category_id = %s OR parent_id = %s",
+                        (category_id, category_id),
+                    )
+                await conn.commit()
+            except Exception as e:
+                await conn.rollback()
+                raise e
 
     @staticmethod
     async def restore(category_id: str):

@@ -11,7 +11,7 @@ from app.notifications.schemas import (
     DirectUserNotificationPayload,
 )
 from app.notifications.service import NotificationService
-from app.notifications.repository import NotificationRepository
+from app.notifications.repository import NotificationRepository, get_http_client
 from app.core.config import settings
 from app.core.websocket import ws_manager
 from app.core.security import get_current_user_claims, require_admin_claims, verify_internal_key, decode_token
@@ -22,24 +22,25 @@ router = APIRouter()
 
 async def _emit_admin_audit(claims: dict, action: str, target_label: str, detail: str, request: Request):
     ip = request.headers.get("X-Forwarded-For", "").split(",")[0].strip() or (request.client.host if request.client else "127.0.0.1")
+    client = get_http_client()
     for attempt in range(2):
         try:
-            async with httpx.AsyncClient(timeout=2.5) as client:
-                r = await client.post(
-                    f"{settings.AUTH_SERVICE_URL}/api/auth/internal/audit-logs",
-                    json={
-                        "admin_id": claims.get("sub"),
-                        "admin_email": claims.get("email") or "admin",
-                        "action": action,
-                        "target_type": "BROADCAST",
-                        "target_label": target_label,
-                        "detail": detail,
-                        "ip_address": ip[:50],
-                    },
-                    headers={"X-Internal-Service-Key": settings.INTERNAL_SERVICE_KEY},
-                )
-                if r.status_code == 200:
-                    return
+            r = await client.post(
+                f"{settings.AUTH_SERVICE_URL}/api/auth/internal/audit-logs",
+                json={
+                    "admin_id": claims.get("sub"),
+                    "admin_email": claims.get("email") or "admin",
+                    "action": action,
+                    "target_type": "BROADCAST",
+                    "target_label": target_label,
+                    "detail": detail,
+                    "ip_address": ip[:50],
+                },
+                headers={"X-Internal-Service-Key": settings.INTERNAL_SERVICE_KEY},
+                timeout=2.5,
+            )
+            if r.status_code == 200:
+                return
         except Exception as e:
             if attempt == 1:
                 logger.warning(f"Failed to emit admin audit log ({action}): {e}")
@@ -101,12 +102,20 @@ async def admin_send_system_broadcast(
         content=payload.content.strip(),
         send_email=payload.send_email,
         sent_by_email=claims.get("email", ""),
+        recipient_emails=payload.recipient_emails,
+    )
+    targeted_list = result.get("recipient_emails") or []
+    audit_detail = (
+        f"Gửi thông báo đích danh tới {', '.join(targeted_list[:4])}"
+        + (f" (+{len(targeted_list) - 4} email)" if len(targeted_list) > 4 else "")
+        if targeted_list
+        else f"Gửi thông báo toàn hệ thống tới {result['recipient_count']} người dùng"
     )
     await _emit_admin_audit(
         claims,
         "SEND_BROADCAST",
         result["title"],
-        f"Gửi thông báo tới {result['recipient_count']} người dùng",
+        audit_detail,
         request,
     )
     return success(data=result, message=f"Đã phát thông báo tới {result['recipient_count']} người dùng")
@@ -191,15 +200,16 @@ async def dispatch_due_daily_reminders(time_hhmm: str = Query(..., pattern=r"^([
     logged_today: set[str] = set()
     if user_ids:
         try:
-            async with httpx.AsyncClient(timeout=3.0) as client:
-                resp = await client.get(
-                    f"{settings.FINANCE_SERVICE_URL}/api/finance/internal/users/logged-today",
-                    headers={"X-Internal-Service-Key": settings.INTERNAL_SERVICE_KEY},
-                )
-                if resp.status_code == 200:
-                    logged_today = set(resp.json().get("data") or [])
-        except Exception:
-            pass
+            client = get_http_client()
+            resp = await client.get(
+                f"{settings.FINANCE_SERVICE_URL}/api/finance/internal/users/logged-today",
+                headers={"X-Internal-Service-Key": settings.INTERNAL_SERVICE_KEY},
+                timeout=3.0,
+            )
+            if resp.status_code == 200:
+                logged_today = set(resp.json().get("data") or [])
+        except Exception as e:
+            logger.warning("Could not query logged-today users from finance-core: %s", e)
 
     sent_count = 0
     skipped_logged = 0
@@ -222,12 +232,13 @@ async def dispatch_due_daily_reminders(time_hhmm: str = Query(..., pattern=r"^([
 
 # --- WEBSOCKET REAL-TIME ENDPOINT ---
 @router.websocket("/ws")
-async def websocket_notifications(websocket: WebSocket, token: str = Query(None)):
-    if not token:
+async def websocket_notifications(websocket: WebSocket, token: str = Query(None), ticket: str = Query(None)):
+    cred = ticket or token
+    if not cred:
         await websocket.close(code=1008)
         return
     try:
-        claims = decode_token(token, expected_type="access")
+        claims = decode_token(cred, expected_type="ws_or_access")
         user_id = claims["sub"]
     except Exception:
         await websocket.close(code=1008)

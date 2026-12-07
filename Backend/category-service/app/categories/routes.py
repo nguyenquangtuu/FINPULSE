@@ -13,26 +13,47 @@ from app.core.errors import success, AppError
 logger = logging.getLogger("category-service.routes")
 router = APIRouter()
 
+_http_client: httpx.AsyncClient | None = None
+
+
+def get_http_client() -> httpx.AsyncClient:
+    global _http_client
+    if _http_client is None or _http_client.is_closed:
+        _http_client = httpx.AsyncClient(
+            timeout=httpx.Timeout(4.0, connect=2.0),
+            limits=httpx.Limits(max_connections=40, max_keepalive_connections=15, keepalive_expiry=60.0),
+        )
+    return _http_client
+
+
+async def close_http_client():
+    global _http_client
+    if _http_client is not None and not _http_client.is_closed:
+        await _http_client.aclose()
+    _http_client = None
+
+
 async def _emit_admin_audit(claims: dict, action: str, target_label: str, detail: str, request: Request):
     ip = request.headers.get("X-Forwarded-For", "").split(",")[0].strip() or (request.client.host if request.client else "127.0.0.1")
+    client = get_http_client()
     for attempt in range(2):
         try:
-            async with httpx.AsyncClient(timeout=2.5) as client:
-                r = await client.post(
-                    f"{settings.AUTH_SERVICE_URL}/api/auth/internal/audit-logs",
-                    json={
-                        "admin_id": claims.get("sub"),
-                        "admin_email": claims.get("email") or "admin",
-                        "action": action,
-                        "target_type": "CATEGORY",
-                        "target_label": target_label,
-                        "detail": detail,
-                        "ip_address": ip[:50],
-                    },
-                    headers={"X-Internal-Service-Key": settings.INTERNAL_SERVICE_KEY},
-                )
-                if r.status_code == 200:
-                    return
+            r = await client.post(
+                f"{settings.AUTH_SERVICE_URL}/api/auth/internal/audit-logs",
+                json={
+                    "admin_id": claims.get("sub"),
+                    "admin_email": claims.get("email") or "admin",
+                    "action": action,
+                    "target_type": "CATEGORY",
+                    "target_label": target_label,
+                    "detail": detail,
+                    "ip_address": ip[:50],
+                },
+                headers={"X-Internal-Service-Key": settings.INTERNAL_SERVICE_KEY},
+                timeout=2.5,
+            )
+            if r.status_code == 200:
+                return
         except Exception as e:
             if attempt == 1:
                 logger.warning(f"Failed to emit admin audit log ({action}): {e}")
@@ -56,15 +77,17 @@ async def get_categories(
     return success(data=tree)
 
 async def _fetch_finance_category_usage_map(strict: bool = False) -> dict:
+    client = get_http_client()
     try:
-        async with httpx.AsyncClient(timeout=3.5) as client:
-            resp = await client.get(
-                f"{settings.FINANCE_SERVICE_URL}/api/finance/internal/categories/usage-map",
-                headers={"X-Internal-Service-Key": settings.INTERNAL_SERVICE_KEY},
-            )
-            if resp.status_code == 200:
-                return resp.json().get("data") or {}
-    except Exception:
+        resp = await client.get(
+            f"{settings.FINANCE_SERVICE_URL}/api/finance/internal/categories/usage-map",
+            headers={"X-Internal-Service-Key": settings.INTERNAL_SERVICE_KEY},
+            timeout=3.5,
+        )
+        if resp.status_code == 200:
+            return resp.json().get("data") or {}
+    except Exception as e:
+        logger.warning("Could not fetch finance category usage map: %s", e)
         if strict:
             raise AppError(
                 "FINANCE_CHECK_UNAVAILABLE",

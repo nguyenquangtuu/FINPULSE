@@ -9,7 +9,25 @@ from app.core.database import db_pool
 from app.core.config import settings
 
 _sys_defaults_cache: tuple[float, Dict[str, Any]] | None = None
+_repo_http_client: httpx.AsyncClient | None = None
 VN_TZ = datetime.timezone(datetime.timedelta(hours=7))
+
+
+def get_http_client() -> httpx.AsyncClient:
+    global _repo_http_client
+    if _repo_http_client is None or _repo_http_client.is_closed:
+        _repo_http_client = httpx.AsyncClient(
+            timeout=httpx.Timeout(4.0, connect=2.0),
+            limits=httpx.Limits(max_connections=40, max_keepalive_connections=15, keepalive_expiry=60.0),
+        )
+    return _repo_http_client
+
+
+async def close_http_client():
+    global _repo_http_client
+    if _repo_http_client is not None and not _repo_http_client.is_closed:
+        await _repo_http_client.aclose()
+    _repo_http_client = None
 
 
 def _vn_today() -> datetime.date:
@@ -40,14 +58,18 @@ class NotificationRepository:
         recipient_ids: List[str],
         send_email: bool,
         sent_by_email: str,
+        recipient_emails: Optional[List[str]] = None,
     ) -> List[Dict[str, Any]]:
         recipient_count = len(recipient_ids)
-        batch_meta = {
+        batch_meta: Dict[str, Any] = {
             "broadcast_id": broadcast_id,
             "recipient_count": recipient_count,
             "send_email": send_email,
             "sent_by_email": sent_by_email,
+            "target_scope": "TARGETED" if recipient_emails else "ALL",
         }
+        if recipient_emails:
+            batch_meta["recipient_emails"] = recipient_emails
         data_json = json.dumps(batch_meta, ensure_ascii=False)
         now_iso = datetime.datetime.now(VN_TZ).replace(tzinfo=None).isoformat()
         records: List[Dict[str, Any]] = []
@@ -159,24 +181,46 @@ class NotificationRepository:
         if _sys_defaults_cache is not None and (now - _sys_defaults_cache[0]) < 4.0:
             return _sys_defaults_cache[1]
         try:
-            async with httpx.AsyncClient(timeout=2.0) as client:
-                resp = await client.get(
-                    f"{settings.AUTH_SERVICE_URL}/api/auth/internal/settings",
-                    headers={"X-Internal-Service-Key": settings.INTERNAL_SERVICE_KEY},
-                )
-                if resp.status_code == 200:
-                    data = resp.json().get("data") or {}
-                    defaults = {
-                        "alert_threshold": int(data.get("default_alert_threshold", 80)),
-                        "daily_reminder_time": str(data.get("default_reminder_time", "20:00") or "20:00"),
-                    }
-                    _sys_defaults_cache = (now, defaults)
-                    return defaults
+            client = get_http_client()
+            resp = await client.get(
+                f"{settings.AUTH_SERVICE_URL}/api/auth/internal/settings",
+                headers={"X-Internal-Service-Key": settings.INTERNAL_SERVICE_KEY},
+                timeout=2.0,
+            )
+            if resp.status_code == 200:
+                data = resp.json().get("data") or {}
+                defaults = {
+                    "alert_threshold": int(data.get("default_alert_threshold", 80)),
+                    "daily_reminder_time": str(data.get("default_reminder_time", "20:00") or "20:00"),
+                }
+                _sys_defaults_cache = (now, defaults)
+                return defaults
         except Exception:
             pass
         if _sys_defaults_cache is not None:
             return _sys_defaults_cache[1]
         return {"alert_threshold": 80, "daily_reminder_time": "20:00"}
+
+    @staticmethod
+    async def get_preferences_map_for_users(user_ids: List[str]) -> Dict[str, Dict[str, Any]]:
+        if not user_ids:
+            return {}
+        fmt = ",".join(["%s"] * len(user_ids))
+        async with db_pool.acquire() as conn:
+            async with conn.cursor(aiomysql.DictCursor) as cur:
+                await cur.execute(
+                    f"SELECT * FROM notification_preferences WHERE user_id IN ({fmt})",
+                    tuple(user_ids),
+                )
+                rows = await cur.fetchall()
+        return {
+            r["user_id"]: {
+                **r,
+                "email_alerts_enabled": bool(r.get("email_alerts_enabled", True)),
+                "daily_reminder_enabled": bool(r.get("daily_reminder_enabled", True)),
+            }
+            for r in rows
+        }
 
     @staticmethod
     async def init_default_preferences(
@@ -328,8 +372,38 @@ class NotificationRepository:
                 )
                 table_rows = await cur.fetchall()
                 if table_rows:
+                    bids = [tr["broadcast_id"] for tr in table_rows if tr.get("broadcast_id")]
+                    meta_by_bid: Dict[str, Dict[str, Any]] = {}
+                    if bids:
+                        placeholders = ",".join(["%s"] * len(bids))
+                        await cur.execute(
+                            f"""
+                            SELECT JSON_UNQUOTE(JSON_EXTRACT(data, '$.broadcast_id')) AS bid, data
+                            FROM notifications
+                            WHERE type = 'SYSTEM'
+                              AND data IS NOT NULL
+                              AND JSON_UNQUOTE(JSON_EXTRACT(data, '$.broadcast_id')) IN ({placeholders})
+                            """,
+                            tuple(bids),
+                        )
+                        for mrow in await cur.fetchall():
+                            bid = mrow.get("bid")
+                            if not bid or bid in meta_by_bid:
+                                continue
+                            raw_meta = mrow.get("data")
+                            if isinstance(raw_meta, str):
+                                try:
+                                    raw_meta = json.loads(raw_meta)
+                                except Exception:
+                                    raw_meta = None
+                            if isinstance(raw_meta, dict):
+                                meta_by_bid[bid] = raw_meta
+
                     for tr in table_rows:
                         tr["send_email"] = bool(tr.get("send_email", False))
+                        extra = meta_by_bid.get(tr["broadcast_id"], {})
+                        tr["target_scope"] = extra.get("target_scope", "ALL")
+                        tr["recipient_emails"] = extra.get("recipient_emails") or []
                     return table_rows
 
                 # Fallback for legacy broadcasts created prior to system_broadcasts table

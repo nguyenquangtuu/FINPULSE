@@ -1,5 +1,6 @@
 import csv
 import io
+import logging
 import os
 from decimal import Decimal
 from typing import List, Dict, Any
@@ -12,8 +13,10 @@ from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
 from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle
+from app.analytics.service import is_balance_adjustment
 
-# Register Unicode fonts for Vietnamese text in PDF
+logger = logging.getLogger("analytics-service.exporter")
+
 FONT_DIR = os.path.join(os.path.dirname(os.path.dirname(__file__)), "fonts")
 ARIAL_PATH = os.path.join(FONT_DIR, "arial.ttf")
 ARIALBD_PATH = os.path.join(FONT_DIR, "arialbd.ttf")
@@ -28,8 +31,8 @@ try:
     if os.path.exists(ARIALBD_PATH):
         pdfmetrics.registerFont(TTFont("Arial-Bold", ARIALBD_PATH))
         PDF_FONT_BOLD = "Arial-Bold"
-except Exception:
-    pass
+except Exception as font_err:
+    logger.warning("Could not load custom Unicode PDF font, falling back to Helvetica: %s", font_err)
 
 
 def _safe_spreadsheet_cell(val: Any) -> str:
@@ -40,6 +43,18 @@ def _safe_spreadsheet_cell(val: Any) -> str:
     return s
 
 
+def _resolve_tx_labels(t: Dict[str, Any], cat_map: Dict[str, Dict[str, Any]], short: bool = False) -> tuple[str, str]:
+    if is_balance_adjustment(t):
+        return ("Đối soát" if short else "Đối soát số dư"), "Đối soát số dư"
+    t_type = t.get("type")
+    if t_type == "TRANSFER":
+        return ("Chuyển" if short else "Chuyển khoản"), "Chuyển tiền nội bộ"
+    cat_name = cat_map.get(t.get("category_id"), {}).get("name", "Chưa phân loại")
+    if t_type == "INCOME":
+        return ("Thu" if short else "Khoản Thu"), cat_name
+    return ("Chi" if short else "Khoản Chi"), cat_name
+
+
 class FinancialExporter:
     @staticmethod
     def export_csv(transactions: List[Dict[str, Any]], cat_map: Dict[str, Dict[str, Any]]) -> bytes:
@@ -48,9 +63,7 @@ class FinancialExporter:
         writer.writerow(["Mã Giao Dịch", "Ngày", "Loại", "Danh Mục", "Số Tiền (VND)", "Ghi Chú", "Trạng Thái"])
 
         for t in transactions:
-            cat_name = cat_map.get(t.get("category_id"), {}).get("name", "Chưa phân loại")
-            t_type = t.get("type")
-            type_label = "Thu" if t_type == "INCOME" else ("Chuyển khoản" if t_type == "TRANSFER" else "Chi")
+            type_label, cat_name = _resolve_tx_labels(t, cat_map, short=True)
             amt = Decimal(str(t.get("amount", 0)))
             writer.writerow([
                 _safe_spreadsheet_cell(t.get("transaction_id", "")),
@@ -84,9 +97,7 @@ class FinancialExporter:
             cell.alignment = alignment_center
 
         for t in transactions:
-            cat_name = cat_map.get(t.get("category_id"), {}).get("name", "Chưa phân loại")
-            t_type = t.get("type")
-            trans_type = "Khoản Thu" if t_type == "INCOME" else ("Chuyển khoản" if t_type == "TRANSFER" else "Khoản Chi")
+            trans_type, cat_name = _resolve_tx_labels(t, cat_map, short=False)
             ws.append([
                 _safe_spreadsheet_cell(t.get("transaction_id", "")),
                 _safe_spreadsheet_cell(str(t.get("transaction_date", ""))[:19]),
@@ -162,9 +173,7 @@ class FinancialExporter:
         pdf_max_rows = 500
         table_rows = [["Ngày", "Loại", "Danh Mục", "Số Tiền (VND)", "Ghi Chú"]]
         for t in transactions[:pdf_max_rows]:
-            cat_name = cat_map.get(t.get("category_id"), {}).get("name", "Chưa phân loại")
-            raw_type = t.get("type")
-            t_type = "Thu" if raw_type == "INCOME" else ("Chuyển" if raw_type == "TRANSFER" else "Chi")
+            t_type, cat_name = _resolve_tx_labels(t, cat_map, short=True)
             table_rows.append([
                 str(t.get("transaction_date", ""))[:10],
                 t_type,
@@ -173,7 +182,7 @@ class FinancialExporter:
                 (t.get("note") or "")[:36],
             ])
 
-        tx_table = Table(table_rows, colWidths=[75, 45, 130, 110, 170], repeatRows=1)
+        tx_table = Table(table_rows, colWidths=[75, 50, 125, 110, 170], repeatRows=1)
         tx_table.setStyle(TableStyle([
             ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#1E3A8A")),
             ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),

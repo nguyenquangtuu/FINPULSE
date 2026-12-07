@@ -10,38 +10,71 @@ from app.core.errors import AppError
 
 logger = logging.getLogger("auth-service.service")
 
+_http_client: httpx.AsyncClient | None = None
+
+
+def get_http_client() -> httpx.AsyncClient:
+    global _http_client
+    if _http_client is None or _http_client.is_closed:
+        _http_client = httpx.AsyncClient(
+            timeout=httpx.Timeout(8.0, connect=3.0),
+            limits=httpx.Limits(max_connections=60, max_keepalive_connections=20, keepalive_expiry=60.0),
+        )
+    return _http_client
+
+
+async def close_http_client():
+    global _http_client
+    if _http_client is not None and not _http_client.is_closed:
+        await _http_client.aclose()
+    _http_client = None
+
+
 class AuthService:
     @staticmethod
     async def bootstrap_new_user_resources(user_id: str, role: str = "USER"):
-        """Provision starter cash wallet and default notification preferences for a brand-new USER."""
+        """Provision starter cash wallet and default notification preferences with retry resilience."""
         if role != "USER":
             return
         sys_settings = await AuthRepository.get_system_settings()
         headers = {"X-Internal-Service-Key": settings.INTERNAL_SERVICE_KEY}
-        async with httpx.AsyncClient(timeout=4.0) as client:
-            async def init_wallet():
+        client = get_http_client()
+
+        async def init_wallet():
+            for attempt in range(3):
                 try:
-                    await client.post(
+                    r = await client.post(
                         f"{settings.FINANCE_SERVICE_URL}/api/finance/internal/users/{user_id}/init-default-wallet",
                         headers=headers,
+                        timeout=4.0,
                     )
+                    if r.status_code == 200:
+                        return
                 except Exception as e:
-                    logger.warning(f"Could not init default wallet for {user_id}: {e}")
+                    if attempt == 2:
+                        logger.warning(f"Could not init default wallet for {user_id}: {e}")
+                await asyncio.sleep(0.3 * (attempt + 1))
 
-            async def init_prefs():
+        async def init_prefs():
+            for attempt in range(3):
                 try:
-                    await client.post(
+                    r = await client.post(
                         f"{settings.NOTIFICATION_SERVICE_URL}/api/notifications/internal/preferences/{user_id}/init",
                         json={
                             "alert_threshold": sys_settings["default_alert_threshold"],
                             "daily_reminder_time": sys_settings["default_reminder_time"],
                         },
                         headers=headers,
+                        timeout=4.0,
                     )
+                    if r.status_code == 200:
+                        return
                 except Exception as e:
-                    logger.warning(f"Could not init notification prefs for {user_id}: {e}")
+                    if attempt == 2:
+                        logger.warning(f"Could not init notification prefs for {user_id}: {e}")
+                await asyncio.sleep(0.3 * (attempt + 1))
 
-            await asyncio.gather(init_wallet(), init_prefs())
+        await asyncio.gather(init_wallet(), init_prefs())
 
     @staticmethod
     async def admin_provision_user(full_name: str, email: str, role: str = "USER") -> dict:
@@ -56,6 +89,7 @@ class AuthService:
         await AuthService.bootstrap_new_user_resources(created["user_id"], created["role"])
         await send_welcome_email(created["email"], created["full_name"], created["role"])
         return created
+
     @staticmethod
     async def request_register(email: str, full_name: str) -> dict:
         sys_settings = await AuthRepository.get_system_settings()
@@ -69,7 +103,7 @@ class AuthService:
         existing_user = await AuthRepository.get_user_by_email(email)
         if existing_user:
             raise AppError("EMAIL_EXISTS", "Email đã tồn tại trên hệ thống, vui lòng chọn đăng nhập", status_code=400)
-        
+
         otp_code = generate_otp()
         await AuthRepository.save_otp(email, otp_code, "REGISTER", full_name)
         await send_otp_email(email, otp_code, "REGISTER")
@@ -84,7 +118,7 @@ class AuthService:
             raise AppError("ACCOUNT_LOCKED", "Tài khoản của bạn đã bị khóa tạm thời", status_code=403)
         if user["status"] == "INACTIVE":
             raise AppError("ACCOUNT_INACTIVE", "Tài khoản chưa được kích hoạt", status_code=403)
-        
+
         otp_code = generate_otp()
         await AuthRepository.save_otp(email, otp_code, "LOGIN")
         await send_otp_email(email, otp_code, "LOGIN")
@@ -119,11 +153,13 @@ class AuthService:
         }
 
     @staticmethod
-    async def refresh_access_token(refresh_token: str) -> dict:
+    async def refresh_access_token(refresh_token: str, rotate: bool = True) -> dict:
+        if not refresh_token:
+            raise AppError("INVALID_TOKEN", "Yêu cầu refresh token hợp lệ", status_code=401)
         claims = decode_token(refresh_token)
         if claims.get("type") != "refresh":
             raise AppError("INVALID_TOKEN", "Yêu cầu refresh token hợp lệ", status_code=401)
-        
+
         session = await AuthRepository.get_session_by_token(refresh_token)
         if not session:
             raise AppError("SESSION_REVOKED", "Phiên đăng nhập đã bị thu hồi hoặc hết hạn", status_code=401)
@@ -132,11 +168,21 @@ class AuthService:
         if not user or user["status"] != "ACTIVE":
             raise AppError("USER_UNAVAILABLE", "Người dùng không khả dụng", status_code=403)
 
+        next_refresh_token = refresh_token
+        if rotate:
+            candidate_refresh = create_refresh_token(user["user_id"])
+            rotated = await AuthRepository.rotate_session_refresh_token(
+                session["session_id"], refresh_token, candidate_refresh
+            )
+            if rotated:
+                next_refresh_token = candidate_refresh
+
         new_access_token = create_access_token(
             user["user_id"], user["email"], user["role"], session_id=session["session_id"]
         )
         return {
             "access_token": new_access_token,
+            "refresh_token": next_refresh_token,
             "token_type": "Bearer",
         }
 
@@ -147,11 +193,37 @@ class AuthService:
             raise AppError("USER_NOT_FOUND", "Không tìm thấy tài khoản người dùng", status_code=404)
 
         previous_status = target.get("status", "ACTIVE")
+        headers = {"X-Internal-Service-Key": settings.INTERNAL_SERVICE_KEY}
+        client = get_http_client()
+
+        # Pre-flight health check on all downstream services BEFORE any destructive purge (Saga safety guard)
+        health_targets = [
+            ("finance-core-service", f"{settings.FINANCE_SERVICE_URL}/health"),
+            ("category-service", f"{settings.CATEGORY_SERVICE_URL}/health"),
+            ("attachment-service", f"{settings.ATTACHMENT_SERVICE_URL}/health"),
+            ("notification-service", f"{settings.NOTIFICATION_SERVICE_URL}/health"),
+        ]
+
+        async def _probe(svc_name: str, url: str) -> Optional[str]:
+            try:
+                r = await client.get(url, timeout=2.5)
+                if r.status_code == 200:
+                    return None
+            except Exception:
+                pass
+            return svc_name
+
+        unhealthy = [x for x in await asyncio.gather(*(_probe(n, u) for n, u in health_targets)) if x]
+        if unhealthy:
+            raise AppError(
+                "DOWNSTREAM_UNAVAILABLE",
+                f"Không thể xóa tài khoản lúc này do dịch vụ liên quan tạm gián đoạn ({', '.join(unhealthy)}). Dữ liệu người dùng vẫn được giữ nguyên an toàn.",
+                status_code=503,
+            )
 
         # Step 1: Lock account & revoke sessions immediately so access stops before downstream purge
         await AuthRepository.update_user_status_atomic(target_user_id, "LOCKED")
 
-        headers = {"X-Internal-Service-Key": settings.INTERNAL_SERVICE_KEY}
         cleanup_targets = [
             ("finance-core-service", f"{settings.FINANCE_SERVICE_URL}/api/finance/internal/users/{target_user_id}"),
             ("category-service", f"{settings.CATEGORY_SERVICE_URL}/api/categories/internal/users/{target_user_id}"),
@@ -159,22 +231,21 @@ class AuthService:
             ("notification-service", f"{settings.NOTIFICATION_SERVICE_URL}/api/notifications/internal/users/{target_user_id}"),
         ]
 
-        async with httpx.AsyncClient(timeout=8.0) as client:
-            async def purge(svc_name: str, url: str) -> Optional[str]:
-                for attempt in range(2):
-                    try:
-                        resp = await client.delete(url, headers=headers)
-                        if resp.status_code == 200:
-                            return None
-                        logger.warning(f"Purge returned {resp.status_code} from {svc_name} (attempt {attempt + 1})")
-                    except Exception as e:
-                        logger.warning(f"Purge connection failed for {svc_name} (attempt {attempt + 1}): {e}")
-                    if attempt == 0:
-                        await asyncio.sleep(0.4)
-                return svc_name
+        async def purge(svc_name: str, url: str) -> Optional[str]:
+            for attempt in range(3):
+                try:
+                    resp = await client.delete(url, headers=headers, timeout=8.0)
+                    if resp.status_code == 200:
+                        return None
+                    logger.warning(f"Purge returned {resp.status_code} from {svc_name} (attempt {attempt + 1})")
+                except Exception as e:
+                    logger.warning(f"Purge connection failed for {svc_name} (attempt {attempt + 1}): {e}")
+                if attempt < 2:
+                    await asyncio.sleep(0.4 * (attempt + 1))
+            return svc_name
 
-            results = await asyncio.gather(*(purge(name, u) for name, u in cleanup_targets))
-            failed_services = [name for name in results if name is not None]
+        results = await asyncio.gather(*(purge(name, u) for name, u in cleanup_targets))
+        failed_services = [name for name in results if name is not None]
 
         if failed_services:
             if len(failed_services) == len(cleanup_targets) and previous_status != "LOCKED":

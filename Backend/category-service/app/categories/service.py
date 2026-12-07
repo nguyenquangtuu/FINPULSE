@@ -28,6 +28,22 @@ class CategoryService:
         if parent.get("type") != expected_type:
             raise AppError("TYPE_MISMATCH", "Loại danh mục con phải trùng khớp với danh mục cha", status_code=400)
 
+        # Enforce strict 2-level hierarchy (Root -> Subcategory) so UI tree and budget rollups stay 100% consistent
+        if parent.get("parent_id"):
+            raise AppError(
+                "MAX_DEPTH_EXCEEDED",
+                "Chỉ hỗ trợ phân cấp tối đa 2 tầng (Danh mục gốc -> Danh mục con)",
+                status_code=400,
+            )
+        if category_id:
+            has_kids = await CategoryRepository.has_children(category_id)
+            if has_kids:
+                raise AppError(
+                    "MAX_DEPTH_EXCEEDED",
+                    "Danh mục đang có danh mục con nên không thể chuyển thành danh mục con của mục khác",
+                    status_code=400,
+                )
+
         # Cycle & max-depth check: walk ancestors
         visited = {category_id} if category_id else set()
         cur_pid = parent_id
@@ -37,8 +53,8 @@ class CategoryService:
                 raise AppError("CATEGORY_CYCLE", "Phát hiện vòng lặp phân cấp danh mục Cha - Con", status_code=400)
             visited.add(cur_pid)
             depth += 1
-            if depth > 5:
-                raise AppError("MAX_DEPTH_EXCEEDED", "Cây danh mục vượt quá độ sâu phân cấp tối đa", status_code=400)
+            if depth > 1:
+                raise AppError("MAX_DEPTH_EXCEEDED", "Cây danh mục chỉ hỗ trợ tối đa 2 tầng (Cha - Con)", status_code=400)
             anc = await CategoryRepository.get_by_id(cur_pid)
             cur_pid = anc.get("parent_id") if anc else None
 
@@ -143,9 +159,17 @@ class CategoryService:
                 category_id=category_id,
                 is_archived=True,
             )
+            child_ids = await CategoryRepository.list_child_ids(category_id, user_id=user_id)
+            for cid in child_ids:
+                child = await CategoryRepository.get_by_id(cid)
+                if child:
+                    if child["user_id"] is None:
+                        await CategoryRepository.upsert_user_override(user_id=user_id, category_id=cid, is_archived=True)
+                    elif child["user_id"] == user_id:
+                        await CategoryRepository.soft_delete(cid)
             return
 
-        await CategoryRepository.soft_delete(category_id)
+        await CategoryRepository.soft_delete_cascade(category_id)
 
     @staticmethod
     async def restore_category(category_id: str, user_id: str, user_role: str):
@@ -156,12 +180,18 @@ class CategoryService:
         if raw_cat["user_id"] is not None and raw_cat["user_id"] != user_id:
             raise AppError("FORBIDDEN", "Không có quyền khôi phục danh mục cá nhân của người dùng khác", status_code=403)
 
+        # If restoring a child whose parent is archived, restore parent automatically so child won't stay orphaned
+        parent_id = raw_cat.get("parent_id")
         if raw_cat["user_id"] is None and user_role != "ADMIN":
             await CategoryRepository.upsert_user_override(
                 user_id=user_id,
                 category_id=category_id,
                 is_archived=False,
             )
+            if parent_id:
+                await CategoryRepository.upsert_user_override(user_id=user_id, category_id=parent_id, is_archived=False)
             return
 
         await CategoryRepository.restore(category_id)
+        if parent_id:
+            await CategoryRepository.restore(parent_id)

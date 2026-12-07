@@ -71,22 +71,22 @@ async def export_report(
     )
 
     if format == "csv":
-        content = FinancialExporter.export_csv(transactions, cat_map)
+        content = await asyncio.to_thread(FinancialExporter.export_csv, transactions, cat_map)
         return Response(
             content=content,
-            media_type="text/csv",
+            media_type="text/csv; charset=utf-8",
             headers={"Content-Disposition": "attachment; filename=finpulse_report.csv"},
         )
     elif format == "xlsx":
-        content = FinancialExporter.export_excel(transactions, cat_map)
+        content = await asyncio.to_thread(FinancialExporter.export_excel, transactions, cat_map)
         return Response(
             content=content,
             media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
             headers={"Content-Disposition": "attachment; filename=finpulse_report.xlsx"},
         )
     elif format == "pdf":
-        summary = await AnalyticsService.get_cashflow_summary(user_id, from_date, to_date)
-        content = FinancialExporter.export_pdf(transactions, cat_map, summary)
+        summary = AnalyticsService.compute_from_transactions(transactions, cat_map, include_insights=False)["cashflow"]
+        content = await asyncio.to_thread(FinancialExporter.export_pdf, transactions, cat_map, summary)
         return Response(
             content=content,
             media_type="application/pdf",

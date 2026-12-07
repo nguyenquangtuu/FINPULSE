@@ -1,5 +1,24 @@
+-- Idempotent migration: add last_reminded_date & system_broadcasts table
 USE notification_db;
-ALTER TABLE notification_preferences ADD COLUMN last_reminded_date DATE NULL DEFAULT NULL AFTER daily_reminder_time;
+
+SET @col_exists := (
+    SELECT COUNT(*)
+    FROM information_schema.COLUMNS
+    WHERE TABLE_SCHEMA = 'notification_db'
+      AND TABLE_NAME = 'notification_preferences'
+      AND COLUMN_NAME = 'last_reminded_date'
+);
+
+SET @ddl := IF(
+    @col_exists = 0,
+    'ALTER TABLE notification_preferences ADD COLUMN last_reminded_date DATE NULL DEFAULT NULL AFTER daily_reminder_time',
+    'SELECT ''notification_preferences.last_reminded_date already exists'' AS note'
+);
+
+PREPARE stmt FROM @ddl;
+EXECUTE stmt;
+DEALLOCATE PREPARE stmt;
+
 CREATE TABLE IF NOT EXISTS system_broadcasts (
     broadcast_id CHAR(36) PRIMARY KEY,
     title VARCHAR(255) NOT NULL,

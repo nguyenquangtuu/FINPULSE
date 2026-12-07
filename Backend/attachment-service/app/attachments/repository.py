@@ -33,13 +33,36 @@ class AttachmentRepository:
         return await AttachmentRepository.get_by_id(attachment_id)
 
     @staticmethod
-    async def link_transaction(attachment_id: str, transaction_id: str):
+    async def link_transaction(attachment_id: str, transaction_id: str, user_id: Optional[str] = None) -> bool:
         async with db_pool.acquire() as conn:
             async with conn.cursor() as cur:
+                if user_id:
+                    await cur.execute(
+                        "UPDATE attachments SET transaction_id = %s WHERE attachment_id = %s AND user_id = %s",
+                        (transaction_id, attachment_id, user_id),
+                    )
+                else:
+                    await cur.execute(
+                        "UPDATE attachments SET transaction_id = %s WHERE attachment_id = %s",
+                        (transaction_id, attachment_id),
+                    )
+                return cur.rowcount > 0
+
+    @staticmethod
+    async def list_orphan_attachments(older_than_hours: int = 24, limit: int = 200) -> List[Dict[str, Any]]:
+        async with db_pool.acquire() as conn:
+            async with conn.cursor(aiomysql.DictCursor) as cur:
                 await cur.execute(
-                    "UPDATE attachments SET transaction_id = %s WHERE attachment_id = %s",
-                    (transaction_id, attachment_id),
+                    """
+                    SELECT attachment_id, storage_key
+                    FROM attachments
+                    WHERE transaction_id IS NULL
+                      AND created_at < DATE_SUB(NOW(), INTERVAL %s HOUR)
+                    LIMIT %s
+                    """,
+                    (older_than_hours, limit),
                 )
+                return await cur.fetchall()
 
     @staticmethod
     async def delete(attachment_id: str):

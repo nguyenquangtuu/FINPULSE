@@ -12,6 +12,7 @@ logger = logging.getLogger("analytics-service.service")
 
 _http_client: httpx.AsyncClient | None = None
 _tx_inflight: Dict[tuple, asyncio.Task] = {}
+_agg_inflight: Dict[tuple, asyncio.Task] = {}
 _cat_inflight: asyncio.Task | None = None
 _cat_cache: tuple[float, Dict[str, Dict[str, Any]]] | None = None
 _CAT_CACHE_TTL_SEC = 5.0
@@ -21,7 +22,7 @@ def get_http_client() -> httpx.AsyncClient:
     global _http_client
     if _http_client is None or _http_client.is_closed:
         _http_client = httpx.AsyncClient(
-            timeout=httpx.Timeout(10.0, connect=3.0),
+            timeout=httpx.Timeout(12.0, connect=3.0),
             limits=httpx.Limits(max_connections=80, max_keepalive_connections=30, keepalive_expiry=60.0),
         )
     return _http_client
@@ -34,11 +35,49 @@ async def close_http_client():
     _http_client = None
 
 
-def _is_balance_adjustment(t: Dict[str, Any]) -> bool:
+def is_balance_adjustment(t: Dict[str, Any]) -> bool:
     return t.get("category_id") is None and str(t.get("note") or "").startswith("[Điều chỉnh số dư]")
 
 
 class AnalyticsService:
+    @staticmethod
+    async def _do_fetch_sql_aggregate(user_id: str, from_date: Optional[str], to_date: Optional[str]) -> Optional[Dict[str, Any]]:
+        client = get_http_client()
+        params: Dict[str, Any] = {"user_id": user_id}
+        if from_date:
+            params["from_date"] = from_date
+        if to_date:
+            params["to_date"] = to_date
+        try:
+            resp = await client.get(
+                f"{settings.FINANCE_SERVICE_URL}/api/finance/internal/user-analytics-aggregate",
+                params=params,
+                headers={"X-Internal-Service-Key": settings.INTERNAL_SERVICE_KEY},
+                timeout=8.0,
+            )
+            if resp.status_code == 200:
+                return resp.json().get("data")
+            if resp.status_code == 404:
+                return None
+            raise AppError("FINANCE_SERVICE_ERROR", "Không thể lấy số liệu tổng hợp từ finance-core-service", status_code=502)
+        except AppError:
+            raise
+        except Exception as e:
+            logger.warning("SQL aggregate fetch failed, falling back to paginated stream: %s", e)
+            return None
+
+    @staticmethod
+    async def fetch_sql_aggregate(user_id: str, from_date: Optional[str] = None, to_date: Optional[str] = None) -> Optional[Dict[str, Any]]:
+        key = (user_id, from_date or "", to_date or "")
+        inflight = _agg_inflight.get(key)
+        if inflight is None:
+            inflight = asyncio.create_task(
+                AnalyticsService._do_fetch_sql_aggregate(user_id, from_date, to_date)
+            )
+            _agg_inflight[key] = inflight
+            inflight.add_done_callback(lambda _: _agg_inflight.pop(key, None))
+        return await inflight
+
     @staticmethod
     async def _do_fetch_user_transactions(user_id: str, from_date: Optional[str], to_date: Optional[str]) -> List[Dict[str, Any]]:
         client = get_http_client()
@@ -63,7 +102,10 @@ class AnalyticsService:
                 raise AppError("FINANCE_SERVICE_ERROR", "Không thể lấy dữ liệu giao dịch từ finance-core-service", status_code=502)
             batch = resp.json().get("data", [])
             all_items.extend(batch)
-            if len(batch) < page_size or page >= 20:
+            if len(batch) < page_size:
+                break
+            if page >= 40:
+                logger.warning("User %s export reached 200,000 rows safety cap", user_id)
                 break
             page += 1
 
@@ -137,7 +179,86 @@ class AnalyticsService:
         return await _cat_inflight
 
     @staticmethod
-    def _compute_all(
+    def _build_from_sql_aggregate(
+        agg: Dict[str, Any],
+        cat_map: Dict[str, Dict[str, Any]],
+        include_insights: bool = False,
+    ) -> Dict[str, Any]:
+        total_income = Decimal(str(agg.get("total_income", 0)))
+        total_expense = Decimal(str(agg.get("total_expense", 0)))
+        net_cashflow = total_income - total_expense
+        savings_rate = round(float(net_cashflow / total_income * Decimal(100)), 2) if total_income > 0 else 0.0
+
+        summary = {
+            "total_income": float(total_income),
+            "total_expense": float(total_expense),
+            "net_cashflow": float(net_cashflow),
+            "savings_rate": savings_rate,
+            "transaction_count": int(agg.get("transaction_count", 0)),
+        }
+
+        breakdown = []
+        by_cat = agg.get("by_category", [])
+        for row in by_cat:
+            cat_id = row.get("category_id")
+            amt = Decimal(str(row.get("total_amount", 0)))
+            cat_info = cat_map.get(cat_id, {}) if cat_id else {}
+            pct = round(float(amt / total_expense * Decimal(100)), 2) if total_expense > 0 else 0.0
+            breakdown.append({
+                "category_id": cat_id,
+                "category_name": cat_info.get("name", "Chưa phân loại"),
+                "color": cat_info.get("color", "#6B7280"),
+                "icon": cat_info.get("icon", "folder"),
+                "total_amount": float(amt),
+                "percentage": pct,
+            })
+        breakdown.sort(key=lambda x: x["total_amount"], reverse=True)
+
+        by_date = agg.get("by_date", [])
+        trends = []
+        for d_row in by_date:
+            inc = float(d_row.get("income", 0))
+            exp = float(d_row.get("expense", 0))
+            trends.append({
+                "date": d_row["date"],
+                "income": inc,
+                "expense": exp,
+                "net": inc - exp,
+            })
+
+        result: Dict[str, Any] = {
+            "cashflow": summary,
+            "breakdown": breakdown,
+            "trends": trends,
+        }
+
+        if include_insights:
+            top_category = None
+            if breakdown:
+                top_b = breakdown[0]
+                top_category = {
+                    "category_id": top_b["category_id"],
+                    "category_name": top_b["category_name"],
+                    "amount": top_b["total_amount"],
+                }
+            peak_day = None
+            exp_days = [d for d in by_date if float(d.get("expense", 0)) > 0]
+            if exp_days:
+                best_d = max(exp_days, key=lambda x: float(x.get("expense", 0)))
+                peak_day = {
+                    "date": best_d["date"],
+                    "amount": float(best_d["expense"]),
+                }
+            result["insights"] = {
+                "top_category": top_category,
+                "peak_day": peak_day,
+                "total_expenses_count": int(agg.get("expense_count", 0)),
+            }
+
+        return result
+
+    @staticmethod
+    def compute_from_transactions(
         transactions: List[Dict[str, Any]],
         cat_map: Dict[str, Dict[str, Any]],
         include_insights: bool = False,
@@ -150,10 +271,12 @@ class AnalyticsService:
         )
         date_totals: Dict[str, Decimal] = defaultdict(lambda: Decimal(0))
         expense_count = 0
+        valid_tx_count = 0
 
         for t in transactions:
-            if _is_balance_adjustment(t):
+            if is_balance_adjustment(t):
                 continue
+            valid_tx_count += 1
             amt = Decimal(str(t["amount"]))
             t_type = t["type"]
             d_str = str(t["transaction_date"])[:10]
@@ -175,7 +298,7 @@ class AnalyticsService:
             "total_expense": float(total_expense),
             "net_cashflow": float(net_cashflow),
             "savings_rate": savings_rate,
-            "transaction_count": len(transactions),
+            "transaction_count": valid_tx_count,
         }
 
         breakdown = []
@@ -239,34 +362,37 @@ class AnalyticsService:
         to_date: Optional[str] = None,
         include_insights: bool = False,
     ) -> Dict[str, Any]:
-        transactions, cat_map = await asyncio.gather(
-            AnalyticsService.fetch_user_transactions(user_id, from_date, to_date),
+        agg, cat_map = await asyncio.gather(
+            AnalyticsService.fetch_sql_aggregate(user_id, from_date, to_date),
             AnalyticsService.fetch_user_category_map(user_id),
         )
-        return AnalyticsService._compute_all(transactions, cat_map, include_insights=include_insights)
+        if agg is not None:
+            return AnalyticsService._build_from_sql_aggregate(agg, cat_map, include_insights=include_insights)
+        transactions = await AnalyticsService.fetch_user_transactions(user_id, from_date, to_date)
+        return AnalyticsService.compute_from_transactions(transactions, cat_map, include_insights=include_insights)
 
     @staticmethod
     async def get_cashflow_summary(user_id: str, from_date: Optional[str] = None, to_date: Optional[str] = None) -> Dict[str, Any]:
+        agg = await AnalyticsService.fetch_sql_aggregate(user_id, from_date, to_date)
+        if agg is not None:
+            return AnalyticsService._build_from_sql_aggregate(agg, {}, include_insights=False)["cashflow"]
         transactions = await AnalyticsService.fetch_user_transactions(user_id, from_date, to_date)
-        return AnalyticsService._compute_all(transactions, {}, include_insights=False)["cashflow"]
+        return AnalyticsService.compute_from_transactions(transactions, {}, include_insights=False)["cashflow"]
 
     @staticmethod
     async def get_expense_breakdown(user_id: str, from_date: Optional[str] = None, to_date: Optional[str] = None) -> List[Dict[str, Any]]:
-        transactions, cat_map = await asyncio.gather(
-            AnalyticsService.fetch_user_transactions(user_id, from_date, to_date),
-            AnalyticsService.fetch_user_category_map(user_id),
-        )
-        return AnalyticsService._compute_all(transactions, cat_map, include_insights=False)["breakdown"]
+        ov = await AnalyticsService.get_overview(user_id, from_date, to_date, include_insights=False)
+        return ov["breakdown"]
 
     @staticmethod
     async def get_trends(user_id: str, from_date: Optional[str] = None, to_date: Optional[str] = None) -> List[Dict[str, Any]]:
+        agg = await AnalyticsService.fetch_sql_aggregate(user_id, from_date, to_date)
+        if agg is not None:
+            return AnalyticsService._build_from_sql_aggregate(agg, {}, include_insights=False)["trends"]
         transactions = await AnalyticsService.fetch_user_transactions(user_id, from_date, to_date)
-        return AnalyticsService._compute_all(transactions, {}, include_insights=False)["trends"]
+        return AnalyticsService.compute_from_transactions(transactions, {}, include_insights=False)["trends"]
 
     @staticmethod
     async def get_insights(user_id: str, from_date: Optional[str] = None, to_date: Optional[str] = None) -> Dict[str, Any]:
-        transactions, cat_map = await asyncio.gather(
-            AnalyticsService.fetch_user_transactions(user_id, from_date, to_date),
-            AnalyticsService.fetch_user_category_map(user_id),
-        )
-        return AnalyticsService._compute_all(transactions, cat_map, include_insights=True)["insights"]
+        ov = await AnalyticsService.get_overview(user_id, from_date, to_date, include_insights=True)
+        return ov["insights"]

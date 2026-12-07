@@ -11,8 +11,17 @@ logger = logging.getLogger("finance-core-service.service")
 
 class FinanceService:
     @staticmethod
-    async def create_transaction(user_id: str, payload: dict) -> dict:
-        transaction, alerts = await FinanceRepository.create_transaction_atomic(user_id, payload)
+    async def create_transaction(
+        user_id: str, payload: dict, idempotency_key: Optional[str] = None
+    ) -> dict:
+        transaction, alerts = await FinanceRepository.create_transaction_atomic(
+            user_id, payload, idempotency_key=idempotency_key
+        )
+
+        if transaction and transaction.get("attachment_id"):
+            await FinanceService._link_attachment(
+                transaction["attachment_id"], transaction["transaction_id"], user_id
+            )
 
         # Dispatch alerts AFTER DB transaction committed (NFR-03: errors caught so response never fails)
         for alert in alerts:
@@ -30,6 +39,11 @@ class FinanceService:
 
         if removed_attachment_id:
             await FinanceService._cleanup_attachment(removed_attachment_id, user_id)
+
+        if transaction.get("attachment_id"):
+            await FinanceService._link_attachment(
+                transaction["attachment_id"], transaction["transaction_id"], user_id
+            )
 
         for alert in alerts:
             await FinanceService._safe_dispatch_budget_alert(alert)
@@ -57,6 +71,19 @@ class FinanceService:
                     logger.warning(f"Failed to dispatch budget alert to notification-service: {e}")
 
     @staticmethod
+    async def _link_attachment(attachment_id: str, transaction_id: str, user_id: str):
+        try:
+            client = get_http_client()
+            await client.post(
+                f"{settings.ATTACHMENT_SERVICE_URL}/api/attachments/internal/{attachment_id}/link",
+                json={"transaction_id": transaction_id, "user_id": user_id},
+                headers={"X-Internal-Service-Key": settings.INTERNAL_SERVICE_KEY},
+                timeout=4.0,
+            )
+        except Exception as e:
+            logger.warning(f"Failed to link attachment {attachment_id} -> tx {transaction_id}: {repr(e)}")
+
+    @staticmethod
     async def _cleanup_attachment(attachment_id: str, user_id: str):
         try:
             client = get_http_client()
@@ -70,7 +97,9 @@ class FinanceService:
             logger.warning(f"Failed to clean up orphan attachment {attachment_id}: {repr(e)}")
 
     @staticmethod
-    async def create_transfer(user_id: str, payload: dict) -> dict:
+    async def create_transfer(
+        user_id: str, payload: dict, idempotency_key: Optional[str] = None
+    ) -> dict:
         vn_tz = datetime.timezone(datetime.timedelta(hours=7))
         trans_date = payload.get("transaction_date") or datetime.datetime.now(vn_tz).replace(tzinfo=None)
         amount = payload["amount"]
@@ -81,6 +110,7 @@ class FinanceService:
             amount=amount,
             note=payload.get("note", ""),
             trans_date=trans_date,
+            idempotency_key=idempotency_key,
         )
 
     @staticmethod
@@ -157,20 +187,33 @@ class FinanceService:
                     )
                     if r_cat.status_code == 200:
                         cat_name = r_cat.json().get("data", {}).get("name") or cat_name
-                except Exception:
-                    pass
+                except Exception as e:
+                    logger.debug("Category lookup during recurring notify ignored: %s", e)
             is_income = meta.get("type") == "INCOME"
             amt_str = f"{int(round(float(meta.get('amount', 0)))):,}".replace(",", ".") + " ₫"
             sign = "+" if is_income else "-"
             label = meta.get("note") or cat_name
             wallet_name = meta.get("wallet_name") or "Ví mặc định"
+
+            if meta.get("insufficient_balance"):
+                title = f"⚠️ Tạm hoãn chi định kỳ: {label}"
+                content = (
+                    f"Khoản chi định kỳ -{amt_str} chưa thể tự động hạch toán vì số dư tại {wallet_name} không đủ. "
+                    f"Hệ thống sẽ tự thực hiện lại ngay khi ví được nạp thêm số dư."
+                )
+            else:
+                title = f"Đã tự động hạch toán: {label}"
+                content = f"Khoản {'thu' if is_income else 'chi'} định kỳ {sign}{amt_str} đã được ghi nhận vào {wallet_name}."
+                if meta.get("insufficient_partial"):
+                    content += " (Một số kỳ tiếp theo đang tạm hoãn do số dư ví không còn đủ)."
+
             await client.post(
                 f"{settings.NOTIFICATION_SERVICE_URL}/api/notifications/internal/notify-user",
                 json={
                     "user_id": meta["user_id"],
                     "type": "REMINDER",
-                    "title": f"Đã tự động hạch toán: {label}",
-                    "content": f"Khoản {'thu' if is_income else 'chi'} định kỳ {sign}{amt_str} đã được ghi nhận vào {wallet_name}.",
+                    "title": title,
+                    "content": content,
                 },
                 headers={"X-Internal-Service-Key": settings.INTERNAL_SERVICE_KEY},
                 timeout=3.5,
@@ -207,8 +250,8 @@ class FinanceService:
                     executed_count += int(generated_cnt)
                     for alert in alerts:
                         await FinanceService._safe_dispatch_budget_alert(alert)
-                    if meta:
-                        await FinanceService._safe_notify_recurring_execution(meta)
+                if meta:
+                    await FinanceService._safe_notify_recurring_execution(meta)
             except Exception as e:
                 logger.warning(f"Failed executing recurring rule {rule.get('recurring_id')}: {e}")
 
