@@ -57,14 +57,16 @@ export const Settings = () => {
     ? ['profile', 'appearance', 'security', 'system']
     : ['profile', 'appearance', 'notifications', 'security'];
   const [tab, setTab] = useState(
-    requestedTab && validTabs.includes(requestedTab) ? requestedTab : 'profile'
+    requestedTab && validTabs.includes(requestedTab) ? requestedTab : (isAdmin ? 'system' : 'profile')
   ); // 'profile' | 'appearance' | 'notifications' | 'security' | 'system'
 
   useEffect(() => {
     if (requestedTab && validTabs.includes(requestedTab)) {
       setTab(requestedTab);
+    } else if (isAdmin) {
+      setTab('system');
     }
-  }, [requestedTab]);
+  }, [requestedTab, isAdmin]);
   const [fullName, setFullName] = useState(user?.full_name || '');
   const [savingProfile, setSavingProfile] = useState(false);
   const [profileSuccess, setProfileSuccess] = useState('');
