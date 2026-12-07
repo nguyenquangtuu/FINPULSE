@@ -10,3 +10,5 @@ export function getIdempotencyKey(attemptRef, payload) {
   }
   return attemptRef.current.key;
 }
+
+export const getOrCreateAttemptIdempotencyKey = getIdempotencyKey;
