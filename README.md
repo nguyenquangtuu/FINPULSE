@@ -52,6 +52,7 @@ soa/
 | Thành phần | Port (Bind cục bộ `127.0.0.1`) | Vai trò |
 | :--- | :--- | :--- |
 | `mysql` | `8552` | Chứa 5 cơ sở dữ liệu độc lập (`auth_db`, `finance_db`, `category_db`, `attachment_db`, `notification_db`) với 5 tài khoản MySQL phân quyền cô lập (`*_svc`), múi giờ `+07:00`, tự nạp snapshot demo `07-demo-snapshot.sql` |
+| `phpmyadmin` | `8080` | Giao diện web quản trị cơ sở dữ liệu MySQL trực tiếp trên trình duyệt |
 | `db-migrate` *(init)* | Không | Container khởi tạo chạy 1 lần (`run_migrations.py`) tự đồng bộ phân quyền `db_grants.sql` và toàn bộ SQL migrations lên volume MySQL hiện hữu |
 | `minio` | `9000`, `9001` | Lưu trữ đối tượng tương thích S3 cho tệp chứng từ |
 | `minio-init` *(init)* | Không | Container khởi tạo chạy 1 lần (`seed_minio.py`) tạo bucket `finance-attachments` và nạp sẵn 5 ảnh hóa đơn chứng từ mẫu |
@@ -116,6 +117,7 @@ docker compose --profile tunnel down
 - ngrok Web Inspector *(khi bật `--profile tunnel` / `start.bat`)*: `http://localhost:4040`
 - Prometheus: `http://localhost:9090`
 - Grafana: `http://localhost:3001` — Tài khoản `admin`, mật khẩu `admin`
+- phpMyAdmin (MySQL Web UI): `http://localhost:8080` — Tài khoản `root`, mật khẩu `rootpassword`
 - Mailpit Web UI: `http://localhost:8025`
 - MinIO Console: `http://localhost:9001` — Tài khoản `minioadmin`, mật khẩu `miniopassword`
 

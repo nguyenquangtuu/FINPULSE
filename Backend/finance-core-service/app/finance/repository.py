@@ -799,6 +799,94 @@ class FinanceRepository:
 
     # --- BUDGETS ---
     @staticmethod
+    def _budget_today() -> datetime.date:
+        return datetime.datetime.now(VN_TZ).date()
+
+    @staticmethod
+    def _budget_date(value: Any) -> datetime.date:
+        if isinstance(value, datetime.datetime):
+            if value.tzinfo is not None:
+                value = value.astimezone(VN_TZ)
+            return value.date()
+        if isinstance(value, datetime.date):
+            return value
+        if isinstance(value, str):
+            return datetime.date.fromisoformat(value[:10])
+        raise TypeError("Budget date must be a date or datetime")
+
+    @staticmethod
+    def get_budget_period_dates(
+        period: str, reference_date: datetime.date
+    ) -> Tuple[datetime.date, datetime.date]:
+        reference_date = FinanceRepository._budget_date(reference_date)
+
+        if period == "WEEK":
+            start_date = reference_date - datetime.timedelta(days=reference_date.weekday())
+            return start_date, start_date + datetime.timedelta(days=6)
+        if period == "MONTH":
+            start_date = reference_date.replace(day=1)
+            if reference_date.month == 12:
+                next_month = reference_date.replace(year=reference_date.year + 1, month=1, day=1)
+            else:
+                next_month = reference_date.replace(month=reference_date.month + 1, day=1)
+            return start_date, next_month - datetime.timedelta(days=1)
+        if period == "YEAR":
+            return (
+                reference_date.replace(month=1, day=1),
+                reference_date.replace(month=12, day=31),
+            )
+        raise ValueError(f"Unsupported budget period: {period}")
+
+    @staticmethod
+    def get_calendar_month_dates(
+        year: int, month: int
+    ) -> Tuple[datetime.date, datetime.date]:
+        start_date = datetime.date(year, month, 1)
+        end_date = datetime.date(year, month, calendar.monthrange(year, month)[1])
+        return start_date, end_date
+
+    @staticmethod
+    async def _ensure_budget_cycle(
+        cur,
+        budget: Dict[str, Any],
+        reference_date: datetime.date,
+        for_update: bool = True,
+    ) -> Dict[str, Any]:
+        start_date, end_date = FinanceRepository.get_budget_period_dates(
+            budget["period"], reference_date
+        )
+        await cur.execute(
+            """
+            INSERT INTO budget_cycles (
+                cycle_id, budget_id, user_id, category_id, amount_limit, period, start_date, end_date
+            ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+            ON DUPLICATE KEY UPDATE cycle_id = budget_cycles.cycle_id
+            """,
+            (
+                str(uuid.uuid4()),
+                budget["budget_id"],
+                budget["user_id"],
+                budget.get("category_id"),
+                budget["amount_limit"],
+                budget["period"],
+                start_date,
+                end_date,
+            ),
+        )
+        lock_clause = " FOR UPDATE" if for_update else ""
+        await cur.execute(
+            f"""
+            SELECT * FROM budget_cycles
+            WHERE budget_id = %s AND period = %s AND start_date = %s{lock_clause}
+            """,
+            (budget["budget_id"], budget["period"], start_date),
+        )
+        cycle = await cur.fetchone()
+        if not cycle:
+            raise RuntimeError("Unable to create or load the current budget cycle")
+        return cycle
+
+    @staticmethod
     async def fetch_user_alert_threshold(user_id: str) -> int:
         now = time.monotonic()
         cached = _threshold_cache.get(user_id)
@@ -826,21 +914,31 @@ class FinanceRepository:
         return 80
 
     @staticmethod
-    async def _reconcile_single_budget_alerts_atomic(
+    async def _reconcile_single_cycle_alerts_atomic(
         cur,
-        budget: Dict[str, Any],
+        cycle: Dict[str, Any],
         children_map: Dict[str, List[str]],
     ):
-        b_cat = budget["category_id"]
+        b_cat = cycle["category_id"]
         family_cat_ids = _get_all_descendants(b_cat, children_map) if b_cat else []
         spent = await FinanceRepository._get_spent_for_cats(
-            cur, budget["user_id"], family_cat_ids, budget["start_date"], budget["end_date"]
+            cur, cycle["user_id"], family_cat_ids, cycle["start_date"], cycle["end_date"]
         )
-        limit = Decimal(str(budget["amount_limit"]))
+        limit = Decimal(str(cycle["amount_limit"]))
         pct = float((spent / limit) * 100) if limit > 0 else 0.0
         await cur.execute(
-            "DELETE FROM budget_alerts WHERE budget_id = %s AND threshold_percent > %s",
-            (budget["budget_id"], int(pct)),
+            "DELETE FROM budget_alerts WHERE budget_id = %s AND period_start = %s AND threshold_percent > %s",
+            (cycle["budget_id"], cycle["start_date"], int(pct)),
+        )
+        await cur.execute(
+            """
+            UPDATE budget_cycles
+            SET alert_threshold_80 = CASE WHEN %s < 80 THEN FALSE ELSE alert_threshold_80 END,
+                alert_threshold_90 = CASE WHEN %s < 90 THEN FALSE ELSE alert_threshold_90 END,
+                alert_threshold_100 = CASE WHEN %s < 100 THEN FALSE ELSE alert_threshold_100 END
+            WHERE cycle_id = %s
+            """,
+            (pct, pct, pct, cycle["cycle_id"]),
         )
 
     @staticmethod
@@ -852,7 +950,8 @@ class FinanceRepository:
         hierarchy: Optional[Tuple[Dict[str, List[str]], Dict[str, str]]] = None,
     ):
         """Remove triggered alert markers whose threshold is now above actual spending percentage."""
-        date_str = trans_date.strftime("%Y-%m-%d") if isinstance(trans_date, (datetime.datetime, datetime.date)) else str(trans_date)[:10]
+        transaction_date = FinanceRepository._budget_date(trans_date)
+        today = FinanceRepository._budget_today()
         children_map, parent_map = (
             hierarchy if hierarchy is not None else await FinanceRepository.fetch_category_hierarchy()
         )
@@ -863,38 +962,42 @@ class FinanceRepository:
                 fmt = ",".join(["%s"] * len(related_cat_ids))
                 sql = f"""
                 SELECT * FROM budgets 
-                WHERE user_id = %s 
-                  AND start_date <= %s AND end_date >= %s
+                WHERE user_id = %s AND is_active = TRUE
                   AND (category_id IN ({fmt}) OR category_id IS NULL)
                 FOR UPDATE
                 """
-                params = [user_id, date_str, date_str] + related_cat_ids
+                params = [user_id] + related_cat_ids
             else:
                 sql = """
                 SELECT * FROM budgets 
-                WHERE user_id = %s 
-                  AND start_date <= %s AND end_date >= %s
+                WHERE user_id = %s AND is_active = TRUE
                   AND category_id IS NULL
                 FOR UPDATE
                 """
-                params = [user_id, date_str, date_str]
+                params = [user_id]
             await cur.execute(sql, tuple(params))
             budgets = await cur.fetchall()
 
             for b in budgets:
-                await FinanceRepository._reconcile_single_budget_alerts_atomic(cur, b, children_map)
+                current_start, _ = FinanceRepository.get_budget_period_dates(b["period"], today)
+                tx_start, _ = FinanceRepository.get_budget_period_dates(b["period"], transaction_date)
+                if tx_start != current_start:
+                    continue
+                cycle = await FinanceRepository._ensure_budget_cycle(cur, b, today, for_update=True)
+                await FinanceRepository._reconcile_single_cycle_alerts_atomic(cur, cycle, children_map)
 
     @staticmethod
     async def _check_and_update_budgets_atomic(
         conn,
         user_id: str,
         category_id: Optional[str],
-        trans_date: datetime.datetime,
+        trans_date: Any,
         hierarchy: Optional[Tuple[Dict[str, List[str]], Dict[str, str]]] = None,
         alert_threshold: Optional[int] = None,
     ) -> List[Dict[str, Any]]:
         alerts = []
-        date_str = trans_date.strftime("%Y-%m-%d") if isinstance(trans_date, (datetime.datetime, datetime.date)) else str(trans_date)[:10]
+        transaction_date = FinanceRepository._budget_date(trans_date)
+        today = FinanceRepository._budget_today()
 
         if hierarchy is not None:
             children_map, parent_map = hierarchy
@@ -909,56 +1012,74 @@ class FinanceRepository:
                 fmt = ",".join(["%s"] * len(related_cat_ids))
                 sql = f"""
                 SELECT * FROM budgets 
-                WHERE user_id = %s 
-                  AND start_date <= %s AND end_date >= %s
+                WHERE user_id = %s AND is_active = TRUE
                   AND (category_id IN ({fmt}) OR category_id IS NULL)
                 FOR UPDATE
                 """
-                params = [user_id, date_str, date_str] + related_cat_ids
+                params = [user_id] + related_cat_ids
             else:
                 sql = """
                 SELECT * FROM budgets 
-                WHERE user_id = %s 
-                  AND start_date <= %s AND end_date >= %s
+                WHERE user_id = %s AND is_active = TRUE
                   AND category_id IS NULL
                 FOR UPDATE
                 """
-                params = [user_id, date_str, date_str]
+                params = [user_id]
             await cur.execute(sql, tuple(params))
             budgets = await cur.fetchall()
 
             for b in budgets:
-                b_cat = b["category_id"]
+                current_start, _ = FinanceRepository.get_budget_period_dates(b["period"], today)
+                transaction_start, _ = FinanceRepository.get_budget_period_dates(b["period"], transaction_date)
+                if transaction_start != current_start:
+                    continue
+
+                cycle = await FinanceRepository._ensure_budget_cycle(cur, b, today, for_update=True)
+                b_cat = cycle["category_id"]
                 family_cat_ids = _get_all_descendants(b_cat, children_map) if b_cat else []
                 spent = await FinanceRepository._get_spent_for_cats(
-                    cur, user_id, family_cat_ids, b["start_date"], b["end_date"]
+                    cur, user_id, family_cat_ids, cycle["start_date"], cycle["end_date"]
                 )
 
-                limit = Decimal(str(b["amount_limit"]))
+                limit = Decimal(str(cycle["amount_limit"]))
                 pct = float((spent / limit) * 100) if limit > 0 else 0.0
 
                 await cur.execute(
-                    "SELECT threshold_percent FROM budget_alerts WHERE budget_id = %s",
-                    (b["budget_id"],),
+                    "SELECT threshold_percent FROM budget_alerts WHERE budget_id = %s AND period_start = %s",
+                    (b["budget_id"], cycle["start_date"]),
                 )
                 triggered = {r["threshold_percent"] for r in await cur.fetchall()}
 
-                candidate_thresholds = sorted({alert_threshold, *([90] if alert_threshold < 90 else []), *([100] if alert_threshold < 100 else [])})
+                candidate_thresholds = sorted(
+                    {alert_threshold, *([90] if alert_threshold < 90 else []), *([100] if alert_threshold < 100 else [])}
+                )
 
                 highest_new_threshold = None
                 for th in candidate_thresholds:
                     if pct >= th and th not in triggered:
                         await cur.execute(
-                            "INSERT IGNORE INTO budget_alerts (budget_id, threshold_percent) VALUES (%s, %s)",
-                            (b["budget_id"], th),
+                            "INSERT IGNORE INTO budget_alerts (budget_id, period_start, threshold_percent) VALUES (%s, %s, %s)",
+                            (b["budget_id"], cycle["start_date"], th),
                         )
                         highest_new_threshold = th
+
+                if pct >= 80:
+                    await cur.execute(
+                        """
+                        UPDATE budget_cycles
+                        SET alert_threshold_80 = TRUE,
+                            alert_threshold_90 = CASE WHEN %s >= 90 THEN TRUE ELSE alert_threshold_90 END,
+                            alert_threshold_100 = CASE WHEN %s >= 100 THEN TRUE ELSE alert_threshold_100 END
+                        WHERE cycle_id = %s
+                        """,
+                        (pct, pct, cycle["cycle_id"]),
+                    )
 
                 if highest_new_threshold is not None:
                     alerts.append({
                         "user_id": user_id,
                         "budget_id": b["budget_id"],
-                        "category_id": b["category_id"],
+                        "category_id": cycle["category_id"],
                         "threshold": highest_new_threshold,
                         "current_spent": float(spent),
                         "amount_limit": float(limit),
@@ -978,153 +1099,228 @@ class FinanceRepository:
                 return await cur.fetchone()
 
     @staticmethod
+    async def _populate_cycles_spending(
+        cur,
+        user_id: str,
+        cycles: List[Dict[str, Any]],
+        children_map: Dict[str, List[str]],
+    ) -> List[Dict[str, Any]]:
+        if not cycles:
+            return []
+
+        min_start = min(c["start_date"] for c in cycles)
+        max_end = max(c["end_date"] for c in cycles)
+
+        await cur.execute(
+            """
+            SELECT DATE(transaction_date) AS tx_date, category_id, COALESCE(SUM(amount), 0) AS total_spent
+            FROM transactions
+            WHERE user_id = %s AND type = 'EXPENSE' AND status = 'COMPLETED'
+              AND (note IS NULL OR note NOT LIKE '[Điều chỉnh số dư]%%')
+              AND transaction_date >= %s AND transaction_date <= %s
+            GROUP BY DATE(transaction_date), category_id
+            """,
+            (user_id, f"{min_start} 00:00:00", f"{max_end} 23:59:59"),
+        )
+        expense_rows = await cur.fetchall()
+
+        for cycle in cycles:
+            b_cat = cycle["category_id"]
+            b_start = cycle["start_date"]
+            b_end = cycle["end_date"]
+            family_set = set(_get_all_descendants(b_cat, children_map)) if b_cat else None
+
+            spent = Decimal(0)
+            for r in expense_rows:
+                tx_d = r["tx_date"]
+                if b_start <= tx_d <= b_end:
+                    if family_set is None or r["category_id"] in family_set:
+                        spent += Decimal(str(r["total_spent"]))
+
+            limit = Decimal(str(cycle["amount_limit"]))
+            cycle["spent_amount"] = spent
+            cycle["remaining_amount"] = max(Decimal(0), limit - spent)
+            cycle["percentage"] = round(float((spent / limit) * 100), 2) if limit > 0 else 0.0
+
+        return cycles
+
+    @staticmethod
     async def list_budgets(user_id: str) -> List[Dict[str, Any]]:
         children_map, _ = await FinanceRepository.fetch_category_hierarchy()
+        today = FinanceRepository._budget_today()
 
         async with db_pool.acquire() as conn:
             async with conn.cursor(aiomysql.DictCursor) as cur:
                 await cur.execute(
-                    "SELECT * FROM budgets WHERE user_id = %s ORDER BY start_date DESC",
+                    "SELECT * FROM budgets WHERE user_id = %s AND is_active = TRUE ORDER BY created_at DESC",
                     (user_id,),
                 )
-                budgets = await cur.fetchall()
-                if not budgets:
+                templates = await cur.fetchall()
+                if not templates:
                     return []
 
-                min_start = min(b["start_date"] for b in budgets)
-                max_end = max(b["end_date"] for b in budgets)
+                cycles = []
+                for template in templates:
+                    cycle = await FinanceRepository._ensure_budget_cycle(
+                        cur, template, today, for_update=False
+                    )
+                    cycles.append(cycle)
 
-                await cur.execute(
-                    """
-                    SELECT DATE(transaction_date) AS tx_date, category_id, COALESCE(SUM(amount), 0) AS total_spent
-                    FROM transactions
-                    WHERE user_id = %s AND type = 'EXPENSE' AND status = 'COMPLETED'
-                      AND (note IS NULL OR note NOT LIKE '[Điều chỉnh số dư]%%')
-                      AND transaction_date >= %s AND transaction_date <= %s
-                    GROUP BY DATE(transaction_date), category_id
-                    """,
-                    (user_id, f"{min_start} 00:00:00", f"{max_end} 23:59:59"),
+                return await FinanceRepository._populate_cycles_spending(
+                    cur, user_id, cycles, children_map
                 )
-                expense_rows = await cur.fetchall()
-
-                for b in budgets:
-                    b_cat = b["category_id"]
-                    b_start = b["start_date"]
-                    b_end = b["end_date"]
-                    family_set = set(_get_all_descendants(b_cat, children_map)) if b_cat else None
-
-                    spent = Decimal(0)
-                    for r in expense_rows:
-                        tx_d = r["tx_date"]
-                        if b_start <= tx_d <= b_end:
-                            if family_set is None or r["category_id"] in family_set:
-                                spent += Decimal(str(r["total_spent"]))
-
-                    limit = Decimal(str(b["amount_limit"]))
-                    b["spent_amount"] = spent
-                    b["remaining_amount"] = max(Decimal(0), limit - spent)
-                    b["percentage"] = round(float((spent / limit) * 100), 2) if limit > 0 else 0.0
-
-                return budgets
 
     @staticmethod
-    async def _assert_no_budget_overlap(
-        cur,
-        user_id: str,
-        category_id: Optional[str],
-        start_date: Any,
-        end_date: Any,
-        exclude_budget_id: Optional[str] = None,
-    ):
-        clauses = ["user_id = %s", "start_date <= %s", "end_date >= %s"]
-        params: List[Any] = [user_id, end_date, start_date]
-        if category_id:
-            clauses.append("category_id = %s")
-            params.append(category_id)
-        else:
-            clauses.append("category_id IS NULL")
-        if exclude_budget_id:
-            clauses.append("budget_id != %s")
-            params.append(exclude_budget_id)
-        sql = f"SELECT budget_id FROM budgets WHERE {' AND '.join(clauses)} LIMIT 1 FOR UPDATE"
-        await cur.execute(sql, tuple(params))
-        dup = await cur.fetchone()
-        if dup:
-            raise AppError(
-                "BUDGET_OVERLAP",
-                "Đã tồn tại ngân sách trùng danh mục và chồng lấn khoảng thời gian này",
-                status_code=409,
-            )
+    async def list_budget_history(
+        user_id: str, year: Optional[int] = None, month: Optional[int] = None
+    ) -> List[Dict[str, Any]]:
+        if (year is None) != (month is None):
+            raise ValueError("Both year and month are required to filter budget history")
+
+        children_map, _ = await FinanceRepository.fetch_category_hierarchy()
+        today = FinanceRepository._budget_today()
+
+        async with db_pool.acquire() as conn:
+            async with conn.cursor(aiomysql.DictCursor) as cur:
+                if year is not None and month is not None:
+                    month_start, month_end = FinanceRepository.get_calendar_month_dates(
+                        year, month
+                    )
+                    await cur.execute(
+                        """
+                        SELECT * FROM budget_cycles
+                        WHERE user_id = %s AND end_date >= %s AND end_date <= %s
+                          AND end_date < %s
+                        ORDER BY end_date DESC, created_at DESC
+                        LIMIT 100
+                        """,
+                        (user_id, month_start, month_end, today),
+                    )
+                else:
+                    await cur.execute(
+                        """
+                        SELECT * FROM budget_cycles
+                        WHERE user_id = %s AND end_date < %s
+                        ORDER BY end_date DESC, created_at DESC
+                        LIMIT 100
+                        """,
+                        (user_id, today),
+                    )
+                cycles = list(await cur.fetchall())
+                return await FinanceRepository._populate_cycles_spending(
+                    cur, user_id, cycles, children_map
+                )
 
     @staticmethod
     async def create_budget(user_id: str, payload: dict) -> Tuple[Dict[str, Any], List[Dict[str, Any]]]:
         budget_id = str(uuid.uuid4())
-        if payload["end_date"] < payload["start_date"]:
+        if payload.get("start_date") and payload.get("end_date") and payload["end_date"] < payload["start_date"]:
             raise AppError("INVALID_BUDGET_DATES", "Ngày kết thúc phải lớn hơn hoặc bằng ngày bắt đầu", status_code=400)
+
         await FinanceRepository.verify_category_ownership(user_id, payload.get("category_id"), expected_type="EXPENSE")
         category_hierarchy = await FinanceRepository.fetch_category_hierarchy()
         alert_threshold = await FinanceRepository.fetch_user_alert_threshold(user_id)
         alerts: List[Dict[str, Any]] = []
 
+        period = payload.get("period", "MONTH")
+        today = FinanceRepository._budget_today()
+        start_date, end_date = FinanceRepository.get_budget_period_dates(period, today)
+
         async with db_pool.acquire() as conn:
             await conn.begin()
             try:
                 async with conn.cursor(aiomysql.DictCursor) as cur:
-                    await FinanceRepository._assert_no_budget_overlap(
-                        cur,
-                        user_id=user_id,
-                        category_id=payload.get("category_id"),
-                        start_date=payload["start_date"],
-                        end_date=payload["end_date"],
+                    await cur.execute(
+                        """
+                        SELECT budget_id FROM budgets
+                        WHERE user_id = %s AND period = %s AND category_id <=> %s AND is_active = TRUE
+                        FOR UPDATE
+                        """,
+                        (user_id, period, payload.get("category_id")),
                     )
+                    if await cur.fetchone():
+                        raise AppError(
+                            "BUDGET_ALREADY_EXISTS",
+                            "Đã có ngân sách đang hoạt động cho danh mục và chu kỳ này",
+                            status_code=409,
+                        )
+
                     await cur.execute(
                         """
                         INSERT INTO budgets (
-                            budget_id, user_id, category_id, amount_limit, period, start_date, end_date
-                        ) VALUES (%s, %s, %s, %s, %s, %s, %s)
+                            budget_id, user_id, category_id, amount_limit, period,
+                            start_date, end_date, is_active
+                        ) VALUES (%s, %s, %s, %s, %s, %s, %s, TRUE)
                         """,
                         (
                             budget_id,
                             user_id,
                             payload.get("category_id"),
                             payload["amount_limit"],
-                            payload.get("period", "MONTH"),
-                            payload["start_date"],
-                            payload["end_date"],
+                            period,
+                            start_date,
+                            end_date,
                         ),
                     )
-                today = _vn_today()
-                if payload["start_date"] <= today <= payload["end_date"]:
-                    alerts = await FinanceRepository._check_and_update_budgets_atomic(
-                        conn,
-                        user_id=user_id,
-                        category_id=payload.get("category_id"),
-                        trans_date=today,
-                        hierarchy=category_hierarchy,
-                        alert_threshold=alert_threshold,
-                    )
+                    budget = {
+                        "budget_id": budget_id,
+                        "user_id": user_id,
+                        "category_id": payload.get("category_id"),
+                        "amount_limit": payload["amount_limit"],
+                        "period": period,
+                    }
+                    await FinanceRepository._ensure_budget_cycle(cur, budget, start_date, for_update=True)
+
+                alerts = await FinanceRepository._check_and_update_budgets_atomic(
+                    conn,
+                    user_id=user_id,
+                    category_id=payload.get("category_id"),
+                    trans_date=today,
+                    hierarchy=category_hierarchy,
+                    alert_threshold=alert_threshold,
+                )
                 await conn.commit()
+            except aiomysql.IntegrityError as e:
+                await conn.rollback()
+                if e.args and e.args[0] == 1062:
+                    raise AppError(
+                        "BUDGET_ALREADY_EXISTS",
+                        "Đã có ngân sách đang hoạt động cho danh mục và chu kỳ này",
+                        status_code=409,
+                    ) from e
+                raise
             except Exception as e:
                 await conn.rollback()
                 raise e
 
-        return await FinanceRepository.get_budget(budget_id, user_id), alerts
+        budgets = await FinanceRepository.list_budgets(user_id)
+        created = next((b for b in budgets if b["budget_id"] == budget_id), None)
+        if not created:
+            raise RuntimeError("Created budget was not returned by the budget listing")
+        return created, alerts
 
     @staticmethod
     async def update_budget(budget_id: str, user_id: str, payload: dict) -> Tuple[Dict[str, Any], List[Dict[str, Any]]]:
+        if payload.get("start_date") and payload.get("end_date") and payload["end_date"] < payload["start_date"]:
+            raise AppError("INVALID_BUDGET_DATES", "Ngày kết thúc phải lớn hơn hoặc bằng ngày bắt đầu", status_code=400)
         if "category_id" in payload and payload["category_id"]:
             await FinanceRepository.verify_category_ownership(user_id, payload["category_id"], expected_type="EXPENSE")
 
         category_hierarchy = await FinanceRepository.fetch_category_hierarchy()
         alert_threshold = await FinanceRepository.fetch_user_alert_threshold(user_id)
         alerts: List[Dict[str, Any]] = []
+        today = FinanceRepository._budget_today()
 
         async with db_pool.acquire() as conn:
             await conn.begin()
             try:
                 async with conn.cursor(aiomysql.DictCursor) as cur:
                     await cur.execute(
-                        "SELECT * FROM budgets WHERE budget_id = %s AND user_id = %s FOR UPDATE",
+                        """
+                        SELECT * FROM budgets
+                        WHERE budget_id = %s AND user_id = %s AND is_active = TRUE
+                        FOR UPDATE
+                        """,
                         (budget_id, user_id),
                     )
                     existing = await cur.fetchone()
@@ -1132,87 +1328,161 @@ class FinanceRepository:
                         await conn.rollback()
                         raise AppError("BUDGET_NOT_FOUND", "Không tìm thấy ngân sách cần cập nhật", status_code=404)
 
-                    updated_cat = payload.get("category_id") if "category_id" in payload else existing["category_id"]
-                    updated_start = payload.get("start_date") or existing["start_date"]
-                    updated_end = payload.get("end_date") or existing["end_date"]
-                    if updated_end < updated_start:
-                        raise AppError("INVALID_BUDGET_DATES", "Ngày kết thúc phải lớn hơn hoặc bằng ngày bắt đầu", status_code=400)
+                    category_id = payload.get("category_id") if "category_id" in payload else existing["category_id"]
+                    period = payload.get("period") or existing["period"]
+                    amount_limit = payload.get("amount_limit")
+                    if amount_limit is None:
+                        amount_limit = existing["amount_limit"]
 
-                    updates = []
-                    params: List[Any] = []
-                    if "category_id" in payload:
-                        updates.append("category_id = %s")
-                        params.append(payload["category_id"])
-                    if "amount_limit" in payload and payload["amount_limit"] is not None:
-                        updates.append("amount_limit = %s")
-                        params.append(payload["amount_limit"])
-                    if "period" in payload and payload["period"]:
-                        updates.append("period = %s")
-                        params.append(payload["period"])
-                    if "start_date" in payload and payload["start_date"]:
-                        updates.append("start_date = %s")
-                        params.append(payload["start_date"])
-                    if "end_date" in payload and payload["end_date"]:
-                        updates.append("end_date = %s")
-                        params.append(payload["end_date"])
-
-                    if updates:
-                        await FinanceRepository._assert_no_budget_overlap(
-                            cur,
-                            user_id=user_id,
-                            category_id=updated_cat,
-                            start_date=updated_start,
-                            end_date=updated_end,
-                            exclude_budget_id=budget_id,
-                        )
-                        if "category_id" in payload and payload["category_id"] != existing["category_id"]:
-                            await cur.execute("DELETE FROM budget_alerts WHERE budget_id = %s", (budget_id,))
-                        params.extend([budget_id, user_id])
-                        sql = f"UPDATE budgets SET {', '.join(updates)} WHERE budget_id = %s AND user_id = %s"
-                        await cur.execute(sql, tuple(params))
-
+                    if category_id != existing["category_id"] or period != existing["period"]:
                         await cur.execute(
-                            "SELECT * FROM budgets WHERE budget_id = %s AND user_id = %s",
-                            (budget_id, user_id),
+                            """
+                            SELECT budget_id FROM budgets
+                            WHERE user_id = %s AND period = %s AND category_id <=> %s
+                              AND is_active = TRUE AND budget_id != %s
+                            FOR UPDATE
+                            """,
+                            (user_id, period, category_id, budget_id),
                         )
-                        refreshed_budget = await cur.fetchone()
-                        if refreshed_budget:
-                            await FinanceRepository._reconcile_single_budget_alerts_atomic(
-                                cur, refreshed_budget, category_hierarchy[0]
+                        if await cur.fetchone():
+                            raise AppError(
+                                "BUDGET_ALREADY_EXISTS",
+                                "Đã có ngân sách đang hoạt động cho danh mục và chu kỳ này",
+                                status_code=409,
                             )
 
-                today = _vn_today()
-                if updates and updated_start <= today <= updated_end:
-                    alerts = await FinanceRepository._check_and_update_budgets_atomic(
-                        conn,
-                        user_id=user_id,
-                        category_id=updated_cat,
-                        trans_date=today,
-                        hierarchy=category_hierarchy,
-                        alert_threshold=alert_threshold,
-                    )
-                await conn.commit()
-            except Exception as e:
-                await conn.rollback()
-                raise e
+                    new_start, new_end = FinanceRepository.get_budget_period_dates(period, today)
+                    updates = ["start_date = %s", "end_date = %s"]
+                    params: List[Any] = [new_start, new_end]
+                    if "category_id" in payload:
+                        updates.append("category_id = %s")
+                        params.append(category_id)
+                    if payload.get("amount_limit") is not None:
+                        updates.append("amount_limit = %s")
+                        params.append(amount_limit)
+                    if payload.get("period") is not None:
+                        updates.append("period = %s")
+                        params.append(period)
 
-        return await FinanceRepository.get_budget(budget_id, user_id), alerts
+                    params.extend([budget_id, user_id])
+                    await cur.execute(
+                        f"UPDATE budgets SET {', '.join(updates)} WHERE budget_id = %s AND user_id = %s",
+                        tuple(params),
+                    )
+
+                    if period != existing["period"]:
+                        old_start, _ = FinanceRepository.get_budget_period_dates(existing["period"], today)
+                        await cur.execute(
+                            "DELETE FROM budget_cycles WHERE budget_id = %s AND period = %s AND end_date >= %s",
+                            (budget_id, existing["period"], today),
+                        )
+                        await cur.execute(
+                            "DELETE FROM budget_alerts WHERE budget_id = %s AND period_start = %s",
+                            (budget_id, old_start),
+                        )
+
+                    await cur.execute(
+                        "SELECT * FROM budgets WHERE budget_id = %s AND user_id = %s",
+                        (budget_id, user_id),
+                    )
+                    updated = await cur.fetchone()
+                    cycle = await FinanceRepository._ensure_budget_cycle(
+                        cur, updated, today, for_update=True
+                    )
+
+                    if category_id != existing["category_id"] or period != existing["period"]:
+                        await cur.execute(
+                            "DELETE FROM budget_alerts WHERE budget_id = %s AND period_start = %s",
+                            (budget_id, cycle["start_date"]),
+                        )
+
+                    if (
+                        category_id != existing["category_id"]
+                        or amount_limit != existing["amount_limit"]
+                        or period != existing["period"]
+                    ):
+                        await cur.execute(
+                            """
+                            UPDATE budget_cycles
+                            SET category_id = %s,
+                                amount_limit = %s,
+                                alert_threshold_80 = FALSE,
+                                alert_threshold_90 = FALSE,
+                                alert_threshold_100 = FALSE
+                            WHERE cycle_id = %s
+                            """,
+                            (category_id, amount_limit, cycle["cycle_id"]),
+                        )
+                        cycle["category_id"] = category_id
+                        cycle["amount_limit"] = amount_limit
+
+                    await FinanceRepository._reconcile_single_cycle_alerts_atomic(
+                        cur, cycle, category_hierarchy[0]
+                    )
+
+                alerts = await FinanceRepository._check_and_update_budgets_atomic(
+                    conn,
+                    user_id=user_id,
+                    category_id=category_id,
+                    trans_date=today,
+                    hierarchy=category_hierarchy,
+                    alert_threshold=alert_threshold,
+                )
+                await conn.commit()
+            except aiomysql.IntegrityError as e:
+                await conn.rollback()
+                if e.args and e.args[0] == 1062:
+                    raise AppError(
+                        "BUDGET_ALREADY_EXISTS",
+                        "Đã có ngân sách đang hoạt động cho danh mục và chu kỳ này",
+                        status_code=409,
+                    ) from e
+                raise
+            except Exception:
+                await conn.rollback()
+                raise
+
+        budgets = await FinanceRepository.list_budgets(user_id)
+        updated_budget = next((b for b in budgets if b["budget_id"] == budget_id), None)
+        if not updated_budget:
+            raise RuntimeError("Updated budget was not returned by the budget listing")
+        return updated_budget, alerts
 
     @staticmethod
     async def delete_budget(budget_id: str, user_id: str):
-        existing = await FinanceRepository.get_budget(budget_id, user_id)
-        if not existing:
-            raise AppError("BUDGET_NOT_FOUND", "Không tìm thấy ngân sách cần xóa", status_code=404)
-
+        today = FinanceRepository._budget_today()
         async with db_pool.acquire() as conn:
             await conn.begin()
             try:
-                async with conn.cursor() as cur:
-                    await cur.execute("DELETE FROM budgets WHERE budget_id = %s AND user_id = %s", (budget_id, user_id))
+                async with conn.cursor(aiomysql.DictCursor) as cur:
+                    await cur.execute(
+                        "SELECT period FROM budgets WHERE budget_id = %s AND user_id = %s AND is_active = TRUE FOR UPDATE",
+                        (budget_id, user_id),
+                    )
+                    existing = await cur.fetchone()
+                    if not existing:
+                        await conn.rollback()
+                        raise AppError("BUDGET_NOT_FOUND", "Không tìm thấy ngân sách cần xóa", status_code=404)
+
+                    cur_start, _ = FinanceRepository.get_budget_period_dates(existing["period"], today)
+                    await cur.execute(
+                        "UPDATE budgets SET is_active = FALSE WHERE budget_id = %s AND user_id = %s",
+                        (budget_id, user_id),
+                    )
+                    # Remove unfinished current cycle so recreating a budget in the same period leaves no duplicate ghost snapshot,
+                    # while keeping all completed historical cycles (end_date < today) intact.
+                    await cur.execute(
+                        "DELETE FROM budget_cycles WHERE budget_id = %s AND end_date >= %s",
+                        (budget_id, today),
+                    )
+                    await cur.execute(
+                        "DELETE FROM budget_alerts WHERE budget_id = %s AND period_start = %s",
+                        (budget_id, cur_start),
+                    )
                 await conn.commit()
-            except Exception as e:
+            except Exception:
                 await conn.rollback()
-                raise e
+                raise
 
     # --- RECURRING RULES ---
     @staticmethod
@@ -1936,7 +2206,7 @@ class FinanceRepository:
                 )
                 t_row = await cur.fetchone() or {}
 
-                await cur.execute("SELECT COUNT(*) AS active_budgets FROM budgets WHERE end_date >= CURDATE()")
+                await cur.execute("SELECT COUNT(*) AS active_budgets FROM budgets WHERE is_active = TRUE")
                 b_row = await cur.fetchone() or {}
 
                 await cur.execute("SELECT COUNT(*) AS active_recurring_rules FROM recurring_rules WHERE is_active = TRUE")
@@ -1958,6 +2228,7 @@ class FinanceRepository:
                 async with conn.cursor() as cur:
                     await cur.execute("DELETE FROM transactions WHERE user_id = %s", (user_id,))
                     tx_deleted = cur.rowcount
+                    await cur.execute("DELETE FROM budget_cycles WHERE user_id = %s", (user_id,))
                     await cur.execute("DELETE FROM budgets WHERE user_id = %s", (user_id,))
                     b_deleted = cur.rowcount
                     await cur.execute("DELETE FROM recurring_rules WHERE user_id = %s", (user_id,))
@@ -2013,7 +2284,7 @@ class FinanceRepository:
             async with conn.cursor(aiomysql.DictCursor) as cur:
                 for sql in (
                     "SELECT category_id, COUNT(*) AS cnt FROM transactions WHERE category_id IS NOT NULL AND status = 'COMPLETED' GROUP BY category_id",
-                    "SELECT category_id, COUNT(*) AS cnt FROM budgets WHERE category_id IS NOT NULL GROUP BY category_id",
+                    "SELECT category_id, COUNT(*) AS cnt FROM budgets WHERE category_id IS NOT NULL AND is_active = TRUE GROUP BY category_id",
                     "SELECT category_id, COUNT(*) AS cnt FROM recurring_rules WHERE category_id IS NOT NULL GROUP BY category_id",
                 ):
                     await cur.execute(sql)

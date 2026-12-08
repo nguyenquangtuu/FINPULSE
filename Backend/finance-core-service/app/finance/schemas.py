@@ -165,12 +165,17 @@ class BudgetCreate(BaseModel):
     category_id: Optional[str] = None # None means overall total spending budget
     amount_limit: Decimal = Field(..., gt=0)
     period: str = Field("MONTH", pattern="^(WEEK|MONTH|YEAR)$")
-    start_date: date
-    end_date: date
+    start_date: Optional[date] = None
+    end_date: Optional[date] = None
+
+    @field_validator("category_id")
+    @classmethod
+    def _chk_budget_cat_uuid(cls, v: Optional[str]) -> Optional[str]:
+        return _validate_optional_uuid(v, "Mã danh mục")
 
     @model_validator(mode="after")
     def _validate_budget_dates(self):
-        if self.end_date < self.start_date:
+        if self.start_date and self.end_date and self.end_date < self.start_date:
             raise ValueError("Ngày kết thúc ngân sách phải lớn hơn hoặc bằng ngày bắt đầu")
         return self
 
@@ -181,6 +186,11 @@ class BudgetUpdate(BaseModel):
     start_date: Optional[date] = None
     end_date: Optional[date] = None
 
+    @field_validator("category_id")
+    @classmethod
+    def _chk_budget_cat_uuid(cls, v: Optional[str]) -> Optional[str]:
+        return _validate_optional_uuid(v, "Mã danh mục")
+
     @model_validator(mode="after")
     def _validate_budget_dates(self):
         if self.start_date and self.end_date and self.end_date < self.start_date:
@@ -188,6 +198,7 @@ class BudgetUpdate(BaseModel):
         return self
 
 class BudgetResponse(BaseModel):
+    cycle_id: Optional[str] = None
     budget_id: str
     user_id: str
     category_id: Optional[str] = None

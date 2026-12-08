@@ -239,6 +239,23 @@ async def list_budgets(claims: dict = Depends(get_current_user_claims)):
     budgets = await FinanceRepository.list_budgets(claims["sub"])
     return success(data=budgets)
 
+@router.get("/budgets/history")
+async def list_budget_history(
+    claims: dict = Depends(get_current_user_claims),
+    year: Optional[int] = Query(None, ge=1, le=9999),
+    month: Optional[int] = Query(None, ge=1, le=12),
+):
+    if (year is None) != (month is None):
+        raise AppError(
+            "INVALID_HISTORY_MONTH",
+            "Cần truyền đồng thời cả năm và tháng để lọc lịch sử ngân sách",
+            status_code=400,
+        )
+    budgets = await FinanceRepository.list_budget_history(
+        claims["sub"], year=year, month=month
+    )
+    return success(data=budgets)
+
 @router.put("/budgets/{budget_id}")
 async def update_budget(
     budget_id: str,

@@ -1,8 +1,8 @@
 -- FINPULSE consolidated database schema (Database-per-Service reference & import).
 -- MySQL 8.0 | Character set: utf8mb4_unicode_ci
--- Synchronized 1:1 with all 5 production microservice schemas (16 tables total):
+-- Synchronized 1:1 with all 5 production microservice schemas (17 tables total):
 --   1. auth_db         (5 tables): users, sessions, email_otps, system_settings, admin_audit_logs
---   2. finance_db      (5 tables): wallets, recurring_rules, transactions, budgets, budget_alerts
+--   2. finance_db      (6 tables): wallets, recurring_rules, transactions, budgets, budget_cycles, budget_alerts
 --   3. category_db     (2 tables): categories, user_category_overrides
 --   4. attachment_db   (1 table) : attachments
 --   5. notification_db (3 tables): notifications, notification_preferences, system_broadcasts
@@ -11,15 +11,15 @@
 --
 -- Microservices boundary rule:
 --   * Physical FOREIGN KEY constraints are declared ONLY within the same service database
---     (10 intra-database FKs total).
+--     (11 intra-database FKs total).
 --   * Cross-service identifiers (user_id, category_id, attachment_id, transaction_id, etc.)
 --     are loose-coupled logical references enforced via REST APIs & distributed Saga workflows:
---       - auth_db.users.user_id              <- finance_db.{wallets, recurring_rules, transactions, budgets}.user_id
+--       - auth_db.users.user_id              <- finance_db.{wallets, recurring_rules, transactions, budgets, budget_cycles}.user_id
 --       - auth_db.users.user_id              <- category_db.{categories, user_category_overrides}.user_id
 --       - auth_db.users.user_id              <- attachment_db.attachments.user_id
 --       - auth_db.users.user_id              <- notification_db.{notifications, notification_preferences}.user_id
 --       - auth_db.users.email                <- auth_db.email_otps.email, notification_db.system_broadcasts.sent_by_email
---       - category_db.categories.category_id <- finance_db.{recurring_rules, transactions, budgets}.category_id
+--       - category_db.categories.category_id <- finance_db.{recurring_rules, transactions, budgets, budget_cycles}.category_id
 --       - finance_db.transactions.transaction_id <-> attachment_db.attachments.transaction_id / transactions.attachment_id
 --       - notification_db.system_broadcasts.broadcast_id <- notification_db.notifications.data->'$.broadcast_id'
 
@@ -112,7 +112,7 @@ CREATE TABLE IF NOT EXISTS admin_audit_logs (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- ============================================================================
--- 2. FINANCE CORE SERVICE DATABASE (finance_db — 5 tables)
+-- 2. FINANCE CORE SERVICE DATABASE (finance_db — 6 tables)
 -- ============================================================================
 USE finance_db;
 
@@ -193,20 +193,47 @@ CREATE TABLE IF NOT EXISTS budgets (
     category_id CHAR(36) NULL,
     amount_limit DECIMAL(15, 2) NOT NULL,
     period ENUM('WEEK', 'MONTH', 'YEAR') NOT NULL DEFAULT 'MONTH',
+    is_active BOOLEAN NOT NULL DEFAULT TRUE,
     start_date DATE NOT NULL,
     end_date DATE NOT NULL,
+    active_scope CHAR(36) GENERATED ALWAYS AS (
+        CASE WHEN is_active THEN COALESCE(category_id, '00000000-0000-0000-0000-000000000000') ELSE NULL END
+    ) STORED,
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     CONSTRAINT chk_budget_limit CHECK (amount_limit > 0),
     CONSTRAINT chk_budget_dates CHECK (end_date >= start_date),
-    INDEX idx_budget_active (user_id, start_date, end_date)
+    INDEX idx_budget_user (user_id),
+    INDEX idx_budget_active (user_id, is_active),
+    UNIQUE KEY uq_budget_active_scope (user_id, period, active_scope)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS budget_cycles (
+    cycle_id CHAR(36) PRIMARY KEY,
+    budget_id CHAR(36) NOT NULL,
+    user_id CHAR(36) NOT NULL,
+    category_id CHAR(36) NULL,
+    amount_limit DECIMAL(15, 2) NOT NULL,
+    period ENUM('WEEK', 'MONTH', 'YEAR') NOT NULL,
+    start_date DATE NOT NULL,
+    end_date DATE NOT NULL,
+    alert_threshold_80 BOOLEAN NOT NULL DEFAULT FALSE,
+    alert_threshold_90 BOOLEAN NOT NULL DEFAULT FALSE,
+    alert_threshold_100 BOOLEAN NOT NULL DEFAULT FALSE,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT chk_budget_cycle_limit CHECK (amount_limit > 0),
+    UNIQUE KEY uq_budget_cycle_period (budget_id, period, start_date),
+    INDEX idx_budget_cycle_user (user_id, end_date, start_date),
+    CONSTRAINT fk_budget_cycle_budget FOREIGN KEY (budget_id)
+        REFERENCES budgets (budget_id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS budget_alerts (
     budget_id CHAR(36) NOT NULL,
+    period_start DATE NOT NULL DEFAULT '2026-12-01',
     threshold_percent TINYINT UNSIGNED NOT NULL,
     triggered_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    PRIMARY KEY (budget_id, threshold_percent),
+    PRIMARY KEY (budget_id, period_start, threshold_percent),
     CONSTRAINT chk_alert_threshold CHECK (threshold_percent > 0 AND threshold_percent <= 100),
     CONSTRAINT fk_alert_budget FOREIGN KEY (budget_id)
         REFERENCES budgets (budget_id) ON DELETE CASCADE

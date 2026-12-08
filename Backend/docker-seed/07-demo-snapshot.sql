@@ -267,27 +267,52 @@ INSERT INTO `transactions` (`transaction_id`, `user_id`, `category_id`, `wallet_
   ('f96e95d7-aa99-4ce3-8bb4-0a7853d9a467', '9f55f596-e094-49bb-89c6-542a383b55bb', '9d760286-876a-45bf-85fb-c107901897e7', 'c02054ab-7c48-4254-b8f2-54a63b6e3fa4', NULL, NULL, 5000000.00, 'EXPENSE', '2026-12-02 10:30:00', 'Thanh toán tiền thuê nhà tháng 12', NULL, 'COMPLETED', '2026-12-02 10:30:00', '2026-12-07 10:49:32'),
   ('ff26afc3-a461-46e0-8c0e-de39ec7ef410', '0693f636-daca-4c4c-a558-f668118f2421', 'f7eb732e-f89f-4926-bc95-4f344bebc89e', '02545091-1207-48a5-b3e1-4edbe0249a8b', NULL, NULL, 235000.00, 'EXPENSE', '2026-10-27 16:40:00', 'Mua thuốc ở Long Châu', NULL, 'COMPLETED', '2026-10-27 16:40:00', '2026-12-07 10:51:40');
 
+DELETE FROM `budget_cycles`;
 DELETE FROM `budgets`;
-INSERT INTO `budgets` (`budget_id`, `user_id`, `category_id`, `amount_limit`, `period`, `start_date`, `end_date`, `created_at`, `updated_at`) VALUES
-  ('0e69e7a6-cd94-48a6-ae24-46c84fdccd6a', '9b714cd1-262a-47b8-b089-16bd1245943b', 'd8943982-80b2-495d-86fa-e8f29d0c1f7f', 3500000.00, 'MONTH', '2026-12-01', '2026-12-31', '2026-12-07 10:49:27', '2026-12-07 10:49:27'),
-  ('18de3a17-5aca-4ad8-b11a-0ebd2b3393b7', '47dda9be-3807-4363-8714-ab5d805a12bf', 'd8943982-80b2-495d-86fa-e8f29d0c1f7f', 3500000.00, 'MONTH', '2026-12-01', '2026-12-31', '2026-12-07 10:49:19', '2026-12-07 10:49:19'),
-  ('19427457-4dfc-4eb7-91fa-c1a2e7c70987', '0693f636-daca-4c4c-a558-f668118f2421', '2a0b2d41-b365-4ff7-85f9-8dbfdb7e22cc', 1000000.00, 'MONTH', '2026-12-01', '2026-12-31', '2026-12-07 10:36:08', '2026-12-07 10:36:08'),
-  ('1b981da3-70d0-45d3-a5d0-848f8645750c', 'c0a05723-aa3d-4459-801e-31b02af7fe98', 'd8943982-80b2-495d-86fa-e8f29d0c1f7f', 3500000.00, 'MONTH', '2026-12-01', '2026-12-31', '2026-12-07 10:49:28', '2026-12-07 10:49:28'),
-  ('511b6364-3647-46d0-b628-784cf7821fc1', '0693f636-daca-4c4c-a558-f668118f2421', '70f93d9a-1fe8-4fe2-bfee-5a78bace0066', 1500000.00, 'MONTH', '2026-12-01', '2026-12-31', '2026-12-07 10:36:08', '2026-12-07 10:36:08'),
-  ('73bcd993-3843-49b9-ae8e-d240993e01ba', '0693f636-daca-4c4c-a558-f668118f2421', '4321faf0-3524-4e5f-9ad4-342de2800854', 8000000.00, 'MONTH', '2026-12-01', '2026-12-31', '2026-12-07 10:36:08', '2026-12-07 10:36:08'),
-  ('92d33740-bbe8-4139-8c0d-a185028df185', 'e1d1d088-7ddb-4b88-be3b-41a1a6087592', 'd8943982-80b2-495d-86fa-e8f29d0c1f7f', 3500000.00, 'MONTH', '2026-12-01', '2026-12-31', '2026-12-07 10:49:21', '2026-12-07 10:49:21'),
-  ('99e6f698-ce3b-4d55-ae9f-a2c293f9535f', '9fba14cf-948e-4642-a137-20cf8bf369d8', 'd8943982-80b2-495d-86fa-e8f29d0c1f7f', 3500000.00, 'MONTH', '2026-12-01', '2026-12-31', '2026-12-07 10:49:24', '2026-12-07 10:49:24'),
-  ('9bdac296-c38a-4250-b406-4f5c8c255e81', '0a45a74c-2f2a-4d7e-b860-742c6f93aaa2', 'd8943982-80b2-495d-86fa-e8f29d0c1f7f', 3500000.00, 'MONTH', '2026-12-01', '2026-12-31', '2026-12-07 10:49:17', '2026-12-07 10:49:17'),
-  ('b3e94bba-3ff5-4962-9917-b41a064d4f24', 'af6bb2cd-77d9-479a-9dde-24bed2fb8fd6', 'd8943982-80b2-495d-86fa-e8f29d0c1f7f', 3500000.00, 'MONTH', '2026-12-01', '2026-12-31', '2026-12-07 10:49:31', '2026-12-07 10:49:31'),
-  ('da3fe855-6afd-4ff9-96e8-6d8174650582', '0693f636-daca-4c4c-a558-f668118f2421', 'd8943982-80b2-495d-86fa-e8f29d0c1f7f', 2500000.00, 'MONTH', '2026-12-01', '2026-12-31', '2026-12-07 10:36:08', '2026-12-07 10:36:08'),
-  ('f5d50e16-5481-4fe1-8d7f-dd8e90929530', '9f55f596-e094-49bb-89c6-542a383b55bb', 'd8943982-80b2-495d-86fa-e8f29d0c1f7f', 3500000.00, 'MONTH', '2026-12-01', '2026-12-31', '2026-12-07 10:49:33', '2026-12-07 10:49:33');
+INSERT INTO `budgets` (`budget_id`, `user_id`, `category_id`, `amount_limit`, `period`, `is_active`, `start_date`, `end_date`, `created_at`, `updated_at`) VALUES
+  ('0e69e7a6-cd94-48a6-ae24-46c84fdccd6a', '9b714cd1-262a-47b8-b089-16bd1245943b', 'd8943982-80b2-495d-86fa-e8f29d0c1f7f', 3500000.00, 'MONTH', 1, '2026-12-01', '2026-12-31', '2026-12-07 10:49:27', '2026-12-07 10:49:27'),
+  ('18de3a17-5aca-4ad8-b11a-0ebd2b3393b7', '47dda9be-3807-4363-8714-ab5d805a12bf', 'd8943982-80b2-495d-86fa-e8f29d0c1f7f', 3500000.00, 'MONTH', 1, '2026-12-01', '2026-12-31', '2026-12-07 10:49:19', '2026-12-07 10:49:19'),
+  ('19427457-4dfc-4eb7-91fa-c1a2e7c70987', '0693f636-daca-4c4c-a558-f668118f2421', '2a0b2d41-b365-4ff7-85f9-8dbfdb7e22cc', 1000000.00, 'MONTH', 1, '2026-12-01', '2026-12-31', '2026-12-07 10:36:08', '2026-12-07 10:36:08'),
+  ('1b981da3-70d0-45d3-a5d0-848f8645750c', 'c0a05723-aa3d-4459-801e-31b02af7fe98', 'd8943982-80b2-495d-86fa-e8f29d0c1f7f', 3500000.00, 'MONTH', 1, '2026-12-01', '2026-12-31', '2026-12-07 10:49:28', '2026-12-07 10:49:28'),
+  ('511b6364-3647-46d0-b628-784cf7821fc1', '0693f636-daca-4c4c-a558-f668118f2421', '70f93d9a-1fe8-4fe2-bfee-5a78bace0066', 1500000.00, 'MONTH', 1, '2026-12-01', '2026-12-31', '2026-12-07 10:36:08', '2026-12-07 10:36:08'),
+  ('73bcd993-3843-49b9-ae8e-d240993e01ba', '0693f636-daca-4c4c-a558-f668118f2421', '4321faf0-3524-4e5f-9ad4-342de2800854', 8000000.00, 'MONTH', 1, '2026-12-01', '2026-12-31', '2026-12-07 10:36:08', '2026-12-07 10:36:08'),
+  ('92d33740-bbe8-4139-8c0d-a185028df185', 'e1d1d088-7ddb-4b88-be3b-41a1a6087592', 'd8943982-80b2-495d-86fa-e8f29d0c1f7f', 3500000.00, 'MONTH', 1, '2026-12-01', '2026-12-31', '2026-12-07 10:49:21', '2026-12-07 10:49:21'),
+  ('99e6f698-ce3b-4d55-ae9f-a2c293f9535f', '9fba14cf-948e-4642-a137-20cf8bf369d8', 'd8943982-80b2-495d-86fa-e8f29d0c1f7f', 3500000.00, 'MONTH', 1, '2026-12-01', '2026-12-31', '2026-12-07 10:49:24', '2026-12-07 10:49:24'),
+  ('9bdac296-c38a-4250-b406-4f5c8c255e81', '0a45a74c-2f2a-4d7e-b860-742c6f93aaa2', 'd8943982-80b2-495d-86fa-e8f29d0c1f7f', 3500000.00, 'MONTH', 1, '2026-12-01', '2026-12-31', '2026-12-07 10:49:17', '2026-12-07 10:49:17'),
+  ('b3e94bba-3ff5-4962-9917-b41a064d4f24', 'af6bb2cd-77d9-479a-9dde-24bed2fb8fd6', 'd8943982-80b2-495d-86fa-e8f29d0c1f7f', 3500000.00, 'MONTH', 1, '2026-12-01', '2026-12-31', '2026-12-07 10:49:31', '2026-12-07 10:49:31'),
+  ('da3fe855-6afd-4ff9-96e8-6d8174650582', '0693f636-daca-4c4c-a558-f668118f2421', 'd8943982-80b2-495d-86fa-e8f29d0c1f7f', 2500000.00, 'MONTH', 1, '2026-12-01', '2026-12-31', '2026-12-07 10:36:08', '2026-12-07 10:36:08'),
+  ('f5d50e16-5481-4fe1-8d7f-dd8e90929530', '9f55f596-e094-49bb-89c6-542a383b55bb', 'd8943982-80b2-495d-86fa-e8f29d0c1f7f', 3500000.00, 'MONTH', 1, '2026-12-01', '2026-12-31', '2026-12-07 10:49:33', '2026-12-07 10:49:33');
+
+INSERT INTO `budget_cycles` (`cycle_id`, `budget_id`, `user_id`, `category_id`, `amount_limit`, `period`, `start_date`, `end_date`)
+SELECT UUID(), b.budget_id, b.user_id, b.category_id, b.amount_limit, b.period, b.start_date, b.end_date
+FROM `budgets` b;
+
+INSERT IGNORE INTO `budget_cycles` (`cycle_id`, `budget_id`, `user_id`, `category_id`, `amount_limit`, `period`, `start_date`, `end_date`)
+SELECT
+  UUID(),
+  b.budget_id,
+  b.user_id,
+  b.category_id,
+  b.amount_limit,
+  'MONTH',
+  tx_months.month_start,
+  LAST_DAY(tx_months.month_start)
+FROM `budgets` b
+JOIN (
+  SELECT DISTINCT
+    user_id,
+    STR_TO_DATE(DATE_FORMAT(transaction_date, '%Y-%m-01'), '%Y-%m-%d') AS month_start
+  FROM `transactions`
+  WHERE type = 'EXPENSE' AND status = 'COMPLETED'
+) tx_months ON tx_months.user_id = b.user_id AND tx_months.month_start < b.start_date
+WHERE b.is_active = TRUE AND b.period = 'MONTH';
 
 DELETE FROM `budget_alerts`;
-INSERT INTO `budget_alerts` (`budget_id`, `threshold_percent`, `triggered_at`) VALUES
-  ('511b6364-3647-46d0-b628-784cf7821fc1', 80, '2026-12-07 10:36:24'),
-  ('511b6364-3647-46d0-b628-784cf7821fc1', 90, '2026-12-07 10:36:24'),
-  ('511b6364-3647-46d0-b628-784cf7821fc1', 100, '2026-12-07 10:36:24'),
-  ('da3fe855-6afd-4ff9-96e8-6d8174650582', 80, '2026-12-07 10:36:26');
+INSERT INTO `budget_alerts` (`budget_id`, `period_start`, `threshold_percent`, `triggered_at`) VALUES
+  ('511b6364-3647-46d0-b628-784cf7821fc1', '2026-12-01', 80, '2026-12-07 10:36:24'),
+  ('511b6364-3647-46d0-b628-784cf7821fc1', '2026-12-01', 90, '2026-12-07 10:36:24'),
+  ('511b6364-3647-46d0-b628-784cf7821fc1', '2026-12-01', 100, '2026-12-07 10:36:24'),
+  ('da3fe855-6afd-4ff9-96e8-6d8174650582', '2026-12-01', 80, '2026-12-07 10:36:26');
 
 DELETE FROM `recurring_rules`;
 INSERT INTO `recurring_rules` (`recurring_id`, `user_id`, `wallet_id`, `category_id`, `amount`, `type`, `note`, `frequency`, `anchor_day`, `next_run_date`, `is_active`, `created_at`, `updated_at`) VALUES

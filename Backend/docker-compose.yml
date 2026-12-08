@@ -33,6 +33,22 @@ services:
     networks:
       - finpulse-net
 
+  phpmyadmin:
+    image: phpmyadmin:5.2.1
+    container_name: finpulse-phpmyadmin
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8080:80"
+    environment:
+      PMA_HOST: mysql
+      PMA_PORT: 8552
+      UPLOAD_LIMIT: 64M
+    depends_on:
+      mysql:
+        condition: service_healthy
+    networks:
+      - finpulse-net
+
   db-migrate:
     image: backend-auth-service:latest
     build:

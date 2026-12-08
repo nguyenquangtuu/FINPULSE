@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   PieChart as PieIcon,
   Plus,
@@ -6,19 +6,150 @@ import {
   Calendar,
   Trash2,
   Edit2,
-  RefreshCw,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
 } from 'lucide-react';
 import api from '../../services/api';
 import { useNotifications } from '../../contexts/NotificationContext';
 import { formatCurrency, formatDate } from '../../utils/formatters';
 import { useAuth } from '../../contexts/AuthContext';
 import { Button } from '../../components/common/Button';
-import { Input } from '../../components/common/Input';
 import { CurrencyInput } from '../../components/common/CurrencyInput';
 import { Select } from '../../components/common/Select';
 import { Modal } from '../../components/common/Modal';
 import { ConfirmModal } from '../../components/common/ConfirmModal';
 import { CardGridSkeleton } from '../../components/common/Skeleton';
+
+const getCurrentMonthValue = () => {
+  const date = new Date();
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
+};
+
+const BudgetMonthPicker = ({ value, onChange }) => {
+  const [open, setOpen] = useState(false);
+  const [activeYear, setActiveYear] = useState(() => Number(value.slice(0, 4)));
+  const pickerRef = useRef(null);
+  const triggerRef = useRef(null);
+  const currentDate = new Date();
+  const currentYear = currentDate.getFullYear();
+  const currentMonth = currentDate.getMonth() + 1;
+  const selectedYear = Number(value.slice(0, 4));
+  const selectedMonth = Number(value.slice(5, 7));
+
+  useEffect(() => {
+    if (!open) return undefined;
+
+    const handleOutsideClick = (event) => {
+      if (!pickerRef.current?.contains(event.target)) setOpen(false);
+    };
+    const handleKeyDown = (event) => {
+      if (event.key === 'Escape') {
+        setOpen(false);
+        triggerRef.current?.focus();
+      }
+    };
+
+    document.addEventListener('mousedown', handleOutsideClick);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handleOutsideClick);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [open]);
+
+  const selectMonth = (month) => {
+    onChange(`${activeYear}-${String(month).padStart(2, '0')}`);
+    setOpen(false);
+    triggerRef.current?.focus();
+  };
+
+  return (
+    <div ref={pickerRef} className="relative w-40 shrink-0">
+      <button
+        ref={triggerRef}
+        type="button"
+        aria-label={`Chọn tháng ngân sách, hiện tại Tháng ${selectedMonth}/${selectedYear}`}
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        onClick={() => {
+          setActiveYear(selectedYear);
+          setOpen((wasOpen) => !wasOpen);
+        }}
+        className={`flex h-9 w-full items-center justify-between gap-2 rounded border bg-bg-surface px-3 text-left text-xs transition-colors cursor-pointer focus:outline-none ${
+          open
+            ? 'border-accent-primary ring-2 ring-accent-primary/20'
+            : 'border-border-subtle hover:border-text-secondary/50'
+        }`}
+      >
+        <span className="truncate text-text-primary font-medium">
+          Tháng {selectedMonth}/{selectedYear}
+        </span>
+        <ChevronDown
+          className={`h-4 w-4 shrink-0 text-text-secondary transition-transform ${
+            open ? 'rotate-180 text-accent-primary' : ''
+          }`}
+        />
+      </button>
+
+      {open && (
+        <div
+          role="dialog"
+          aria-label="Chọn tháng ngân sách"
+          className="absolute left-0 sm:left-auto sm:right-0 top-full z-50 mt-2 w-64 rounded-lg border border-border-subtle bg-bg-surface p-3 shadow-xl"
+        >
+          <div className="mb-3 flex items-center justify-between">
+            <button
+              type="button"
+              aria-label="Năm trước"
+              disabled={activeYear <= 2000}
+              onClick={() => setActiveYear((year) => year - 1)}
+              className="rounded p-1.5 text-text-secondary transition-colors cursor-pointer hover:bg-bg-elevated hover:text-text-primary disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              <ChevronLeft className="h-4 w-4" />
+            </button>
+            <span className="text-sm font-semibold text-text-primary">{activeYear}</span>
+            <button
+              type="button"
+              aria-label="Năm sau"
+              disabled={activeYear >= currentYear}
+              onClick={() => setActiveYear((year) => year + 1)}
+              className="rounded p-1.5 text-text-secondary transition-colors cursor-pointer hover:bg-bg-elevated hover:text-text-primary disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              <ChevronRight className="h-4 w-4" />
+            </button>
+          </div>
+          <div className="grid grid-cols-3 gap-1.5" role="group" aria-label="Các tháng">
+            {Array.from({ length: 12 }, (_, index) => {
+              const month = index + 1;
+              const isSelected = activeYear === selectedYear && month === selectedMonth;
+              const isFuture =
+                activeYear > currentYear ||
+                (activeYear === currentYear && month > currentMonth);
+
+              return (
+                <button
+                  key={month}
+                  type="button"
+                  aria-pressed={isSelected}
+                  disabled={isFuture}
+                  onClick={() => selectMonth(month)}
+                  className={`rounded-md px-2 py-2 text-xs transition-colors cursor-pointer ${
+                    isSelected
+                      ? 'bg-accent-primary text-white font-medium'
+                      : 'text-text-primary hover:bg-bg-elevated'
+                  } disabled:cursor-not-allowed disabled:opacity-40`}
+                >
+                  Tháng {month}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
 
 export const Budgets = () => {
   const { user } = useAuth();
@@ -27,18 +158,21 @@ export const Budgets = () => {
   const [categories, setCategories] = useState([]);
   const [alertThreshold, setAlertThreshold] = useState(80);
   const [loading, setLoading] = useState(true);
-  const [activeTab, setActiveTab] = useState('ACTIVE'); // 'ACTIVE' | 'EXPIRED'
   const [modalOpen, setModalOpen] = useState(false);
   const [editingBudget, setEditingBudget] = useState(null);
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [deleting, setDeleting] = useState(false);
 
+  const [historyBudgets, setHistoryBudgets] = useState([]);
+  const [viewMonth, setViewMonth] = useState(getCurrentMonthValue);
+  const [historyLoading, setHistoryLoading] = useState(false);
+  const [historyError, setHistoryError] = useState('');
+  const historyRequestId = useRef(0);
+
   // Form states
   const [categoryId, setCategoryId] = useState('');
   const [amountLimit, setAmountLimit] = useState('');
   const [period, setPeriod] = useState('MONTH');
-  const [startDate, setStartDate] = useState('');
-  const [endDate, setEndDate] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
 
@@ -62,55 +196,8 @@ export const Budgets = () => {
     }
   };
 
-  const toLocalYMD = (d) =>
-    `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-
-  const computeEndDateForPeriod = (startYmd, targetPeriod) => {
-    if (!startYmd) return '';
-    const [y, m, d] = startYmd.split('-').map(Number);
-    if (!y || !m || !d) return '';
-    const base = new Date(y, m - 1, d);
-    if (targetPeriod === 'WEEK') {
-      return toLocalYMD(new Date(y, m - 1, d + 6));
-    }
-    if (targetPeriod === 'YEAR') {
-      return toLocalYMD(new Date(y + 1, m - 1, d - 1));
-    }
-    // MONTH: if starting on the 1st, end on last day of that month; otherwise +1 month - 1 day
-    if (base.getDate() === 1) {
-      return toLocalYMD(new Date(y, m, 0));
-    }
-    return toLocalYMD(new Date(y, m, d - 1));
-  };
-
-  const openRenewModal = (b) => {
-    setEditingBudget(null);
-    setCategoryId(b.category_id || '');
-    setAmountLimit(String(Math.round(b.amount_limit)));
-    const nextPeriod = b.period || 'MONTH';
-    setPeriod(nextPeriod);
-    const prevEnd = b.end_date ? String(b.end_date).slice(0, 10) : '';
-    let nextStart = toLocalYMD(new Date());
-    if (prevEnd) {
-      const [ey, em, ed] = prevEnd.split('-').map(Number);
-      if (ey && em && ed) {
-        nextStart = toLocalYMD(new Date(ey, em - 1, ed + 1));
-      }
-    }
-    setStartDate(nextStart);
-    setEndDate(computeEndDateForPeriod(nextStart, nextPeriod));
-    setError('');
-    setModalOpen(true);
-  };
-
   useEffect(() => {
     loadData();
-    // Default current month start & end dates (local timezone)
-    const now = new Date();
-    const firstDay = toLocalYMD(new Date(now.getFullYear(), now.getMonth(), 1));
-    const lastDay = toLocalYMD(new Date(now.getFullYear(), now.getMonth() + 1, 0));
-    setStartDate(firstDay);
-    setEndDate(lastDay);
   }, []);
 
   const openCreateModal = () => {
@@ -118,9 +205,6 @@ export const Budgets = () => {
     setCategoryId('');
     setAmountLimit('');
     setPeriod('MONTH');
-    const now = new Date();
-    setStartDate(toLocalYMD(new Date(now.getFullYear(), now.getMonth(), 1)));
-    setEndDate(toLocalYMD(new Date(now.getFullYear(), now.getMonth() + 1, 0)));
     setError('');
     setModalOpen(true);
   };
@@ -130,20 +214,51 @@ export const Budgets = () => {
     setCategoryId(b.category_id || '');
     setAmountLimit(String(Math.round(b.amount_limit)));
     setPeriod(b.period || 'MONTH');
-    setStartDate(b.start_date ? b.start_date.slice(0, 10) : '');
-    setEndDate(b.end_date ? b.end_date.slice(0, 10) : '');
     setError('');
     setModalOpen(true);
+  };
+
+  const loadHistory = async (monthValue) => {
+    const requestId = ++historyRequestId.current;
+    setHistoryLoading(true);
+    setHistoryError('');
+    setHistoryBudgets([]);
+    try {
+      const [year, month] = monthValue.split('-');
+      const response = await api.get(
+        `/api/finance/budgets/history?year=${year}&month=${Number(month)}`
+      );
+      if (requestId === historyRequestId.current) {
+        setHistoryBudgets(response.data || []);
+      }
+    } catch (err) {
+      if (requestId === historyRequestId.current) {
+        setHistoryError(err.message || 'Không thể tải lịch sử ngân sách');
+      }
+    } finally {
+      if (requestId === historyRequestId.current) {
+        setHistoryLoading(false);
+      }
+    }
+  };
+
+  const handleViewMonthChange = (monthValue) => {
+    if (!monthValue) return;
+    setViewMonth(monthValue);
+    if (monthValue === getCurrentMonthValue()) {
+      historyRequestId.current += 1;
+      setHistoryBudgets([]);
+      setHistoryError('');
+      setHistoryLoading(false);
+    } else {
+      loadHistory(monthValue);
+    }
   };
 
   const handleSaveBudget = async (e) => {
     e.preventDefault();
     if (!amountLimit || Number(amountLimit) <= 0) {
-      setError('Ngân sách phải lớn hơn 0');
-      return;
-    }
-    if (startDate && endDate && endDate < startDate) {
-      setError('Ngày kết thúc phải sau hoặc bằng ngày bắt đầu');
+      setError('Hạn mức ngân sách phải lớn hơn 0');
       return;
     }
 
@@ -154,8 +269,6 @@ export const Budgets = () => {
       category_id: categoryId || null,
       amount_limit: Number(amountLimit),
       period,
-      start_date: startDate,
-      end_date: endDate,
     };
 
     try {
@@ -166,6 +279,7 @@ export const Budgets = () => {
       }
       setModalOpen(false);
       setEditingBudget(null);
+      setViewMonth(getCurrentMonthValue());
       showToast(editingBudget ? 'Đã cập nhật ngân sách' : 'Đã lưu ngân sách');
       loadData();
     } catch (err) {
@@ -179,7 +293,7 @@ export const Budgets = () => {
     const cat = categories.find((c) => c.category_id === b.category_id);
     setDeleteTarget({
       budget_id: b.budget_id,
-      name: cat ? cat.name : 'Tổng chi tiêu',
+      name: cat ? cat.name : 'Tổng chi tiêu toàn hệ thống',
     });
   };
 
@@ -203,10 +317,37 @@ export const Budgets = () => {
     return acc;
   }, {});
 
-  const todayYmd = toLocalYMD(new Date());
-  const activeBudgets = budgets.filter((b) => String(b.end_date || '').slice(0, 10) >= todayYmd);
-  const expiredBudgets = budgets.filter((b) => String(b.end_date || '').slice(0, 10) < todayYmd);
-  const displayedBudgets = activeTab === 'EXPIRED' ? expiredBudgets : activeBudgets;
+  const currentMonthValue = getCurrentMonthValue();
+  const isCurrentMonth = viewMonth === currentMonthValue;
+  const displayedBudgets = isCurrentMonth ? budgets : historyBudgets;
+  const displayedLoading = isCurrentMonth ? loading : historyLoading;
+
+  const currentCycleLabel = (() => {
+    const now = new Date();
+    const start = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    let end = new Date(start);
+
+    if (period === 'WEEK') {
+      start.setDate(start.getDate() - ((start.getDay() + 6) % 7));
+      end = new Date(start);
+      end.setDate(start.getDate() + 6);
+    } else if (period === 'YEAR') {
+      start.setMonth(0, 1);
+      end = new Date(now.getFullYear(), 11, 31);
+    } else {
+      start.setDate(1);
+      end = new Date(now.getFullYear(), now.getMonth() + 1, 0);
+    }
+
+    const toDateString = (date) => {
+      const year = date.getFullYear();
+      const month = String(date.getMonth() + 1).padStart(2, '0');
+      const day = String(date.getDate()).padStart(2, '0');
+      return `${year}-${month}-${day}`;
+    };
+
+    return `${formatDate(toDateString(start))} – ${formatDate(toDateString(end))}`;
+  })();
 
   return (
     <div className="space-y-6">
@@ -214,75 +355,58 @@ export const Budgets = () => {
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div>
           <h1 className="text-xl font-bold tracking-tight text-text-primary">
-            Ngân sách
+            Hạn mức ngân sách
           </h1>
           <p className="text-xs text-text-secondary mt-0.5">
-            Đặt hạn mức chi tiêu và theo dõi mức sử dụng theo kỳ.
+            Chọn tháng để xem hạn mức và chi tiêu ngay tại đây.
           </p>
         </div>
-        <Button
-          variant="primary"
-          size="sm"
-          icon={Plus}
-          className="self-start sm:self-auto"
-          onClick={openCreateModal}
-        >
-          Thiết lập ngân sách mới
-        </Button>
-      </div>
-
-      {/* Period Filter Tabs */}
-      <div className="flex border-b border-border-subtle text-xs gap-5 overflow-x-auto no-scrollbar">
-        <button
-          type="button"
-          onClick={() => setActiveTab('ACTIVE')}
-          className={`pb-2.5 font-medium border-b-2 transition-colors cursor-pointer whitespace-nowrap ${
-            activeTab === 'ACTIVE'
-              ? 'border-accent-primary text-accent-primary font-semibold'
-              : 'border-transparent text-text-secondary hover:text-text-primary'
-          }`}
-        >
-          Đang hiệu lực ({activeBudgets.length})
-        </button>
-        <button
-          type="button"
-          onClick={() => setActiveTab('EXPIRED')}
-          className={`pb-2.5 font-medium border-b-2 transition-colors cursor-pointer whitespace-nowrap ${
-            activeTab === 'EXPIRED'
-              ? 'border-accent-primary text-accent-primary font-semibold'
-              : 'border-transparent text-text-secondary hover:text-text-primary'
-          }`}
-        >
-          Đã kết thúc ({expiredBudgets.length})
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <BudgetMonthPicker
+            value={viewMonth}
+            onChange={handleViewMonthChange}
+          />
+          <Button
+            variant="primary"
+            size="sm"
+            icon={Plus}
+            onClick={openCreateModal}
+          >
+            Thiết lập ngân sách mới
+          </Button>
+        </div>
       </div>
 
       {/* Budgets Grid */}
-      {loading ? (
+      {displayedLoading ? (
         <CardGridSkeleton count={3} columns={3} />
+      ) : !isCurrentMonth && historyError ? (
+        <p className="rounded-lg border border-status-negative/30 bg-status-negative/10 p-3 text-xs text-status-negative">
+          {historyError}
+        </p>
       ) : displayedBudgets.length === 0 ? (
         <div className="bg-bg-surface border border-border-subtle rounded-lg p-12 text-center">
           <PieIcon className="w-10 h-10 text-text-secondary/40 mx-auto mb-3" />
           <h3 className="text-sm font-semibold text-text-primary">
-            {activeTab === 'EXPIRED'
-              ? 'Chưa có kỳ ngân sách nào đã kết thúc'
-              : 'Chưa có ngân sách nào đang hiệu lực'}
+            {isCurrentMonth
+              ? 'Chưa có ngân sách nào được thiết lập'
+              : 'Không có kỳ ngân sách kết thúc trong tháng đã chọn'}
           </h3>
-          {activeTab !== 'EXPIRED' && (
-            <>
-              <p className="text-xs text-text-secondary mt-1 max-w-sm mx-auto">
-                Hãy đặt hạn mức chi tiêu tổng thể hoặc theo danh mục để kiểm soát tài chính tốt hơn.
-              </p>
-              <Button
-                variant="primary"
-                size="sm"
-                className="mt-4"
-                icon={Plus}
-                onClick={openCreateModal}
-              >
-                Tạo ngân sách đầu tiên
-              </Button>
-            </>
+          <p className="text-xs text-text-secondary mt-1 max-w-sm mx-auto">
+            {isCurrentMonth
+              ? 'Hãy đặt hạn mức chi tiêu tổng thể hoặc theo danh mục để kiểm soát tài chính tốt hơn.'
+              : 'Thử chọn tháng khác để xem các kỳ ngân sách đã lưu.'}
+          </p>
+          {isCurrentMonth && (
+            <Button
+              variant="primary"
+              size="sm"
+              className="mt-4"
+              icon={Plus}
+              onClick={openCreateModal}
+            >
+              Tạo ngân sách đầu tiên
+            </Button>
           )}
         </div>
       ) : (
@@ -292,11 +416,10 @@ export const Budgets = () => {
             const pct = b.percentage || 0;
             const isOver = pct >= 100;
             const isWarning = alertThreshold < 100 && pct >= alertThreshold && pct < 100;
-            const isExpired = String(b.end_date || '').slice(0, 10) < todayYmd;
 
             return (
               <div
-                key={b.budget_id}
+                key={b.cycle_id || b.budget_id}
                 className={`bg-bg-surface border rounded-lg p-5 flex flex-col justify-between transition-colors shadow-xs ${
                   isOver
                     ? 'border-status-negative/40'
@@ -313,12 +436,17 @@ export const Budgets = () => {
                           className="w-2.5 h-2.5 rounded-full shrink-0"
                           style={{ backgroundColor: cat?.color || '#3B82F6' }}
                         />
-                        <span className="truncate">{cat ? cat.name : 'Tổng chi tiêu'}</span>
+                        <span className="truncate">
+                          {cat ? cat.name : 'Tổng chi tiêu toàn hệ thống'}
+                        </span>
                       </h3>
-                      <div className="text-[11px] text-text-secondary mt-1 flex items-center gap-1">
+                      <div className="text-[11px] text-text-secondary mt-1 flex flex-wrap items-center gap-1">
                         <Calendar className="w-3 h-3 shrink-0" />
                         <span>
                           {formatDate(b.start_date)} &ndash; {formatDate(b.end_date)}
+                        </span>
+                        <span className="ml-1 rounded bg-bg-elevated px-1.5 py-0.5 text-[10px]">
+                          {b.period === 'WEEK' ? 'Tuần' : b.period === 'YEAR' ? 'Năm' : 'Tháng'}
                         </span>
                       </div>
                     </div>
@@ -336,35 +464,26 @@ export const Budgets = () => {
                         {pct}%
                       </span>
 
-                      {/* Renew, Edit & Delete Action Buttons */}
-                      <div className="flex items-center gap-0.5 sm:gap-1 pl-1.5 border-l border-border-subtle">
-                        {isExpired && (
+                      {isCurrentMonth && (
+                        <div className="flex items-center gap-0.5 sm:gap-1 pl-1.5 border-l border-border-subtle">
                           <button
                             type="button"
-                            onClick={() => openRenewModal(b)}
-                            className="text-accent-primary hover:bg-accent-primary/10 p-2 sm:p-1.5 rounded transition-colors cursor-pointer"
-                            title="Gia hạn cho kỳ tiếp theo"
+                            onClick={() => openEditModal(b)}
+                            className="text-text-secondary hover:text-accent-primary p-2 sm:p-1.5 rounded hover:bg-bg-elevated transition-colors cursor-pointer"
+                            title="Chỉnh sửa hạn mức ngân sách"
                           >
-                            <RefreshCw className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
+                            <Edit2 className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
                           </button>
-                        )}
-                        <button
-                          type="button"
-                          onClick={() => openEditModal(b)}
-                          className="text-text-secondary hover:text-accent-primary p-2 sm:p-1.5 rounded hover:bg-bg-elevated transition-colors cursor-pointer"
-                          title="Chỉnh sửa hạn mức ngân sách"
-                        >
-                          <Edit2 className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleDeleteBudget(b)}
-                          className="text-text-secondary hover:text-status-negative p-2 sm:p-1.5 rounded hover:bg-bg-elevated transition-colors cursor-pointer"
-                          title="Xóa ngân sách này"
-                        >
-                          <Trash2 className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
-                        </button>
-                      </div>
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteBudget(b)}
+                            className="text-text-secondary hover:text-status-negative p-2 sm:p-1.5 rounded hover:bg-bg-elevated transition-colors cursor-pointer"
+                            title="Xóa ngân sách này"
+                          >
+                            <Trash2 className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
+                          </button>
+                        </div>
+                      )}
                     </div>
                   </div>
 
@@ -400,7 +519,7 @@ export const Budgets = () => {
                 </div>
 
                 {/* Footer status notice */}
-                <div className="mt-3 flex items-center justify-between text-xs">
+                <div className="mt-4 pt-3 border-t border-border-subtle flex items-center justify-between text-xs">
                   <span className="text-text-secondary">
                     Còn lại:{' '}
                     <strong className="text-text-primary tabular-nums">
@@ -438,23 +557,23 @@ export const Budgets = () => {
           )}
 
           <Select
-            label="Danh mục"
+            label="Áp dụng cho danh mục"
             value={categoryId}
             onChange={(e) => setCategoryId(e.target.value)}
           >
-            <option value="">Toàn bộ chi tiêu</option>
+            <option value="">-- Toàn bộ chi tiêu (Tổng thể) --</option>
             {categories
               .filter((c) => !c.is_archived || c.category_id === categoryId)
               .map((c) => (
                 <option key={c.category_id} value={c.category_id}>
-                  {c.name}
+                  {c.parent_id ? `↳ ${c.name}` : c.name}
                 </option>
               ))}
           </Select>
 
           <CurrencyInput
             label="Hạn mức tối đa"
-            placeholder="0"
+            placeholder="Ví dụ: 3.000.000"
             value={amountLimit}
             onChange={(e) => setAmountLimit(e.target.value)}
             quickPresets
@@ -464,48 +583,27 @@ export const Budgets = () => {
           <Select
             label="Chu kỳ ngân sách"
             value={period}
-            onChange={(e) => {
-              const nextP = e.target.value;
-              setPeriod(nextP);
-              if (startDate) {
-                setEndDate(computeEndDateForPeriod(startDate, nextP));
-              }
-            }}
+            onChange={(e) => setPeriod(e.target.value)}
           >
             <option value="MONTH">Hàng tháng</option>
             <option value="WEEK">Hàng tuần</option>
             <option value="YEAR">Hàng năm</option>
           </Select>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <Input
-              label="Từ ngày"
-              type="date"
-              value={startDate}
-              onChange={(e) => {
-                const nextStart = e.target.value;
-                setStartDate(nextStart);
-                if (nextStart) {
-                  setEndDate(computeEndDateForPeriod(nextStart, period));
-                }
-              }}
-              required
-            />
-            <Input
-              label="Đến ngày"
-              type="date"
-              value={endDate}
-              onChange={(e) => setEndDate(e.target.value)}
-              required
-            />
+          <div className="rounded-lg border border-border-subtle bg-bg-elevated px-3 py-2.5">
+            <p className="text-[11px] text-text-secondary">Kỳ hiện tại áp dụng</p>
+            <p className="mt-0.5 text-sm font-semibold text-text-primary">{currentCycleLabel}</p>
+            <p className="mt-1 text-[11px] text-text-secondary">
+              Kỳ tự cập nhật theo tuần, tháng hoặc năm; bạn không cần sửa ngày.
+            </p>
           </div>
 
-          <div className="flex items-center justify-end gap-2 pt-2">
+          <div className="flex items-center justify-end gap-2 pt-3 border-t border-border-subtle">
             <Button type="button" variant="secondary" onClick={() => setModalOpen(false)}>
               Hủy
             </Button>
             <Button type="submit" variant="primary" loading={submitting}>
-              {editingBudget ? 'Lưu thay đổi' : 'Lưu ngân sách'}
+              {editingBudget ? 'Cập nhật ngân sách' : 'Lưu ngân sách'}
             </Button>
           </div>
         </form>

@@ -478,11 +478,10 @@ export const AdminUsers = () => {
                                   target: u,
                                 })
                               }
-                              className={`p-1 rounded transition-colors cursor-pointer mr-1 ${
-                                isLocked
-                                  ? 'text-text-secondary hover:text-status-positive hover:bg-emerald-500/10'
-                                  : 'text-text-secondary hover:text-accent-primary hover:bg-accent-primary/10'
-                              }`}
+                              className={`p-1 rounded transition-colors cursor-pointer mr-1 ${isLocked
+                                ? 'text-text-secondary hover:text-status-positive hover:bg-emerald-500/10'
+                                : 'text-text-secondary hover:text-accent-primary hover:bg-accent-primary/10'
+                                }`}
                               title={isLocked ? 'Mở khóa tài khoản' : 'Khóa tài khoản'}
                             >
                               {isLocked ? <Unlock className="w-4 h-4" /> : <Lock className="w-4 h-4" />}

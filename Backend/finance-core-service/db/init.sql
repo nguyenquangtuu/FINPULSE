@@ -77,20 +77,46 @@ CREATE TABLE IF NOT EXISTS budgets (
     category_id CHAR(36) NULL,
     amount_limit DECIMAL(15, 2) NOT NULL,
     period ENUM('WEEK', 'MONTH', 'YEAR') NOT NULL DEFAULT 'MONTH',
+    is_active BOOLEAN NOT NULL DEFAULT TRUE,
     start_date DATE NOT NULL,
     end_date DATE NOT NULL,
+    active_scope CHAR(36) GENERATED ALWAYS AS (
+        CASE WHEN is_active THEN COALESCE(category_id, '00000000-0000-0000-0000-000000000000') ELSE NULL END
+    ) STORED,
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     CONSTRAINT chk_budget_limit CHECK (amount_limit > 0),
     CONSTRAINT chk_budget_dates CHECK (end_date >= start_date),
-    INDEX idx_budget_active (user_id, start_date, end_date)
+    INDEX idx_budget_user (user_id),
+    INDEX idx_budget_active (user_id, is_active),
+    UNIQUE KEY uq_budget_active_scope (user_id, period, active_scope)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS budget_cycles (
+    cycle_id CHAR(36) PRIMARY KEY,
+    budget_id CHAR(36) NOT NULL,
+    user_id CHAR(36) NOT NULL,
+    category_id CHAR(36) NULL,
+    amount_limit DECIMAL(15, 2) NOT NULL,
+    period ENUM('WEEK', 'MONTH', 'YEAR') NOT NULL,
+    start_date DATE NOT NULL,
+    end_date DATE NOT NULL,
+    alert_threshold_80 BOOLEAN NOT NULL DEFAULT FALSE,
+    alert_threshold_90 BOOLEAN NOT NULL DEFAULT FALSE,
+    alert_threshold_100 BOOLEAN NOT NULL DEFAULT FALSE,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT chk_budget_cycle_limit CHECK (amount_limit > 0),
+    UNIQUE KEY uq_budget_cycle_period (budget_id, period, start_date),
+    INDEX idx_budget_cycle_user (user_id, end_date, start_date),
+    CONSTRAINT fk_budget_cycle_budget FOREIGN KEY (budget_id) REFERENCES budgets (budget_id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS budget_alerts (
     budget_id CHAR(36) NOT NULL,
+    period_start DATE NOT NULL DEFAULT '2026-12-01',
     threshold_percent TINYINT UNSIGNED NOT NULL,
     triggered_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    PRIMARY KEY (budget_id, threshold_percent),
+    PRIMARY KEY (budget_id, period_start, threshold_percent),
     CONSTRAINT chk_alert_threshold CHECK (threshold_percent > 0 AND threshold_percent <= 100),
     CONSTRAINT fk_alert_budget FOREIGN KEY (budget_id) REFERENCES budgets (budget_id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

@@ -50,7 +50,7 @@ echo.
 :clean_host_ports
 set "DEV_CONFLICT="
 set "FP_PORTS_TMP=%TEMP%\soa_dev_ports_%RANDOM%.txt"
-powershell -NoProfile -Command "$ports = @(3000,3001,4040,8000,8001,8002,8003,8004,8005,8007,8025,8552,9000,9001,9090,1025); $conns = Get-NetTCPConnection -LocalPort $ports -State Listen -ErrorAction SilentlyContinue; $items = foreach ($c in $conns) { $pr = Get-Process -Id $c.OwningProcess -ErrorAction SilentlyContinue; if ($pr -and $pr.ProcessName -notmatch 'docker|com\.docker|vpnkit|wslrelay') { $pr.ProcessName + ':' + $c.LocalPort } }; $uniq = $items | Select-Object -Unique; if ($uniq) { [IO.File]::WriteAllText($env:FP_PORTS_TMP, ($uniq -join ', ')) }"
+powershell -NoProfile -Command "$ports = @(3000,3001,4040,8000,8001,8002,8003,8004,8005,8007,8025,8080,8552,9000,9001,9090,1025); $conns = Get-NetTCPConnection -LocalPort $ports -State Listen -ErrorAction SilentlyContinue; $items = foreach ($c in $conns) { $pr = Get-Process -Id $c.OwningProcess -ErrorAction SilentlyContinue; if ($pr -and $pr.ProcessName -notmatch 'docker|com\.docker|vpnkit|wslrelay') { $pr.ProcessName + ':' + $c.LocalPort } }; $uniq = $items | Select-Object -Unique; if ($uniq) { [IO.File]::WriteAllText($env:FP_PORTS_TMP, ($uniq -join ', ')) }"
 if exist "%FP_PORTS_TMP%" (
     set /p DEV_CONFLICT=<"%FP_PORTS_TMP%"
     del /q "%FP_PORTS_TMP%" >nul 2>&1
@@ -78,12 +78,21 @@ if not defined BUILD_FLAG (
 )
 
 set "PROFILE_FLAG="
+set "NGROK_MODE=NONE"
 if "%USE_LOCAL_NGROK%"=="1" (
     where ngrok >nul 2>&1
-    if errorlevel 1 (
-        echo [CANH BAO] Chua cai ngrok CLI tren may local. Chi khoi dong localhost.
-    ) else (
+    if not errorlevel 1 (
+        set "NGROK_MODE=LOCAL"
         echo [INFO] Se mo ngrok http 3000 sau khi khoi dong Docker...
+    ) else (
+        powershell -NoProfile -Command "$c = Get-Content 'Backend\.env' -ErrorAction SilentlyContinue; if ($c | Where-Object { $_ -match '^NGROK_AUTHTOKEN=\S+' }) { exit 0 } else { exit 1 }"
+        if not errorlevel 1 (
+            set "NGROK_MODE=DOCKER"
+            set "PROFILE_FLAG=--profile tunnel"
+            echo [INFO] Khong tim thay ngrok CLI local - su dung container finpulse-ngrok...
+        ) else (
+            echo [CANH BAO] Chua cai ngrok CLI tren may local va chua co NGROK_AUTHTOKEN trong Backend\.env. Chi khoi dong localhost.
+        )
     )
 )
 
@@ -122,7 +131,18 @@ if errorlevel 1 (
 popd
 
 set "NGROK_PUBLIC_URL="
-if not "%HAS_NGROK_TOKEN%"=="1" goto :show_info
+if "%NGROK_MODE%"=="NONE" goto :show_info
+
+if "%NGROK_MODE%"=="LOCAL" (
+    powershell -NoProfile -Command "try { $r = Invoke-RestMethod -Uri 'http://127.0.0.1:4040/api/tunnels' -TimeoutSec 1 -ErrorAction Stop; if ($r.tunnels.Count -gt 0) { exit 0 } } catch {}; exit 1"
+    if errorlevel 1 (
+        echo [3/3] Dang khoi dong Ngrok Tunnel ^(cong 3000^)...
+        start "FINPULSE Ngrok Tunnel" /min ngrok http 3000
+    ) else (
+        echo [3/3] Ngrok Tunnel dang chay san tren cong 4040...
+    )
+)
+
 set "FP_URL_TMP=%TEMP%\soa_ngrok_url_%RANDOM%.txt"
 powershell -NoProfile -Command "$url = ''; for ($i = 0; $i -lt 15; $i++) { try { $r = Invoke-RestMethod -Uri 'http://127.0.0.1:4040/api/tunnels' -TimeoutSec 2 -ErrorAction Stop; $t = $r.tunnels | Where-Object { $_.proto -eq 'https' } | Select-Object -First 1; if (-not $t) { $t = $r.tunnels | Select-Object -First 1 }; if ($t -and $t.public_url) { $url = $t.public_url; break } } catch {}; Start-Sleep -Seconds 1 }; if ($url) { [IO.File]::WriteAllText($env:FP_URL_TMP, $url) }"
 if exist "%FP_URL_TMP%" (
@@ -139,7 +159,7 @@ if defined NGROK_PUBLIC_URL (
     echo   * Public Internet ^(ngrok^) : %NGROK_PUBLIC_URL%
     echo   * Ngrok Web Inspector     : http://localhost:4040
 ) else (
-    if "%HAS_NGROK_TOKEN%"=="1" (
+    if not "%NGROK_MODE%"=="NONE" (
         echo   * Public Internet ^(ngrok^) : Xem tai http://localhost:4040
     ) else (
         echo   * Public Internet ^(ngrok^) : Tat ^(chay cuc bo^)
@@ -149,13 +169,18 @@ echo   * Web App ^(Frontend^)      : http://localhost:3000
 echo   * API Gateway             : http://localhost:8000
 echo   * Mailpit ^(Xem Email OTP^) : http://localhost:8025
 echo   * MinIO Console           : http://localhost:9001  ^(minioadmin / miniopassword^)
+echo   * phpMyAdmin ^(MySQL UI^)   : http://localhost:8080  ^(root / rootpassword^)
 echo   * Prometheus / Grafana    : http://localhost:9090  ^|  http://localhost:3001
 echo   * Build lai khi doi code  : start.bat build
 echo   * Dung ^& don he thong     : start.bat stop
 echo ======================================================================
 echo.
 if "%NO_WAIT%"=="1" exit /b 0
-start "" "http://localhost:3000"
+if defined NGROK_PUBLIC_URL (
+    start "" "%NGROK_PUBLIC_URL%"
+) else (
+    start "" "http://localhost:3000"
+)
 pause
 exit /b 0
 
