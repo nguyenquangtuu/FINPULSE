@@ -24,6 +24,10 @@ import { Modal } from '../../components/common/Modal';
 import { ConfirmModal } from '../../components/common/ConfirmModal';
 import { MobileCardsSkeleton, TableRowsSkeleton } from '../../components/common/Skeleton';
 
+// Tạm ẩn chức năng "Thêm người dùng" trên giao diện Admin (người dùng tự đăng ký qua OTP).
+// Backend API POST /api/auth/admin/users vẫn giữ nguyên; đổi thành true để bật lại.
+const ENABLE_ADMIN_CREATE_USER = false;
+
 export const AdminUsers = () => {
   const { user: currentUser } = useAuth();
   const navigate = useNavigate();
@@ -230,21 +234,23 @@ export const AdminUsers = () => {
             Quản lý tài khoản, phân quyền và kiểm soát phiên truy cập.
           </p>
         </div>
-        <Button
-          variant="primary"
-          size="sm"
-          icon={Plus}
-          className="self-start sm:self-auto"
-          onClick={() => {
-            setCreateError('');
-            setNewFullName('');
-            setNewEmail('');
-            setNewRole('USER');
-            setCreateOpen(true);
-          }}
-        >
-          Thêm người dùng
-        </Button>
+        {ENABLE_ADMIN_CREATE_USER && (
+          <Button
+            variant="primary"
+            size="sm"
+            icon={Plus}
+            className="self-start sm:self-auto"
+            onClick={() => {
+              setCreateError('');
+              setNewFullName('');
+              setNewEmail('');
+              setNewRole('USER');
+              setCreateOpen(true);
+            }}
+          >
+            Thêm người dùng
+          </Button>
+        )}
       </div>
 
       {/* Filter & Search Bar */}
@@ -535,7 +541,7 @@ export const AdminUsers = () => {
 
       {/* Create User Modal */}
       <Modal
-        isOpen={createOpen}
+        isOpen={ENABLE_ADMIN_CREATE_USER && createOpen}
         onClose={() => setCreateOpen(false)}
         title="Thêm người dùng"
       >
