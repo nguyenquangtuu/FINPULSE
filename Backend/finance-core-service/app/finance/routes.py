@@ -12,6 +12,7 @@ from app.finance.schemas import (
     WalletUpdate,
     WalletAdjustBalance,
     TransferCreate,
+    InternalWalletIntegrationLinkRequest,
 )
 from app.finance.service import FinanceService
 from app.finance.repository import FinanceRepository
@@ -191,7 +192,7 @@ async def archive_wallet(
     wallet_id: str,
     claims: dict = Depends(get_current_user_claims),
 ):
-    archived = await FinanceRepository.archive_wallet(wallet_id, claims["sub"])
+    archived = await FinanceService.archive_wallet_with_cascade(wallet_id, claims["sub"], cascade_to_integration=True)
     if not archived:
         raise AppError("WALLET_NOT_FOUND", "Không tìm thấy ví", status_code=404)
     return success(message="Lưu trữ ví thành công")
@@ -380,3 +381,22 @@ async def get_user_analytics_aggregate_internal(
         to_date=to_date,
     )
     return success(data=agg)
+
+
+@router.post("/internal/wallets/link-integration", dependencies=[Depends(verify_internal_key)])
+async def link_integration_wallet_internal(payload: InternalWalletIntegrationLinkRequest):
+    wallet = await FinanceRepository.link_integration_wallet_atomic(payload.model_dump())
+    return success(data=wallet, message="Đã liên kết ví với ứng dụng tích hợp")
+
+
+@router.delete("/internal/wallets/{wallet_id}/cascade-unlink", dependencies=[Depends(verify_internal_key)])
+async def cascade_unlink_wallet_internal(
+    wallet_id: str,
+    user_id: str = Query(...),
+):
+    archived = await FinanceService.archive_wallet_with_cascade(
+        wallet_id=wallet_id,
+        user_id=user_id,
+        cascade_to_integration=False,
+    )
+    return success(data={"archived": archived}, message="Đã xóa/lưu trữ ví theo liên kết ứng dụng")

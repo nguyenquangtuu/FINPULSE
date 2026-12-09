@@ -15,11 +15,14 @@ CREATE TABLE IF NOT EXISTS wallets (
     icon VARCHAR(50) NULL,
     color VARCHAR(20) NULL,
     account_number VARCHAR(32) NULL,
+    linked_app_id VARCHAR(60) NULL,
+    linked_connection_id CHAR(36) NULL,
     is_default BOOLEAN NOT NULL DEFAULT FALSE,
     status ENUM('ACTIVE', 'ARCHIVED') NOT NULL DEFAULT 'ACTIVE',
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     CONSTRAINT chk_wallet_name CHECK (CHAR_LENGTH(TRIM(name)) > 0),
+    UNIQUE KEY uq_wallet_linked_conn (linked_connection_id),
     INDEX idx_wallet_status (user_id, status)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 

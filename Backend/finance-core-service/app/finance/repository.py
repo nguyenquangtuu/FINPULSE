@@ -1964,22 +1964,34 @@ class FinanceRepository:
         return await FinanceRepository.get_wallet(wallet_id, user_id)
 
     @staticmethod
-    async def archive_wallet(wallet_id: str, user_id: str) -> bool:
+    async def archive_wallet(wallet_id: str, user_id: str) -> Optional[Dict[str, Any]]:
         async with db_pool.acquire() as conn:
             await conn.begin()
             try:
                 async with conn.cursor(aiomysql.DictCursor) as cur:
                     await cur.execute(
-                        "SELECT wallet_id, is_default FROM wallets WHERE wallet_id = %s AND user_id = %s FOR UPDATE",
+                        """
+                        SELECT wallet_id, is_default, linked_app_id, linked_connection_id
+                        FROM wallets
+                        WHERE wallet_id = %s AND user_id = %s
+                        FOR UPDATE
+                        """,
                         (wallet_id, user_id),
                     )
                     existing = await cur.fetchone()
                     if not existing:
                         await conn.rollback()
-                        return False
+                        return None
                     was_default = bool(existing.get("is_default"))
                     await cur.execute(
-                        "UPDATE wallets SET status = 'ARCHIVED', is_default = FALSE WHERE wallet_id = %s AND user_id = %s",
+                        """
+                        UPDATE wallets
+                        SET status = 'ARCHIVED',
+                            is_default = FALSE,
+                            linked_app_id = NULL,
+                            linked_connection_id = NULL
+                        WHERE wallet_id = %s AND user_id = %s
+                        """,
                         (wallet_id, user_id),
                     )
                     if was_default:
@@ -1994,10 +2006,92 @@ class FinanceRepository:
                                 (next_def["wallet_id"], user_id),
                             )
                 await conn.commit()
-                return True
+                return existing
             except Exception as e:
                 await conn.rollback()
                 raise e
+
+    @staticmethod
+    async def link_integration_wallet_atomic(payload: dict) -> Dict[str, Any]:
+        user_id = payload["user_id"]
+        connection_id = payload["connection_id"]
+        app_id = payload["app_id"]
+        target_wallet_id = payload.get("target_wallet_id")
+        account_number = (payload.get("account_number") or "")[:32] or None
+
+        async with db_pool.acquire() as conn:
+            await conn.begin()
+            try:
+                async with conn.cursor(aiomysql.DictCursor) as cur:
+                    if target_wallet_id:
+                        await cur.execute(
+                            """
+                            SELECT * FROM wallets
+                            WHERE wallet_id = %s AND user_id = %s AND status = 'ACTIVE'
+                            FOR UPDATE
+                            """,
+                            (target_wallet_id, user_id),
+                        )
+                        existing = await cur.fetchone()
+                        if not existing:
+                            raise AppError("WALLET_NOT_FOUND", "Không tìm thấy ví đích cần gắn liên kết", status_code=404)
+                        if existing.get("linked_connection_id"):
+                            raise AppError(
+                                "WALLET_ALREADY_LINKED",
+                                "Ví này đang được liên kết với một kết nối ứng dụng khác",
+                                status_code=409,
+                            )
+                        await cur.execute(
+                            """
+                            UPDATE wallets
+                            SET linked_app_id = %s,
+                                linked_connection_id = %s,
+                                icon = COALESCE(%s, icon),
+                                account_number = COALESCE(%s, account_number)
+                            WHERE wallet_id = %s AND user_id = %s
+                            """,
+                            (app_id, connection_id, payload.get("icon"), account_number, target_wallet_id, user_id),
+                        )
+                        wallet_id = target_wallet_id
+                    else:
+                        wallet_id = str(uuid.uuid4())
+                        init_bal = Decimal(str(payload.get("initial_balance", 0)))
+                        await cur.execute(
+                            "SELECT COUNT(*) AS cnt FROM wallets WHERE user_id = %s AND status = 'ACTIVE'",
+                            (user_id,),
+                        )
+                        cnt_row = await cur.fetchone()
+                        make_default = int((cnt_row or {}).get("cnt") or 0) == 0
+                        await cur.execute(
+                            """
+                            INSERT INTO wallets (
+                                wallet_id, user_id, name, wallet_type, balance,
+                                initial_balance, currency, icon, color, account_number,
+                                linked_app_id, linked_connection_id, is_default, status
+                            ) VALUES (%s, %s, %s, %s, %s, %s, 'VND', %s, %s, %s, %s, %s, %s, 'ACTIVE')
+                            """,
+                            (
+                                wallet_id,
+                                user_id,
+                                payload["name"],
+                                payload.get("wallet_type", "BANK"),
+                                init_bal,
+                                init_bal,
+                                payload.get("icon", "Building2"),
+                                payload.get("color", "#2563EB"),
+                                account_number,
+                                app_id,
+                                connection_id,
+                                make_default,
+                            ),
+                        )
+                await conn.commit()
+            except Exception:
+                await conn.rollback()
+                raise
+        created = await FinanceRepository.get_wallet(wallet_id, user_id)
+        assert created is not None
+        return created
 
     @staticmethod
     async def restore_wallet(wallet_id: str, user_id: str) -> Optional[Dict[str, Any]]:

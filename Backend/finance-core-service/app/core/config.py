@@ -35,6 +35,7 @@ class Settings(BaseSettings):
     NOTIFICATION_SERVICE_URL: str = "http://notification-service:8007"
     CATEGORY_SERVICE_URL: str = "http://category-service:8003"
     ATTACHMENT_SERVICE_URL: str = "http://attachment-service:8005"
+    INTEGRATION_SERVICE_URL: str = "http://integration-service:8008"
 
     @model_validator(mode="after")
     def _validate_required_secrets(self):

@@ -125,6 +125,24 @@ class FinanceService:
         }
 
     @staticmethod
+    async def archive_wallet_with_cascade(wallet_id: str, user_id: str, cascade_to_integration: bool = True) -> bool:
+        archived_row = await FinanceRepository.archive_wallet(wallet_id, user_id)
+        if not archived_row:
+            return False
+        if cascade_to_integration and (archived_row.get("linked_connection_id") or archived_row.get("linked_app_id")):
+            try:
+                client = get_http_client()
+                await client.delete(
+                    f"{settings.INTEGRATION_SERVICE_URL}/api/integrations/internal/connections/by-wallet/{wallet_id}",
+                    params={"user_id": user_id},
+                    headers={"X-Internal-Service-Key": settings.INTERNAL_SERVICE_KEY},
+                    timeout=5.0,
+                )
+            except Exception as exc:
+                logger.warning("Failed to cascade wallet deletion %s to integration-service: %s", wallet_id, exc)
+        return True
+
+    @staticmethod
     async def _dispatch_budget_alert(alert: dict):
         # Fetch category name from category-service if category_id exists
         category_name = "Tổng chi tiêu toàn hệ thống"

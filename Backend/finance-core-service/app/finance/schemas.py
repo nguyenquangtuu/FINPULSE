@@ -150,9 +150,24 @@ class WalletResponse(BaseModel):
     icon: Optional[str] = None
     color: Optional[str] = None
     account_number: Optional[str] = None
+    linked_app_id: Optional[str] = None
+    linked_connection_id: Optional[str] = None
     is_default: bool
     status: str
     created_at: Optional[datetime] = None
+
+
+class InternalWalletIntegrationLinkRequest(BaseModel):
+    user_id: str
+    connection_id: str
+    app_id: str
+    target_wallet_id: Optional[str] = None
+    name: str = Field(..., min_length=1, max_length=100)
+    wallet_type: str = Field("BANK", pattern="^(CASH|BANK|E_WALLET|SAVINGS|OTHER)$")
+    icon: Optional[str] = "Building2"
+    color: Optional[str] = "#2563EB"
+    account_number: Optional[str] = None
+    initial_balance: Decimal = Field(Decimal(0), ge=0)
 
 class TransferCreate(BaseModel):
     from_wallet_id: str
