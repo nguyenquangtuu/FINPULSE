@@ -16,4 +16,7 @@ GRANT SELECT, INSERT, UPDATE, DELETE, CREATE, ALTER, INDEX, REFERENCES ON attach
 CREATE USER IF NOT EXISTS 'notification_svc'@'%' IDENTIFIED BY 'finpulse_notification_db_pass_2026';
 GRANT SELECT, INSERT, UPDATE, DELETE, CREATE, ALTER, INDEX, REFERENCES ON notification_db.* TO 'notification_svc'@'%';
 
+CREATE USER IF NOT EXISTS 'integration_svc'@'%' IDENTIFIED BY 'finpulse_integration_db_pass_2026';
+GRANT SELECT, INSERT, UPDATE, DELETE, CREATE, ALTER, INDEX, REFERENCES ON integration_db.* TO 'integration_svc'@'%';
+
 FLUSH PRIVILEGES;

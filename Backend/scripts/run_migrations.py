@@ -17,6 +17,11 @@ MIGRATION_DIRS = [
     "category-service/db/migrations",
     "attachment-service/db/migrations",
     "notification-service/db/migrations",
+    "integration-service/db/migrations",
+]
+
+BOOTSTRAP_SQL_FILES = [
+    "integration-service/db/init.sql",
 ]
 
 EXTRA_IDEMPOTENT_SQL = """
@@ -104,6 +109,13 @@ def run_migrations() -> int:
     applied = 0
     try:
         with conn.cursor() as cur:
+            for rel_boot in BOOTSTRAP_SQL_FILES:
+                bfile = root_dir / rel_boot
+                if bfile.exists():
+                    for stmt in _split_sql_statements(bfile.read_text(encoding="utf-8")):
+                        cur.execute(stmt)
+                    print(f"[db-migrate] Bootstrapped {rel_boot}")
+
             grants_file = root_dir / "scripts/db_grants.sql"
             if grants_file.exists():
                 for stmt in _split_sql_statements(grants_file.read_text(encoding="utf-8")):
