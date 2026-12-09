@@ -56,6 +56,7 @@ SERVICE_ROUTES = {
     "/api/analytics": settings.ANALYTICS_SERVICE_URL,
     "/api/attachments": settings.ATTACHMENT_SERVICE_URL,
     "/api/notifications": settings.NOTIFICATION_SERVICE_URL,
+    "/api/integrations": settings.INTEGRATION_SERVICE_URL,
 }
 
 # Bounded LRU cache + singleflight for live account/session revocation checks
@@ -338,6 +339,7 @@ async def gateway_auth_and_proxy_middleware(request: Request, call_next):
         norm_path in PUBLIC_EXACT_PATHS
         or norm_path.startswith("/docs/")
         or (request.method == "GET" and norm_path.startswith("/api/attachments/") and norm_path.endswith("/view"))
+        or (request.method == "GET" and norm_path.startswith("/api/integrations/apps/") and norm_path.endswith("/logo"))
     )
     injected_headers = {
         "X-Internal-Service-Key": settings.INTERNAL_SERVICE_KEY,
@@ -466,12 +468,13 @@ async def get_admin_platform_overview():
             logger.warning(f"Admin overview partial fetch failed ({url}): {e}")
         return fallback
 
-    auth_stats, adoption_stats, category_stats, storage_stats, recent_broadcasts = await asyncio.gather(
+    auth_stats, adoption_stats, category_stats, storage_stats, recent_broadcasts, integration_stats = await asyncio.gather(
         fetch_internal_data(f"{settings.AUTH_SERVICE_URL}/api/auth/internal/stats", {}),
         fetch_internal_data(f"{settings.FINANCE_SERVICE_URL}/api/finance/internal/stats", {}),
         fetch_internal_data(f"{settings.CATEGORY_SERVICE_URL}/api/categories/internal/stats", {}),
         fetch_internal_data(f"{settings.ATTACHMENT_SERVICE_URL}/api/attachments/internal/stats", {}),
         fetch_internal_data(f"{settings.NOTIFICATION_SERVICE_URL}/api/notifications/internal/broadcasts?limit=5", []),
+        fetch_internal_data(f"{settings.INTEGRATION_SERVICE_URL}/api/integrations/internal/stats", {}),
     )
 
     return {
@@ -482,6 +485,7 @@ async def get_admin_platform_overview():
             "categories": category_stats,
             "storage": storage_stats,
             "recent_broadcasts": recent_broadcasts,
+            "integrations": integration_stats,
         },
     }
 

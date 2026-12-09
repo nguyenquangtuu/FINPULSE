@@ -202,6 +202,7 @@ class AuthService:
             ("category-service", f"{settings.CATEGORY_SERVICE_URL}/health"),
             ("attachment-service", f"{settings.ATTACHMENT_SERVICE_URL}/health"),
             ("notification-service", f"{settings.NOTIFICATION_SERVICE_URL}/health"),
+            ("integration-service", f"{settings.INTEGRATION_SERVICE_URL}/health"),
         ]
 
         async def _probe(svc_name: str, url: str) -> Optional[str]:
@@ -229,6 +230,7 @@ class AuthService:
             ("category-service", f"{settings.CATEGORY_SERVICE_URL}/api/categories/internal/users/{target_user_id}"),
             ("attachment-service", f"{settings.ATTACHMENT_SERVICE_URL}/api/attachments/internal/users/{target_user_id}"),
             ("notification-service", f"{settings.NOTIFICATION_SERVICE_URL}/api/notifications/internal/users/{target_user_id}"),
+            ("integration-service", f"{settings.INTEGRATION_SERVICE_URL}/api/integrations/internal/users/{target_user_id}"),
         ]
 
         async def purge(svc_name: str, url: str) -> Optional[str]:
