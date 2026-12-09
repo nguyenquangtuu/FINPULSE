@@ -25,7 +25,7 @@ export const Login = () => {
 
   useEffect(() => {
     if (isAuthenticated) {
-      navigate(user?.role === 'ADMIN' ? '/admin' : '/');
+      navigate('/');
     }
   }, [isAuthenticated, user, navigate]);
 
@@ -125,7 +125,7 @@ export const Login = () => {
 
     try {
       const loggedInUser = await verifyOtp(email, otpCode);
-      navigate(loggedInUser?.role === 'ADMIN' ? '/admin' : '/');
+      navigate('/');
     } catch (err) {
       setError(err.message || 'Mã OTP không chính xác hoặc đã hết hạn.');
     } finally {

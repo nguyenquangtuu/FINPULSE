@@ -17,12 +17,13 @@ export const TopNav = () => {
   const location = useLocation();
   const pageTitle = getRouteTitle(location.pathname);
   const isAdmin = user?.role === 'ADMIN';
+  const inAdminPortal = isAdmin && location.pathname.startsWith('/admin');
 
   return (
     <header className="h-14 bg-bg-surface border-b border-border-subtle flex items-center justify-between px-3.5 sm:px-6 z-20 shrink-0 gap-2">
       {/* Mobile Brand + Active Page Title */}
       <div className="flex items-center gap-2.5 min-w-0">
-        <Link to={isAdmin ? '/admin' : '/'} className="flex items-center gap-2 min-w-0">
+        <Link to={inAdminPortal ? '/admin' : '/'} className="flex items-center gap-2 min-w-0">
           <img src="/favicon.svg" alt="FINPULSE" className="w-7 h-7 rounded-md shadow-xs shrink-0" />
           <div className="min-w-0">
             <div className="text-xs font-bold tracking-tight text-text-primary leading-tight truncate">

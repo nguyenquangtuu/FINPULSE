@@ -10,6 +10,7 @@ import {
   Wallet,
   Users,
   ScrollText,
+  Blocks,
 } from 'lucide-react';
 
 export const getAdminNavGroups = () => [
@@ -19,6 +20,7 @@ export const getAdminNavGroups = () => [
       { label: 'Tổng quan', shortLabel: 'Tổng quan', path: '/admin', icon: LayoutDashboard },
       { label: 'Người dùng', shortLabel: 'Người dùng', path: '/admin/users', icon: Users },
       { label: 'Danh mục', shortLabel: 'Danh mục', path: '/admin/categories', icon: FolderTree },
+      { label: 'Ứng dụng tích hợp', shortLabel: 'Ứng dụng', path: '/admin/integrations', icon: Blocks },
       { label: 'Thông báo', shortLabel: 'Thông báo', path: '/admin/broadcast', icon: Bell },
       { label: 'Nhật ký', shortLabel: 'Nhật ký', path: '/admin/audit', icon: ScrollText },
     ],
@@ -39,6 +41,12 @@ export const ADMIN_MOBILE_PRIMARY_TABS = [
 ];
 
 export const getAdminMobileMoreItems = () => [
+  {
+    label: 'Ứng dụng tích hợp',
+    desc: 'Kho App, Secret Vault & Logo MinIO',
+    path: '/admin/integrations',
+    icon: Blocks,
+  },
   {
     label: 'Nhật ký quản trị',
     desc: 'Lịch sử thao tác trên hệ thống',
@@ -64,6 +72,7 @@ export const getNavGroups = (unreadCount = 0) => [
     title: 'Tài chính',
     items: [
       { label: 'Ví tiền', shortLabel: 'Ví tiền', path: '/wallets', icon: Wallet },
+      { label: 'Ứng dụng liên kết', shortLabel: 'Ứng dụng', path: '/integrations', icon: Blocks },
       { label: 'Giao dịch', shortLabel: 'Giao dịch', path: '/transactions', icon: ArrowLeftRight },
       { label: 'Ngân sách', shortLabel: 'Ngân sách', path: '/budgets', icon: PieChart },
       { label: 'Danh mục', shortLabel: 'Danh mục', path: '/categories', icon: FolderTree },
@@ -92,6 +101,12 @@ export const MOBILE_PRIMARY_TABS = [
 ];
 
 export const getMobileMoreItems = (unreadCount = 0) => [
+  {
+    label: 'Ứng dụng liên kết',
+    desc: 'Kết nối Ngân hàng, Ví điện tử & Hóa đơn',
+    path: '/integrations',
+    icon: Blocks,
+  },
   {
     label: 'Báo cáo & Phân tích',
     desc: 'Xu hướng dòng tiền & xuất báo cáo',
@@ -143,6 +158,7 @@ export const getRouteTitle = (pathname) => {
 export const ROUTE_DOCUMENT_TITLES = {
   '/': 'Tổng quan tài chính',
   '/wallets': 'Ví tiền',
+  '/integrations': 'Ứng dụng liên kết',
   '/transactions': 'Sổ ghi chép giao dịch',
   '/budgets': 'Ngân sách',
   '/categories': 'Danh mục thu chi',
@@ -153,6 +169,7 @@ export const ROUTE_DOCUMENT_TITLES = {
   '/admin': 'Tổng quan',
   '/admin/users': 'Người dùng',
   '/admin/categories': 'Danh mục',
+  '/admin/integrations': 'Ứng dụng tích hợp',
   '/admin/broadcast': 'Thông báo',
   '/admin/audit': 'Nhật ký',
   '/admin/settings': 'Cài đặt & Bảo mật',
