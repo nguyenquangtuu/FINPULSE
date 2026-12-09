@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { Link } from 'react-router-dom';
 import {
   Wallet,
   Plus,
@@ -8,7 +9,9 @@ import {
   AlertCircle,
   Coins,
   QrCode,
+  Link2,
 } from 'lucide-react';
+import { AppLogo } from '../../components/integrations/AppLogo';
 import api from '../../services/api';
 import { formatCurrency, formatDate } from '../../utils/formatters';
 import { useAuth } from '../../contexts/AuthContext';
@@ -44,6 +47,7 @@ export const Wallets = () => {
   // Đăng ký catalog thương hiệu (ngân hàng/ví điện tử) để logo luôn là bản mới nhất
   useAccountCatalog();
   const [wallets, setWallets] = useState([]);
+  const [appsById, setAppsById] = useState({});
   const [totalBalance, setTotalBalance] = useState(0);
   const [loading, setLoading] = useState(true);
 
@@ -71,10 +75,18 @@ export const Wallets = () => {
   const loadWallets = async () => {
     setLoading(true);
     try {
-      const res = await api.get('/api/finance/wallets');
+      const [res, appsRes] = await Promise.all([
+        api.get('/api/finance/wallets'),
+        api.get('/api/integrations/apps').catch(() => ({ data: [] })),
+      ]);
       const data = res.data || {};
       setWallets(data.wallets || []);
       setTotalBalance(data.total_balance || 0);
+      const map = {};
+      (appsRes.data || []).forEach((a) => {
+        map[a.app_id] = a;
+      });
+      setAppsById(map);
     } catch (err) {
       console.error('Error loading wallets:', err);
     } finally {
@@ -322,9 +334,24 @@ export const Wallets = () => {
                             </span>
                           )}
                         </div>
-                        <div className="flex items-center gap-1.5 mt-0.5 min-w-0">
+                        <div className="flex items-center gap-1.5 mt-0.5 min-w-0 flex-wrap">
                           <span className="text-[11px] text-text-secondary shrink-0">{typeLabel}</span>
                           {w.account_number && <AccountNumberBadge value={w.account_number} />}
+                          {w.linked_app_id && (
+                            <Link
+                              to="/integrations"
+                              className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-accent-primary/10 text-accent-primary text-[10px] font-medium hover:bg-accent-primary/15 transition-colors"
+                              title="Ví được đồng bộ từ Trang Ứng dụng liên kết"
+                            >
+                              <AppLogo
+                                appId={w.linked_app_id}
+                                name={appsById[w.linked_app_id]?.name || w.linked_app_id}
+                                brandColor={appsById[w.linked_app_id]?.brand_color}
+                                size="xs"
+                              />
+                              <span>{appsById[w.linked_app_id]?.name || w.linked_app_id}</span>
+                            </Link>
+                          )}
                         </div>
                       </div>
                     </div>
@@ -496,13 +523,23 @@ export const Wallets = () => {
       >
         <div className="space-y-4">
           <p className="text-xs text-text-secondary leading-relaxed">
-            Bạn có chắc chắn muốn lưu trữ ví{' '}
+            Bạn có chắc chắn muốn xóa/lưu trữ ví{' '}
             <span className="font-semibold text-text-primary">
               {archiveTarget ? cleanWalletName(archiveTarget) : ''}
             </span>
             ? Ví sẽ bị ẩn khỏi danh sách ví và các ô chọn ví khi ghi nhận giao dịch; toàn bộ giao dịch
             cũ vẫn được giữ nguyên.
           </p>
+          {archiveTarget?.linked_connection_id && (
+            <div className="p-2.5 rounded-md bg-status-warning/10 border border-status-warning/30 text-[11px] text-text-primary flex items-start gap-2">
+              <Link2 className="w-3.5 h-3.5 text-status-warning shrink-0 mt-0.5" />
+              <span>
+                Ví này đang liên kết với ứng dụng{' '}
+                <strong>{appsById[archiveTarget.linked_app_id]?.name || archiveTarget.linked_app_id}</strong>.
+                Xóa ví sẽ <strong>tự động gỡ bỏ liên kết tương ứng</strong> ở Trang Ứng dụng.
+              </span>
+            </div>
+          )}
 
           {archiveError && (
             <div className="flex items-start gap-2 bg-status-negative/10 border border-status-negative/30 rounded-md p-2.5">

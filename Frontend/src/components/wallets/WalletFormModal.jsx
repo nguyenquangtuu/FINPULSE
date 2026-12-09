@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
   Wallet,
   Building2,
@@ -6,6 +7,8 @@ import {
   PiggyBank,
   CreditCard,
   AlertCircle,
+  Link2,
+  ArrowRight,
 } from 'lucide-react';
 import api from '../../services/api';
 import { Modal } from '../common/Modal';
@@ -72,8 +75,10 @@ export const WalletFormModal = ({
   const [accountNumber, setAccountNumber] = useState('');
   const [nameTouched, setNameTouched] = useState(false);
   const [isDefault, setIsDefault] = useState(false);
+  const [autoSyncMode, setAutoSyncMode] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
+  const navigate = useNavigate();
 
   const catalog = useAccountCatalog();
   const isProviderType = PROVIDER_WALLET_TYPES.includes(walletType);
@@ -110,6 +115,7 @@ export const WalletFormModal = ({
       setAccountNumber('');
       setNameTouched(false);
       setIsDefault(defaultIsDefault);
+      setAutoSyncMode(false);
     }
     setError('');
   }, [isOpen, editingWallet, defaultIsDefault]);
@@ -170,9 +176,28 @@ export const WalletFormModal = ({
     }
   };
 
+  const handleContinueToApps = () => {
+    const params = new URLSearchParams({ openLink: '1' });
+    if (walletType === 'E_WALLET') {
+      params.set('group', 'E_WALLET');
+    } else if (walletType === 'BANK') {
+      params.set('group', 'BANKING');
+    }
+    if (selectedProvider?.code) {
+      params.set('provider', selectedProvider.code);
+    }
+    onClose?.();
+    navigate(`/integrations?${params.toString()}`);
+  };
+
   const handleSubmit = async (e) => {
     e.preventDefault();
     e.stopPropagation();
+
+    if (!editingWallet && autoSyncMode) {
+      handleContinueToApps();
+      return;
+    }
 
     if (!name.trim()) {
       setError(
@@ -236,6 +261,46 @@ export const WalletFormModal = ({
           </div>
         )}
 
+        {!editingWallet && (
+          <div className="p-3 rounded-lg border border-border-subtle bg-bg-elevated/60 space-y-2">
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2">
+                <div className="w-7 h-7 rounded-md bg-accent-primary/10 text-accent-primary flex items-center justify-center shrink-0">
+                  <Link2 className="w-3.5 h-3.5" />
+                </div>
+                <div>
+                  <span className="text-xs font-semibold text-text-primary block">
+                    Đồng bộ số dư tự động qua Ứng dụng
+                  </span>
+                  <span className="text-[11px] text-text-secondary">
+                    Liên kết qua SePay, OpenBanking, MoMo, ZaloPay...
+                  </span>
+                </div>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={autoSyncMode}
+                onClick={() => setAutoSyncMode((prev) => !prev)}
+                className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors ${
+                  autoSyncMode ? 'bg-accent-primary' : 'bg-border-subtle'
+                }`}
+              >
+                <span
+                  className={`pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow transition ${
+                    autoSyncMode ? 'translate-x-4' : 'translate-x-0'
+                  }`}
+                />
+              </button>
+            </div>
+            {autoSyncMode && (
+              <div className="text-[11px] text-text-secondary bg-bg-surface border border-accent-primary/25 rounded-md p-2.5 leading-relaxed">
+                Khi bật đồng bộ tự động, bạn sẽ được chuyển tới <strong>Trang Ứng dụng liên kết</strong> để chọn cổng kết nối (SePay, OpenBanking, Ví điện tử...) và tự động khởi tạo ví này.
+              </div>
+            )}
+          </div>
+        )}
+
         <div>
           <label className="text-xs font-medium text-text-secondary mb-1.5 block">
             Loại ví / Nguồn tiền
@@ -273,137 +338,147 @@ export const WalletFormModal = ({
           </div>
         )}
 
-        <div>
-          <label className="text-xs font-medium text-text-secondary mb-1.5 block">
-            Tên ví / Tài khoản <span className="text-status-negative">*</span>
-          </label>
-          <Input
-            type="text"
-            placeholder={
-              isProviderType
-                ? `${walletType === 'BANK' ? 'Vietcombank' : 'Ví MoMo'} (****1234)`
-                : 'Ví dụ: Tiền mặt, Sổ tiết kiệm...'
-            }
-            value={name}
-            onChange={(e) => {
-              setName(e.target.value);
-              setNameTouched(true);
-            }}
-            required
-          />
-          {isProviderType && (
-            <p className="text-[11px] text-text-secondary mt-1">
-              Tên được điền tự động theo thương hiệu, bạn vẫn có thể sửa lại.
-            </p>
-          )}
-        </div>
+        {autoSyncMode && !editingWallet ? null : (
+          <>
+            <div>
+              <label className="text-xs font-medium text-text-secondary mb-1.5 block">
+                Tên ví / Tài khoản <span className="text-status-negative">*</span>
+              </label>
+              <Input
+                type="text"
+                placeholder={
+                  isProviderType
+                    ? `${walletType === 'BANK' ? 'Vietcombank' : 'Ví MoMo'} (****1234)`
+                    : 'Ví dụ: Tiền mặt, Sổ tiết kiệm...'
+                }
+                value={name}
+                onChange={(e) => {
+                  setName(e.target.value);
+                  setNameTouched(true);
+                }}
+                required={!autoSyncMode}
+              />
+              {isProviderType && (
+                <p className="text-[11px] text-text-secondary mt-1">
+                  Tên được điền tự động theo thương hiệu, bạn vẫn có thể sửa lại.
+                </p>
+              )}
+            </div>
 
-        {isProviderType && (
-          <div>
-            <label className="text-xs font-medium text-text-secondary mb-1.5 block">
-              Số tài khoản{' '}
-              <span className="text-text-secondary/70 font-normal">(không bắt buộc)</span>
-            </label>
-            <Input
-              type="text"
-              inputMode="numeric"
-              autoComplete="off"
-              maxLength={25}
-              placeholder={walletType === 'BANK' ? 'Dán đầy đủ số tài khoản, VD: 0123456789' : 'VD: 0901234567'}
-              value={accountNumber}
-              onChange={(e) => handleAccountNumberChange(e.target.value)}
-            />
+            {isProviderType && (
+              <div>
+                <label className="text-xs font-medium text-text-secondary mb-1.5 block">
+                  Số tài khoản{' '}
+                  <span className="text-text-secondary/70 font-normal">(không bắt buộc)</span>
+                </label>
+                <Input
+                  type="text"
+                  inputMode="numeric"
+                  autoComplete="off"
+                  maxLength={25}
+                  placeholder={walletType === 'BANK' ? 'Dán đầy đủ số tài khoản, VD: 0123456789' : 'VD: 0901234567'}
+                  value={accountNumber}
+                  onChange={(e) => handleAccountNumberChange(e.target.value)}
+                />
 
-            {accountNumber && (
-              <div className="mt-1">
-                <AccountNumberBadge value={accountNumber} />
+                {accountNumber && (
+                  <div className="mt-1">
+                    <AccountNumberBadge value={accountNumber} />
+                  </div>
+                )}
               </div>
             )}
-          </div>
-        )}
 
-        {!editingWallet && (
-          <div>
-            <label className="text-xs font-medium text-text-secondary mb-1.5 block">
-              Số dư ban đầu (VNĐ)
-            </label>
-            <CurrencyInput
-              placeholder="0"
-              value={initialBalance}
-              onChange={(e) => setInitialBalance(e.target.value)}
-            />
-            <p className="text-[11px] text-text-secondary mt-1">
-              Số tiền thực tế hiện có trong ví tại thời điểm tạo.
-            </p>
-          </div>
-        )}
+            {!editingWallet && (
+              <div>
+                <label className="text-xs font-medium text-text-secondary mb-1.5 block">
+                  Số dư ban đầu (VNĐ)
+                </label>
+                <CurrencyInput
+                  placeholder="0"
+                  value={initialBalance}
+                  onChange={(e) => setInitialBalance(e.target.value)}
+                />
+                <p className="text-[11px] text-text-secondary mt-1">
+                  Số tiền thực tế hiện có trong ví tại thời điểm tạo.
+                </p>
+              </div>
+            )}
 
-        {!isProviderType && (
-          <div>
-            <label className="text-xs font-medium text-text-secondary mb-1.5 block">
-              Biểu tượng đại diện
-            </label>
-            <div className="flex items-center gap-2">
-              {Object.keys(WALLET_ICONS).map((iconKey) => {
-                const Icn = WALLET_ICONS[iconKey];
-                return (
+            {!isProviderType && (
+              <div>
+                <label className="text-xs font-medium text-text-secondary mb-1.5 block">
+                  Biểu tượng đại diện
+                </label>
+                <div className="flex items-center gap-2">
+                  {Object.keys(WALLET_ICONS).map((iconKey) => {
+                    const Icn = WALLET_ICONS[iconKey];
+                    return (
+                      <button
+                        key={iconKey}
+                        type="button"
+                        onClick={() => setIcon(iconKey)}
+                        className={`p-2 rounded border transition-colors cursor-pointer ${
+                          icon === iconKey
+                            ? 'border-accent-primary bg-accent-primary/10 text-accent-primary'
+                            : 'border-border-subtle text-text-secondary hover:border-text-primary'
+                        }`}
+                      >
+                        <Icn className="w-4 h-4" />
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            <div>
+              <label className="text-xs font-medium text-text-secondary mb-1.5 block">
+                Mã màu hiển thị
+              </label>
+              <div className="flex items-center gap-2">
+                {WALLET_COLOR_PRESETS.map((hex) => (
                   <button
-                    key={iconKey}
+                    key={hex}
                     type="button"
-                    onClick={() => setIcon(iconKey)}
-                    className={`p-2 rounded border transition-colors cursor-pointer ${
-                      icon === iconKey
-                        ? 'border-accent-primary bg-accent-primary/10 text-accent-primary'
-                        : 'border-border-subtle text-text-secondary hover:border-text-primary'
+                    onClick={() => setColor(hex)}
+                    className={`w-6 h-6 rounded-full border-2 transition-transform cursor-pointer ${
+                      color === hex ? 'scale-110 border-text-primary shadow-xs' : 'border-transparent'
                     }`}
-                  >
-                    <Icn className="w-4 h-4" />
-                  </button>
-                );
-              })}
+                    style={{ backgroundColor: hex }}
+                  />
+                ))}
+              </div>
             </div>
-          </div>
-        )}
 
-        <div>
-          <label className="text-xs font-medium text-text-secondary mb-1.5 block">
-            Mã màu hiển thị
-          </label>
-          <div className="flex items-center gap-2">
-            {WALLET_COLOR_PRESETS.map((hex) => (
-              <button
-                key={hex}
-                type="button"
-                onClick={() => setColor(hex)}
-                className={`w-6 h-6 rounded-full border-2 transition-transform cursor-pointer ${
-                  color === hex ? 'scale-110 border-text-primary shadow-xs' : 'border-transparent'
-                }`}
-                style={{ backgroundColor: hex }}
+            <div className="flex items-center gap-2 pt-1">
+              <input
+                type="checkbox"
+                id="wallet_form_is_default"
+                checked={isDefault}
+                onChange={(e) => setIsDefault(e.target.checked)}
+                className="rounded border-border-subtle text-accent-primary focus:ring-accent-primary"
               />
-            ))}
-          </div>
-        </div>
-
-        <div className="flex items-center gap-2 pt-1">
-          <input
-            type="checkbox"
-            id="wallet_form_is_default"
-            checked={isDefault}
-            onChange={(e) => setIsDefault(e.target.checked)}
-            className="rounded border-border-subtle text-accent-primary focus:ring-accent-primary"
-          />
-          <label htmlFor="wallet_form_is_default" className="text-xs text-text-primary cursor-pointer">
-            Đặt làm ví mặc định khi ghi nhận chi tiêu & thu nhập
-          </label>
-        </div>
+              <label htmlFor="wallet_form_is_default" className="text-xs text-text-primary cursor-pointer">
+                Đặt làm ví mặc định khi ghi nhận chi tiêu & thu nhập
+              </label>
+            </div>
+          </>
+        )}
 
         <div className="flex items-center justify-end gap-2 pt-3 border-t border-border-subtle">
           <Button type="button" variant="secondary" onClick={onClose}>
             Hủy
           </Button>
-          <Button type="submit" variant="primary" loading={submitting}>
-            {editingWallet ? 'Cập nhật ví' : 'Tạo ví mới'}
-          </Button>
+          {!editingWallet && autoSyncMode ? (
+            <Button type="button" variant="primary" icon={ArrowRight} onClick={handleContinueToApps}>
+              Tiếp tục ở Trang Ứng dụng
+            </Button>
+          ) : (
+            <Button type="submit" variant="primary" loading={submitting}>
+              {editingWallet ? 'Cập nhật ví' : 'Tạo ví mới'}
+            </Button>
+          )}
         </div>
       </form>
     </Modal>
