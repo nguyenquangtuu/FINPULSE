@@ -14,7 +14,7 @@ from app.core.logo_storage import (
     load_bundled_official_logo,
     upload_app_logo_bytes,
 )
-from app.core.masking import format_masked_identifier
+from app.core.masking import format_masked_identifier, normalize_identifier
 from app.core.vault import vault
 from app.integrations.drivers import get_driver, list_registered_drivers
 from app.integrations.repository import IntegrationRepository
@@ -173,6 +173,14 @@ class IntegrationService:
             "zalopay_wallet": (
                 {"env": "sandbox", "base_url": "http://mock-providers:9104"},
                 {"app_id_key": "ZALO_FINPULSE", "key1": "openbank_partner_secret_2026"},
+            ),
+            "tdtu_tuition": (
+                {"env": "sandbox", "base_url": "http://host.docker.internal:8877", "biller_type": "TUITION"},
+                {
+                    "partner_id": "FINPULSE_PARTNER",
+                    "partner_secret": "tdtu_tuition_partner_secret_2026",
+                    "webhook_secret": "finpulse_tdtu_push_secret_2026",
+                },
             ),
         }
         apps_by_id = {a["app_id"]: a for a in apps}
@@ -382,6 +390,85 @@ class IntegrationService:
         if not conn:
             return False
         return await IntegrationRepository.delete_connection(conn["connection_id"], conn["user_id"])
+
+    # --- EXTERNAL DATA PULL & INBOUND WEBHOOK PUSH APIS ---
+    @staticmethod
+    async def sync_connection_from_provider(connection_id: str, user_id: str) -> Dict[str, Any]:
+        conn = await IntegrationRepository.get_connection(connection_id, user_id)
+        if not conn:
+            raise AppError("CONNECTION_NOT_FOUND", "Không tìm thấy liên kết ứng dụng", status_code=404)
+        app_row = await IntegrationRepository.get_app(conn["app_id"])
+        if not app_row:
+            raise AppError("APP_NOT_FOUND", "Không tìm thấy cấu hình ứng dụng", status_code=404)
+
+        app_secrets = vault.decrypt_dict(app_row.get("encrypted_secrets"))
+        driver = get_driver(app_row["driver_key"])
+        client = get_http_client()
+        fetched_items = await driver.fetch_external_items(
+            http_client=client,
+            app_record=app_row,
+            connection=conn,
+            app_secrets=app_secrets,
+        )
+        upserted = await IntegrationRepository.upsert_synced_items(connection_id, fetched_items)
+        stored_items = await IntegrationRepository.list_synced_items(connection_id)
+        return {
+            "connection_id": connection_id,
+            "app_id": conn["app_id"],
+            "fetched_count": upserted,
+            "items": stored_items,
+        }
+
+    @staticmethod
+    async def list_connection_synced_items(connection_id: str, user_id: str) -> List[Dict[str, Any]]:
+        conn = await IntegrationRepository.get_connection(connection_id, user_id)
+        if not conn:
+            raise AppError("CONNECTION_NOT_FOUND", "Không tìm thấy liên kết ứng dụng", status_code=404)
+        return await IntegrationRepository.list_synced_items(connection_id)
+
+    @staticmethod
+    async def ingest_inbound_webhook_push(
+        app_id: str,
+        provided_secret: Optional[str],
+        payload: Dict[str, Any],
+    ) -> Dict[str, Any]:
+        import hmac as _hmac
+
+        app_row = await IntegrationRepository.get_app(app_id)
+        if not app_row or not app_row.get("is_enabled"):
+            raise AppError("APP_NOT_AVAILABLE", "Ứng dụng không tồn tại hoặc đang tạm ngưng", status_code=404)
+
+        secrets_map = vault.decrypt_dict(app_row.get("encrypted_secrets"))
+        expected_secret = (
+            secrets_map.get("webhook_secret")
+            or secrets_map.get("partner_secret")
+            or secrets_map.get("secure_token")
+            or secrets_map.get("api_secret")
+            or secrets_map.get("api_token")
+        )
+        if expected_secret:
+            if not provided_secret or not _hmac.compare_digest(provided_secret.strip(), expected_secret):
+                raise AppError("INVALID_WEBHOOK_SECRET", "Khóa xác thực Webhook (X-Webhook-Secret) không hợp lệ", status_code=401)
+
+        norm_ident = normalize_identifier(
+            payload["account_identifier"],
+            app_row.get("identifier_mask_mode", "LAST4"),
+        )
+        matching_conns = await IntegrationRepository.find_connections_by_app_and_identifier(
+            app_id=app_id,
+            account_identifier=norm_ident,
+            provider_code=payload.get("provider_code"),
+        )
+        total_upserted = 0
+        items_to_save = payload.get("items") or []
+        for c in matching_conns:
+            total_upserted += await IntegrationRepository.upsert_synced_items(c["connection_id"], items_to_save)
+
+        return {
+            "app_id": app_id,
+            "matched_connections": len(matching_conns),
+            "upserted_items": total_upserted,
+        }
 
     # --- ADMIN APP MANAGEMENT ---
     @staticmethod

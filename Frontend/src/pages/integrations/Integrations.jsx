@@ -11,10 +11,11 @@ import {
   CheckCircle2,
   AlertCircle,
   ExternalLink,
+  RefreshCw,
 } from 'lucide-react';
 import api from '../../services/api';
 import { useNotifications } from '../../contexts/NotificationContext';
-import { formatDate } from '../../utils/formatters';
+import { formatCurrency, formatDate } from '../../utils/formatters';
 import { Button } from '../../components/common/Button';
 import { Modal } from '../../components/common/Modal';
 import { AppLogo } from '../../components/integrations/AppLogo';
@@ -46,6 +47,8 @@ export const Integrations = () => {
   const [unlinkTarget, setUnlinkTarget] = useState(null);
   const [unlinking, setUnlinking] = useState(false);
   const [unlinkError, setUnlinkError] = useState('');
+  const [syncingId, setSyncingId] = useState('');
+  const [syncedItemsMap, setSyncedItemsMap] = useState({});
 
   const providersByCode = useMemo(() => {
     const map = new Map();
@@ -111,6 +114,20 @@ export const Integrations = () => {
   const handleLinkedSuccess = async () => {
     showToast('Đã liên kết ứng dụng thành công');
     await loadAll();
+  };
+
+  const handleSyncConnection = async (conn) => {
+    setSyncingId(conn.connection_id);
+    try {
+      const res = await api.post(`/api/integrations/connections/${conn.connection_id}/sync`);
+      const items = res.data?.items || [];
+      setSyncedItemsMap((prev) => ({ ...prev, [conn.connection_id]: items }));
+      showToast(`Đã nhận ${items.length} bản ghi dữ liệu qua API từ ${conn.app_name}`);
+    } catch (err) {
+      showToast('Chưa thể lấy dữ liệu từ API đối tác', err.message || 'Kiểm tra service đối tác', 'ERROR');
+    } finally {
+      setSyncingId('');
+    }
   };
 
   const handleConfirmUnlink = async () => {
@@ -265,10 +282,8 @@ export const Integrations = () => {
                         : null;
 
                       return (
-                        <div
-                          key={conn.connection_id}
-                          className="px-4 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-bg-elevated/30 transition-colors"
-                        >
+                        <div key={conn.connection_id}>
+                          <div className="px-4 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-bg-elevated/30 transition-colors">
                           <div className="flex items-center gap-3 min-w-0">
                             {provider ? (
                               <div className="w-9 h-9 rounded-md bg-bg-elevated border border-border-subtle flex items-center justify-center shrink-0">
@@ -329,6 +344,16 @@ export const Integrations = () => {
                               type="button"
                               variant="secondary"
                               size="sm"
+                              icon={RefreshCw}
+                              loading={syncingId === conn.connection_id}
+                              onClick={() => handleSyncConnection(conn)}
+                            >
+                              Kiểm tra API
+                            </Button>
+                            <Button
+                              type="button"
+                              variant="secondary"
+                              size="sm"
                               icon={Trash2}
                               onClick={() => {
                                 setUnlinkError('');
@@ -338,6 +363,49 @@ export const Integrations = () => {
                               Gỡ liên kết
                             </Button>
                           </div>
+                        </div>
+
+                        {syncedItemsMap[conn.connection_id]?.length > 0 && (
+                          <div className="px-4 pb-3.5 pt-1 bg-bg-elevated/40 border-t border-border-subtle/50 space-y-1.5">
+                            <div className="text-[11px] font-semibold text-text-secondary">
+                              Dữ liệu nhận qua API ({syncedItemsMap[conn.connection_id].length} bản ghi):
+                            </div>
+                            {syncedItemsMap[conn.connection_id].map((it) => {
+                              const isPaid = ['PAID', 'INCOME', 'COMPLETED'].includes(String(it.item_status).toUpperCase());
+                              return (
+                                <div
+                                  key={it.external_item_id}
+                                  className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-2 rounded bg-bg-surface border border-border-subtle text-xs"
+                                >
+                                  <div className="min-w-0">
+                                    <span className="font-medium text-text-primary block truncate">{it.title}</span>
+                                    <span className="text-[10px] text-text-secondary">
+                                      Mã tham chiếu: {it.external_item_id} {it.period_label ? `• Kỳ: ${it.period_label}` : ''}
+                                    </span>
+                                  </div>
+                                  <div className="flex items-center gap-2 shrink-0">
+                                    <span className="font-bold tabular-nums text-text-primary">
+                                      {formatCurrency(it.amount, 'VND')}
+                                    </span>
+                                    <span
+                                      className={`text-[10px] font-semibold px-1.5 py-0.5 rounded ${
+                                        isPaid
+                                          ? 'bg-status-positive/10 text-status-positive'
+                                          : 'bg-status-warning/10 text-status-warning'
+                                      }`}
+                                    >
+                                      {it.item_status === 'PAID'
+                                        ? 'Đã thanh toán'
+                                        : it.item_status === 'UNPAID'
+                                        ? 'Chưa thanh toán'
+                                        : it.item_status}
+                                    </span>
+                                  </div>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        )}
                         </div>
                       );
                     })}

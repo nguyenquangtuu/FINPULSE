@@ -22,6 +22,7 @@ DEFAULT_APP_SVG_SPECS: Dict[str, Tuple[str, str, str]] = {
     "evn_electric": ("#D97706", "#F59E0B", "EVN"),
     "sawaco_water": ("#0E7490", "#06B6D4", "H2O"),
     "fpt_internet": ("#C2410C", "#EA580C", "ISP"),
+    "tdtu_tuition": ("#004C99", "#E11D48", "TDTU"),
 }
 
 

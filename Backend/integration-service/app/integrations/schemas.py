@@ -74,3 +74,20 @@ class AdminAppUpdateRequest(BaseModel):
     clear_secret_keys: Optional[List[str]] = None
     is_enabled: Optional[bool] = None
     display_order: Optional[int] = Field(None, ge=0, le=9999)
+
+
+class InboundSyncItemPayload(BaseModel):
+    external_item_id: str = Field(..., min_length=1, max_length=100)
+    item_kind: str = Field("BILL", pattern="^(BILL|TRANSACTION)$")
+    title: str = Field(..., min_length=1, max_length=255)
+    period_label: Optional[str] = Field(None, max_length=60)
+    amount: Decimal = Field(..., gt=0)
+    item_status: str = Field("UNPAID", min_length=2, max_length=30)
+    occurred_or_due_at: Optional[str] = Field(None, max_length=40)
+    raw_payload: Optional[Dict[str, Any]] = None
+
+
+class InboundWebhookPushRequest(BaseModel):
+    account_identifier: str = Field(..., min_length=2, max_length=80)
+    provider_code: Optional[str] = Field(None, max_length=30)
+    items: List[InboundSyncItemPayload] = Field(..., min_length=1, max_length=100)

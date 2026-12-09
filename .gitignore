@@ -57,3 +57,6 @@ yarn-error.log*
 
 # Local report drafts
 docs/bai_lam/
+MockProviders/tdtu_tuition/docs/*.pdf
+MockProviders/tdtu_tuition/docs/*.docx
+MockProviders/tdtu_tuition/docs/*.dotx

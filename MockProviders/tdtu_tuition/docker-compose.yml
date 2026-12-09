@@ -1,0 +1,182 @@
+services:
+
+  mysql:
+    image: mysql:8.0
+    container_name: tdtu-soa-mysql
+    restart: unless-stopped
+    command: --port=8552
+    ports:
+      - "127.0.0.1:18552:8552"
+    environment:
+      MYSQL_ROOT_PASSWORD: rootpassword
+    volumes:
+      - mysql_data:/var/lib/mysql
+      - ./backend/account-service/db/init.sql:/docker-entrypoint-initdb.d/01-account.sql:ro
+      - ./backend/tuition-service/db/init.sql:/docker-entrypoint-initdb.d/02-tuition.sql:ro
+      - ./backend/payment-service/db/init.sql:/docker-entrypoint-initdb.d/03-payment.sql:ro
+      - ./backend/notification-service/db/init.sql:/docker-entrypoint-initdb.d/04-notification.sql:ro
+    networks:
+      - soa-net
+
+  mailpit:
+    image: axllent/mailpit:latest
+    container_name: tdtu-mailpit
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:11025:1025"
+      - "127.0.0.1:18025:8025"
+    networks:
+      - soa-net
+
+  account-service:
+    build:
+      context: ./backend/account-service
+    container_name: tdtu-account-service
+    restart: unless-stopped
+    command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8661", "--reload"]
+    ports:
+      - "127.0.0.1:8661:8661"
+    volumes:
+      - ./backend/account-service:/app
+    environment:
+      MYSQL_HOST: mysql
+      MYSQL_PORT: 8552
+      MYSQL_USER: root
+      MYSQL_PASSWORD: rootpassword
+      MYSQL_DATABASE: account_db
+      JWT_SECRET: super_secret_jwt_key_change_in_prod
+      JWT_EXPIRE_MINUTES: 60
+      INTERNAL_SERVICE_KEY: super_internal_service_secret_key_2026
+      PARTNER_CLIENT_ID: FINPULSE_PARTNER
+      PARTNER_CLIENT_SECRET: tdtu_tuition_partner_secret_2026
+    depends_on:
+      - mysql
+    networks:
+      - soa-net
+
+  tuition-service:
+    build:
+      context: ./backend/tuition-service
+    container_name: tdtu-tuition-service
+    restart: unless-stopped
+    command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8732", "--reload"]
+    ports:
+      - "127.0.0.1:8732:8732"
+    volumes:
+      - ./backend/tuition-service:/app
+    environment:
+      MYSQL_HOST: mysql
+      MYSQL_PORT: 8552
+      MYSQL_USER: root
+      MYSQL_PASSWORD: rootpassword
+      MYSQL_DATABASE: tuition_db
+      JWT_SECRET: super_secret_jwt_key_change_in_prod
+      INTERNAL_SERVICE_KEY: super_internal_service_secret_key_2026
+      PARTNER_CLIENT_ID: FINPULSE_PARTNER
+      PARTNER_CLIENT_SECRET: tdtu_tuition_partner_secret_2026
+    depends_on:
+      - mysql
+    networks:
+      - soa-net
+
+  notification-service:
+    build:
+      context: ./backend/notification-service
+    container_name: tdtu-notification-service
+    restart: unless-stopped
+    command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8940"]
+    ports:
+      - "127.0.0.1:8940:8940"
+    volumes:
+      - ./backend/notification-service:/app
+    environment:
+      MYSQL_HOST: mysql
+      MYSQL_PORT: 8552
+      MYSQL_USER: root
+      MYSQL_PASSWORD: rootpassword
+      MYSQL_DATABASE: notification_db
+      INTERNAL_SERVICE_KEY: super_internal_service_secret_key_2026
+      SMTP_HOST: ${SMTP_HOST:-mailpit}
+      SMTP_PORT: ${SMTP_PORT:-1025}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_USE_TLS: ${SMTP_USE_TLS:-false}
+      MAIL_FROM: ${MAIL_FROM:-noreply@ibanking.local}
+    depends_on:
+      - mysql
+      - mailpit
+    networks:
+      - soa-net
+
+  payment-service:
+    build:
+      context: ./backend/payment-service
+    container_name: tdtu-payment-service
+    restart: unless-stopped
+    command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8815", "--reload"]
+    ports:
+      - "127.0.0.1:8815:8815"
+    volumes:
+      - ./backend/payment-service:/app
+    environment:
+      MYSQL_HOST: mysql
+      MYSQL_PORT: 8552
+      MYSQL_USER: root
+      MYSQL_PASSWORD: rootpassword
+      MYSQL_DATABASE: payment_db
+      JWT_SECRET: super_secret_jwt_key_change_in_prod
+      INTERNAL_SERVICE_KEY: super_internal_service_secret_key_2026
+      PARTNER_CLIENT_ID: FINPULSE_PARTNER
+      PARTNER_CLIENT_SECRET: tdtu_tuition_partner_secret_2026
+      ACCOUNT_SERVICE_URL: http://account-service:8661
+      TUITION_SERVICE_URL: http://tuition-service:8732
+      NOTIFICATION_SERVICE_URL: http://notification-service:8940
+    depends_on:
+      - mysql
+      - account-service
+      - tuition-service
+      - notification-service
+    networks:
+      - soa-net
+
+  api-gateway:
+    build:
+      context: ./api-gateway
+    container_name: tdtu-api-gateway
+    restart: unless-stopped
+    ports:
+      - "8877:8877"
+    volumes:
+      - ./api-gateway:/app
+    environment:
+      ACCOUNT_SERVICE_URL: http://account-service:8661
+      TUITION_SERVICE_URL: http://tuition-service:8732
+      PAYMENT_SERVICE_URL: http://payment-service:8815
+      NOTIFICATION_SERVICE_URL: http://notification-service:8940
+      ALLOWED_ORIGIN: http://localhost:3100,http://127.0.0.1:3100,http://localhost:3000,http://127.0.0.1:3000
+    depends_on:
+      - account-service
+      - tuition-service
+      - payment-service
+      - notification-service
+    networks:
+      - soa-net
+
+  frontend:
+    build:
+      context: ./frontend
+    container_name: tdtu-frontend
+    restart: unless-stopped
+    ports:
+      - "3100:3000"
+    depends_on:
+      - api-gateway
+    networks:
+      - soa-net
+
+networks:
+  soa-net:
+    driver: bridge
+
+volumes:
+  mysql_data:

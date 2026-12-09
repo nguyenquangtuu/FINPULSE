@@ -377,3 +377,106 @@ class IntegrationRepository:
                     "total_connections": int(row.get("total_connections") or 0),
                     "connected_users": int(row.get("connected_users") or 0),
                 }
+
+    @staticmethod
+    async def find_connections_by_app_and_identifier(
+        app_id: str,
+        account_identifier: str,
+        provider_code: Optional[str] = None,
+    ) -> List[Dict[str, Any]]:
+        async with db_pool.acquire() as conn:
+            async with conn.cursor(aiomysql.DictCursor) as cur:
+                if provider_code:
+                    await cur.execute(
+                        """
+                        SELECT * FROM integration_connections
+                        WHERE app_id = %s AND provider_scope = %s AND account_identifier = %s AND status = 'ACTIVE'
+                        """,
+                        (app_id, provider_code.strip().upper(), account_identifier),
+                    )
+                else:
+                    await cur.execute(
+                        """
+                        SELECT * FROM integration_connections
+                        WHERE app_id = %s AND account_identifier = %s AND status = 'ACTIVE'
+                        """,
+                        (app_id, account_identifier),
+                    )
+                rows = await cur.fetchall()
+                return [_hydrate_connection_row(r) for r in rows]
+
+    @staticmethod
+    async def upsert_synced_items(connection_id: str, items: List[Dict[str, Any]]) -> int:
+        if not items:
+            return 0
+        import uuid
+
+        upserted = 0
+        async with db_pool.acquire() as conn:
+            await conn.begin()
+            try:
+                async with conn.cursor() as cur:
+                    for it in items:
+                        await cur.execute(
+                            """
+                            INSERT INTO integration_synced_items (
+                                item_id, connection_id, external_item_id, item_kind,
+                                title, period_label, amount, item_status, occurred_or_due_at, raw_payload
+                            ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                            ON DUPLICATE KEY UPDATE
+                                title = VALUES(title),
+                                period_label = VALUES(period_label),
+                                amount = VALUES(amount),
+                                item_status = VALUES(item_status),
+                                occurred_or_due_at = VALUES(occurred_or_due_at),
+                                raw_payload = VALUES(raw_payload)
+                            """,
+                            (
+                                str(uuid.uuid4()),
+                                connection_id,
+                                str(it["external_item_id"])[:100],
+                                it.get("item_kind", "BILL"),
+                                str(it["title"])[:255],
+                                (str(it["period_label"])[:60] if it.get("period_label") is not None else None),
+                                it["amount"],
+                                str(it.get("item_status", "UNPAID")).upper()[:30],
+                                (str(it["occurred_or_due_at"])[:40] if it.get("occurred_or_due_at") else None),
+                                json.dumps(it.get("raw_payload") or {}, ensure_ascii=False),
+                            ),
+                        )
+                        upserted += 1
+                await conn.commit()
+            except Exception:
+                await conn.rollback()
+                raise
+        return upserted
+
+    @staticmethod
+    async def list_synced_items(connection_id: str) -> List[Dict[str, Any]]:
+        async with db_pool.acquire() as conn:
+            async with conn.cursor(aiomysql.DictCursor) as cur:
+                await cur.execute(
+                    """
+                    SELECT item_id, connection_id, external_item_id, item_kind,
+                           title, period_label, amount, item_status, occurred_or_due_at,
+                           raw_payload, synced_at
+                    FROM integration_synced_items
+                    WHERE connection_id = %s
+                    ORDER BY synced_at DESC, external_item_id DESC
+                    """,
+                    (connection_id,),
+                )
+                rows = await cur.fetchall()
+                out = []
+                for r in rows:
+                    d = dict(r)
+                    d["amount"] = float(d["amount"])
+                    d["raw_payload"] = _parse_json(d.get("raw_payload"), {})
+                    if d.get("synced_at"):
+                        d["synced_at"] = (
+                            d["synced_at"].isoformat()
+                            if hasattr(d["synced_at"], "isoformat")
+                            else str(d["synced_at"])
+                        )
+                    out.append(d)
+                return out

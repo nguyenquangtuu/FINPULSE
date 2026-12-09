@@ -340,6 +340,7 @@ async def gateway_auth_and_proxy_middleware(request: Request, call_next):
         or norm_path.startswith("/docs/")
         or (request.method == "GET" and norm_path.startswith("/api/attachments/") and norm_path.endswith("/view"))
         or (request.method == "GET" and norm_path.startswith("/api/integrations/apps/") and norm_path.endswith("/logo"))
+        or (request.method == "POST" and norm_path.startswith("/api/integrations/webhooks/") and norm_path.endswith("/push"))
     )
     injected_headers = {
         "X-Internal-Service-Key": settings.INTERNAL_SERVICE_KEY,

@@ -1,7 +1,7 @@
 import asyncio
 import logging
 from typing import Optional
-from fastapi import APIRouter, Depends, File, Query, Request, Response, UploadFile
+from fastapi import APIRouter, Depends, File, Header, Query, Request, Response, UploadFile
 
 from app.core.config import settings
 from app.core.errors import AppError, success
@@ -12,6 +12,7 @@ from app.integrations.schemas import (
     AdminAppCreateRequest,
     AdminAppUpdateRequest,
     CreateConnectionRequest,
+    InboundWebhookPushRequest,
     UpdateConnectionRequest,
 )
 from app.integrations.service import IntegrationService, get_http_client
@@ -123,6 +124,39 @@ async def delete_connection(
         cascade_to_finance=True,
     )
     return success(data=res, message="Đã gỡ liên kết ứng dụng")
+
+
+@router.post("/connections/{connection_id}/sync")
+async def sync_connection_external_data(
+    connection_id: str,
+    claims: dict = Depends(get_current_user_claims),
+):
+    data = await IntegrationService.sync_connection_from_provider(connection_id, claims["sub"])
+    return success(data=data, message="Đã đồng bộ dữ liệu mới nhất qua API đối tác")
+
+
+@router.get("/connections/{connection_id}/items")
+async def list_connection_synced_items(
+    connection_id: str,
+    claims: dict = Depends(get_current_user_claims),
+):
+    items = await IntegrationService.list_connection_synced_items(connection_id, claims["sub"])
+    return success(data=items)
+
+
+# --- PUBLIC INBOUND WEBHOOK RECEIVER FOR EXTERNAL APPS (TDTU Tuition, EVN, FPT, SePay...) ---
+@router.post("/webhooks/{app_id}/push")
+async def receive_external_provider_push(
+    app_id: str,
+    payload: InboundWebhookPushRequest,
+    x_webhook_secret: Optional[str] = Header(None, alias="X-Webhook-Secret"),
+):
+    res = await IntegrationService.ingest_inbound_webhook_push(
+        app_id=app_id.strip().lower(),
+        provided_secret=x_webhook_secret,
+        payload=payload.model_dump(),
+    )
+    return success(data=res, message="Đã tiếp nhận dữ liệu đồng bộ từ hệ thống đối tác")
 
 
 # --- ADMIN INTEGRATION CATALOG & ENCRYPTED SECRET VAULT ---
