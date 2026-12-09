@@ -1,0 +1,50 @@
+{
+  "valid_api_tokens": [
+    "sawaco_static_token_2026"
+  ],
+  "danh_bo_records": {
+    "13092837461": {
+      "danh_bo": "13092837461",
+      "ho_ten": "Nguyễn Minh Quân",
+      "dia_chi": "19 Nguyễn Hữu Thọ, Quận 7, TP.HCM",
+      "don_vi_cap_nuoc": "Công ty CP Cấp nước Nhà Bè (SAWACO)",
+      "hoa_don": [
+        {
+          "ma_hd": "SW-202612-13092837461",
+          "ky": "12/2026",
+          "tieu_thu_m3": 18,
+          "tong_tien": 168000,
+          "han_thanh_toan": "2026-12-20",
+          "tinh_trang": "CHUA_THU",
+          "ngay_thu": ""
+        },
+        {
+          "ma_hd": "SW-202611-13092837461",
+          "ky": "11/2026",
+          "tieu_thu_m3": 16,
+          "tong_tien": 149000,
+          "han_thanh_toan": "2026-11-20",
+          "tinh_trang": "DA_THU",
+          "ngay_thu": "2026-11-16"
+        }
+      ]
+    },
+    "13099998888": {
+      "danh_bo": "13099998888",
+      "ho_ten": "Lê Hoàng Nam",
+      "dia_chi": "102 Nguyễn Thị Thập, Quận 7, TP.HCM",
+      "don_vi_cap_nuoc": "Công ty CP Cấp nước Tân Hòa (SAWACO)",
+      "hoa_don": [
+        {
+          "ma_hd": "SW-202612-13099998888",
+          "ky": "12/2026",
+          "tieu_thu_m3": 12,
+          "tong_tien": 112000,
+          "han_thanh_toan": "2026-12-22",
+          "tinh_trang": "DA_THU",
+          "ngay_thu": "2026-12-07"
+        }
+      ]
+    }
+  }
+}

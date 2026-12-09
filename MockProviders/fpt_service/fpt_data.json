@@ -1,0 +1,49 @@
+{
+  "oauth_clients": {
+    "fpt_finpulse_client": "fpt_oauth_secret_2026"
+  },
+  "contracts": {
+    "SGN829104": {
+      "contract_code": "SGN829104",
+      "subscriber_name": "Nguyễn Minh Quân",
+      "isp_name": "FPT Telecom",
+      "plan_name": "Internet Cáp quang Sky 1Gbps + FPT Play",
+      "monthly_fee": 295000,
+      "invoices": [
+        {
+          "invoice_no": "FPT-202612-SGN829104",
+          "billing_month": "2026-12",
+          "amount": 295000,
+          "due_date": "2026-12-15",
+          "status": "OPEN",
+          "settled_at": null
+        },
+        {
+          "invoice_no": "FPT-202611-SGN829104",
+          "billing_month": "2026-11",
+          "amount": 295000,
+          "due_date": "2026-11-15",
+          "status": "PAID",
+          "settled_at": "2026-11-10T08:15:00+07:00"
+        }
+      ]
+    },
+    "HN552019": {
+      "contract_code": "HN552019",
+      "subscriber_name": "Phạm Quốc Bảo",
+      "isp_name": "VNPT FiberVNN",
+      "plan_name": "Home Mesh 3 - 500Mbps",
+      "monthly_fee": 265000,
+      "invoices": [
+        {
+          "invoice_no": "ISP-202612-HN552019",
+          "billing_month": "2026-12",
+          "amount": 265000,
+          "due_date": "2026-12-20",
+          "status": "PAID",
+          "settled_at": "2026-12-05T19:40:00+07:00"
+        }
+      ]
+    }
+  }
+}

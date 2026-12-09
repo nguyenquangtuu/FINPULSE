@@ -1,0 +1,55 @@
+{
+  "partner_credentials": {
+    "EVN_FINPULSE": "evn_hmac_secret_2026"
+  },
+  "customers": {
+    "PE010029384": {
+      "customer_code": "PE010029384",
+      "customer_name": "Nguyễn Minh Quân",
+      "address": "19 Nguyễn Hữu Thọ, P. Tân Phong, Quận 7, TP.HCM",
+      "meter_serial": "CT-EVN-882910",
+      "power_company": "PC Tân Thuận - EVNHCMC",
+      "bills": [
+        {
+          "bill_id": "EVN-202612-PE010029384",
+          "period": "2026-12",
+          "kwh_used": 312,
+          "amount": 845000,
+          "currency": "VND",
+          "due_date": "2026-12-15",
+          "payment_status": "UNPAID",
+          "paid_at": null
+        },
+        {
+          "bill_id": "EVN-202611-PE010029384",
+          "period": "2026-11",
+          "kwh_used": 288,
+          "amount": 762000,
+          "currency": "VND",
+          "due_date": "2026-11-15",
+          "payment_status": "PAID",
+          "paid_at": "2026-11-12T09:30:00+07:00"
+        }
+      ]
+    },
+    "PE010088888": {
+      "customer_code": "PE010088888",
+      "customer_name": "Trần Thu Hà (Phòng trọ)",
+      "address": "45 Lê Văn Lương, Quận 7, TP.HCM",
+      "meter_serial": "CT-EVN-774120",
+      "power_company": "PC Tân Thuận - EVNHCMC",
+      "bills": [
+        {
+          "bill_id": "EVN-202612-PE010088888",
+          "period": "2026-12",
+          "kwh_used": 145,
+          "amount": 368000,
+          "currency": "VND",
+          "due_date": "2026-12-18",
+          "payment_status": "PAID",
+          "paid_at": "2026-12-08T14:20:00+07:00"
+        }
+      ]
+    }
+  }
+}

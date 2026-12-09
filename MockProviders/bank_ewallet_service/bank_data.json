@@ -1,0 +1,113 @@
+{
+  "partner_keys": [
+    "openbank_partner_secret_2026"
+  ],
+  "issued_account_tokens": {
+    "ob_acct_5383edc8845da2256a46909257189d53": "MB:0987654321"
+  },
+  "accounts": {
+    "MB:0987654321": {
+      "provider_code": "MB",
+      "provider_name": "MBBank",
+      "account_kind": "BANK",
+      "account_number": "0987654321",
+      "account_holder": "NGUYEN MINH QUAN",
+      "balance": 18540000,
+      "currency": "VND",
+      "transactions": [
+        {
+          "tx_id": "MB-TX-20261208-01",
+          "type": "INCOME",
+          "amount": 15000000,
+          "content": "CONG TY CHUYEN KHOAN LUONG THANG 12",
+          "occurred_at": "2026-12-05T09:15:00+07:00"
+        },
+        {
+          "tx_id": "MB-TX-20261208-02",
+          "type": "EXPENSE",
+          "amount": 85000,
+          "content": "THANH TOAN HIGHLANDS COFFEE PHU MY HUNG",
+          "occurred_at": "2026-12-07T08:30:00+07:00"
+        },
+        {
+          "tx_id": "MB-TX-20261208-03",
+          "type": "EXPENSE",
+          "amount": 762000,
+          "content": "THANH TOAN TIEN DIEN EVN PE010029384",
+          "occurred_at": "2026-12-08T10:12:00+07:00"
+        }
+      ]
+    },
+    "VCB:0071001234567": {
+      "provider_code": "VCB",
+      "provider_name": "Vietcombank",
+      "account_kind": "BANK",
+      "account_number": "0071001234567",
+      "account_holder": "NGUYEN MINH QUAN",
+      "balance": 42300000,
+      "currency": "VND",
+      "transactions": [
+        {
+          "tx_id": "VCB-TX-20261206-01",
+          "type": "EXPENSE",
+          "amount": 450000,
+          "content": "COOPMART QUAN 7 MUA SAM CUOI TUAN",
+          "occurred_at": "2026-12-06T18:45:00+07:00"
+        }
+      ]
+    },
+    "ACB:16888999": {
+      "provider_code": "ACB",
+      "provider_name": "ACB",
+      "account_kind": "BANK",
+      "account_number": "16888999",
+      "account_holder": "NGUYEN MINH QUAN",
+      "balance": 9200000,
+      "currency": "VND",
+      "transactions": []
+    },
+    "MOMO:0901234567": {
+      "provider_code": "MOMO",
+      "provider_name": "Ví MoMo",
+      "account_kind": "E_WALLET",
+      "account_number": "0901234567",
+      "account_holder": "Nguyễn Minh Quân",
+      "balance": 1650000,
+      "currency": "VND",
+      "transactions": [
+        {
+          "tx_id": "MOMO-TX-20261208-01",
+          "type": "EXPENSE",
+          "amount": 64000,
+          "content": "GrabFood - Bún Bò Huế Đông Ba",
+          "occurred_at": "2026-12-08T12:15:00+07:00"
+        },
+        {
+          "tx_id": "MOMO-TX-20261208-02",
+          "type": "EXPENSE",
+          "amount": 295000,
+          "content": "Thanh toan cuoc Internet FPT SGN829104",
+          "occurred_at": "2026-12-08T20:05:00+07:00"
+        }
+      ]
+    },
+    "ZALOPAY:0912345678": {
+      "provider_code": "ZALOPAY",
+      "provider_name": "Ví ZaloPay",
+      "account_kind": "E_WALLET",
+      "account_number": "0912345678",
+      "account_holder": "Nguyễn Minh Quân",
+      "balance": 890000,
+      "currency": "VND",
+      "transactions": [
+        {
+          "tx_id": "ZP-TX-20261207-01",
+          "type": "EXPENSE",
+          "amount": 110000,
+          "content": "CGV Cinemas Vé xem phim cuối tuần",
+          "occurred_at": "2026-12-07T20:10:00+07:00"
+        }
+      ]
+    }
+  }
+}
