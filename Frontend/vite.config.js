@@ -9,6 +9,9 @@ const keepAliveAgent = new http.Agent({
   keepAliveMsecs: 60000,
 })
 
+const apiTarget = process.env.VITE_PROXY_TARGET || 'http://127.0.0.1:8000'
+const wsTarget = apiTarget.replace(/^http/, 'ws')
+
 export default defineConfig({
   plugins: [react()],
   resolve: {
@@ -35,12 +38,12 @@ export default defineConfig({
     host: true,
     proxy: {
       '/api': {
-        target: 'http://127.0.0.1:8000',
+        target: apiTarget,
         changeOrigin: true,
         agent: keepAliveAgent,
       },
       '/ws': {
-        target: 'ws://127.0.0.1:8000',
+        target: wsTarget,
         ws: true,
       },
     },

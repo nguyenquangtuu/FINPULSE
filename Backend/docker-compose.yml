@@ -22,6 +22,7 @@ services:
       - ./category-service/db/init.sql:/docker-entrypoint-initdb.d/03-category.sql:ro
       - ./attachment-service/db/init.sql:/docker-entrypoint-initdb.d/04-attachment.sql:ro
       - ./notification-service/db/init.sql:/docker-entrypoint-initdb.d/05-notification.sql:ro
+      - ./integration-service/db/init.sql:/docker-entrypoint-initdb.d/05b-integration.sql:ro
       - ./scripts/db_grants.sql:/docker-entrypoint-initdb.d/06-grants.sql:ro
       - ./docker-seed/07-demo-snapshot.sql:/docker-entrypoint-initdb.d/07-demo-snapshot.sql:ro
     healthcheck:
@@ -172,6 +173,7 @@ services:
       ANALYTICS_SERVICE_URL: http://analytics-service:8004
       ATTACHMENT_SERVICE_URL: http://attachment-service:8005
       NOTIFICATION_SERVICE_URL: http://notification-service:8007
+      INTEGRATION_SERVICE_URL: http://integration-service:8008
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)"]
       interval: 10s
@@ -190,6 +192,8 @@ services:
       attachment-service:
         condition: service_healthy
       notification-service:
+        condition: service_healthy
+      integration-service:
         condition: service_healthy
     networks:
       - finpulse-net
@@ -227,6 +231,7 @@ services:
       CATEGORY_SERVICE_URL: http://category-service:8003
       ATTACHMENT_SERVICE_URL: http://attachment-service:8005
       NOTIFICATION_SERVICE_URL: http://notification-service:8007
+      INTEGRATION_SERVICE_URL: http://integration-service:8008
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8001/health', timeout=3)"]
       interval: 10s
@@ -265,6 +270,7 @@ services:
       NOTIFICATION_SERVICE_URL: http://notification-service:8007
       CATEGORY_SERVICE_URL: http://category-service:8003
       ATTACHMENT_SERVICE_URL: http://attachment-service:8005
+      INTEGRATION_SERVICE_URL: http://integration-service:8008
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8002/health', timeout=3)"]
       interval: 10s
@@ -429,6 +435,77 @@ services:
         condition: service_completed_successfully
       mailpit:
         condition: service_healthy
+    networks:
+      - finpulse-net
+
+  integration-service:
+    image: backend-integration-service:latest
+    build:
+      context: ./integration-service
+    container_name: finpulse-integration-service
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8008:8008"
+    environment:
+      TZ: Asia/Ho_Chi_Minh
+      PORT: 8008
+      MYSQL_HOST: mysql
+      MYSQL_PORT: 8552
+      MYSQL_USER: ${INTEGRATION_DB_USER:-integration_svc}
+      MYSQL_PASSWORD: ${INTEGRATION_DB_PASSWORD:-finpulse_integration_db_pass_2026}
+      MYSQL_DATABASE: integration_db
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is required in .env}
+      INTERNAL_SERVICE_KEY: ${INTERNAL_SERVICE_KEY:?INTERNAL_SERVICE_KEY is required in .env}
+      APP_SECRET_ENCRYPTION_KEY: ${APP_SECRET_ENCRYPTION_KEY:-finpulse_app_vault_master_secret_2026}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000,http://127.0.0.1:3000}
+      FINANCE_SERVICE_URL: http://finance-core-service:8002
+      AUTH_SERVICE_URL: http://auth-service:8001
+      MINIO_ENDPOINT: minio:9000
+      MINIO_ACCESS_KEY: ${MINIO_ROOT_USER:?MINIO_ROOT_USER is required in .env}
+      MINIO_SECRET_KEY: ${MINIO_ROOT_PASSWORD:?MINIO_ROOT_PASSWORD is required in .env}
+      MINIO_BUCKET: finance-attachments
+      MINIO_SECURE: "false"
+      SEPAY_ENV: ${SEPAY_ENV:-sandbox}
+      SEPAY_BASE_URL: ${SEPAY_BASE_URL:-https://bankhub-api-sandbox.sepay.vn/v1}
+      SEPAY_CLIENT_ID: ${SEPAY_CLIENT_ID:-}
+      SEPAY_CLIENT_SECRET: ${SEPAY_CLIENT_SECRET:-}
+      SEPAY_WEBHOOK_SECRET: ${SEPAY_WEBHOOK_SECRET:-}
+      SEPAY_IPN_API_KEY: ${SEPAY_IPN_API_KEY:-}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8008/health', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+    depends_on:
+      mysql:
+        condition: service_healthy
+      db-migrate:
+        condition: service_completed_successfully
+      minio:
+        condition: service_started
+      minio-init:
+        condition: service_completed_successfully
+    networks:
+      - finpulse-net
+
+  mock-providers:
+    image: finpulse-mock-providers:latest
+    build:
+      context: ../MockProviders
+    container_name: finpulse-mock-providers
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:9101:9101"
+      - "127.0.0.1:9102:9102"
+      - "127.0.0.1:9103:9103"
+      - "127.0.0.1:9104:9104"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; [urllib.request.urlopen(f'http://127.0.0.1:{p}/health', timeout=2) for p in (9101,9102,9103,9104)]"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 5s
     networks:
       - finpulse-net
 

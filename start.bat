@@ -6,14 +6,18 @@ set "SOA_ROOT=%~dp0"
 if "%SOA_ROOT:~-1%"=="\" set "SOA_ROOT=%SOA_ROOT:~0,-1%"
 
 :: Ho tro tham so CLI gon nhe trong cung 1 file:
-::   start.bat          -> Khoi chay nhanh Docker Microservices + Ngrok (tu build neu chua co image)
-::   start.bat build    -> Ep build lai Docker image khi co thay doi code + khoi chay
+::   start.bat dev      -> Che do DEV Hot-Reload (sua React/Python tu cap nhat tuc thi, KHONG build lai!)
+::   start.bat          -> Menu chon che do (DEV Hot-Reload / Fast Start / Build / Ngrok / Stop)
+::   start.bat build    -> Ep build lai Docker image khi doi Dockerfile/requirements.txt
 ::   start.bat stop     -> Dung toan bo container & giai phong port, don tien trinh rac
 set "NO_WAIT=0"
 set "FORCE_BUILD=0"
+set "DEV_MODE=0"
 :parse_args
 if "%~1"=="" goto :args_done
 if /i "%~1"=="--no-wait"   (set "NO_WAIT=1"     & shift & goto :parse_args)
+if /i "%~1"=="dev"         (set "DEV_MODE=1"    & shift & goto :parse_args)
+if /i "%~1"=="--dev"       (set "DEV_MODE=1"    & shift & goto :parse_args)
 if /i "%~1"=="build"       (set "FORCE_BUILD=1" & shift & goto :parse_args)
 if /i "%~1"=="--build"     (set "FORCE_BUILD=1" & shift & goto :parse_args)
 if /i "%~1"=="stop"        goto :mode_stop
@@ -33,24 +37,32 @@ call :ensure_env
 
 set "USE_LOCAL_NGROK=0"
 if "%NO_WAIT%"=="1" goto :clean_host_ports
+if "%DEV_MODE%"=="1" goto :clean_host_ports
+if "%FORCE_BUILD%"=="1" goto :clean_host_ports
 
 echo Chon che do khoi chay:
-echo   1. Build + Khoi dong localhost
-echo   2. Build + Khoi dong NGROK (local)
-echo   3. Dung toan bo he thong
+echo   1. DEV Hot-Reload ^(Khuyen dung khi code: sua React/Python tu reload tuc thi, KHONG build lai!^)
+echo   2. Khoi dong nhanh tu Cache ^(Khong build lai^)
+echo   3. Build lai Docker Images + Khoi dong localhost
+echo   4. Build + Khoi dong kem NGROK ^(Demo Internet^)
+echo   5. Dung toan bo he thong
 echo.
 set "MENU_CHOICE="
-set /p "MENU_CHOICE=Nhap lua chon [1-3] (mac dinh 1): "
-if "%MENU_CHOICE%"=="3" goto :mode_stop
-if "%MENU_CHOICE%"=="2" set "USE_LOCAL_NGROK=1"
-if "%MENU_CHOICE%"=="1" set "FORCE_BUILD=1"
-if "%MENU_CHOICE%"=="2" set "FORCE_BUILD=1"
+set /p "MENU_CHOICE=Nhap lua chon [1-5] (mac dinh 1 - DEV Hot-Reload): "
+if "%MENU_CHOICE%"=="" set "MENU_CHOICE=1"
+if "%MENU_CHOICE%"=="5" goto :mode_stop
+if "%MENU_CHOICE%"=="1" set "DEV_MODE=1"
+if "%MENU_CHOICE%"=="3" set "FORCE_BUILD=1"
+if "%MENU_CHOICE%"=="4" (
+    set "USE_LOCAL_NGROK=1"
+    set "FORCE_BUILD=1"
+)
 echo.
 
 :clean_host_ports
 set "DEV_CONFLICT="
 set "FP_PORTS_TMP=%TEMP%\soa_dev_ports_%RANDOM%.txt"
-powershell -NoProfile -Command "$ports = @(3000,3001,4040,8000,8001,8002,8003,8004,8005,8007,8025,8080,8552,9000,9001,9090,1025); $conns = Get-NetTCPConnection -LocalPort $ports -State Listen -ErrorAction SilentlyContinue; $items = foreach ($c in $conns) { $pr = Get-Process -Id $c.OwningProcess -ErrorAction SilentlyContinue; if ($pr -and $pr.ProcessName -notmatch 'docker|com\.docker|vpnkit|wslrelay') { $pr.ProcessName + ':' + $c.LocalPort } }; $uniq = $items | Select-Object -Unique; if ($uniq) { [IO.File]::WriteAllText($env:FP_PORTS_TMP, ($uniq -join ', ')) }"
+powershell -NoProfile -Command "$ports = @(3000,3001,4040,8000,8001,8002,8003,8004,8005,8007,8008,8025,8080,8552,9000,9001,9090,9101,9102,9103,9104,1025); $conns = Get-NetTCPConnection -LocalPort $ports -State Listen -ErrorAction SilentlyContinue; $items = foreach ($c in $conns) { $pr = Get-Process -Id $c.OwningProcess -ErrorAction SilentlyContinue; if ($pr -and $pr.ProcessName -notmatch 'docker|com\.docker|vpnkit|wslrelay') { $pr.ProcessName + ':' + $c.LocalPort } }; $uniq = $items | Select-Object -Unique; if ($uniq) { [IO.File]::WriteAllText($env:FP_PORTS_TMP, ($uniq -join ', ')) }"
 if exist "%FP_PORTS_TMP%" (
     set /p DEV_CONFLICT=<"%FP_PORTS_TMP%"
     del /q "%FP_PORTS_TMP%" >nul 2>&1
@@ -73,9 +85,16 @@ call :cleanup_legacy_mysql_container
 set "BUILD_FLAG="
 if "%FORCE_BUILD%"=="1" set "BUILD_FLAG=--build"
 if not defined BUILD_FLAG (
-    powershell -NoProfile -Command "$req = @('backend-auth-service:latest','backend-finance-core-service:latest','backend-category-service:latest','backend-analytics-service:latest','backend-attachment-service:latest','backend-notification-service:latest','backend-cron-worker:latest','backend-api-gateway:latest','backend-frontend:latest'); foreach ($img in $req) { docker image inspect $img *>$null; if ($LASTEXITCODE -ne 0) { exit 1 } }; exit 0"
+    if "%DEV_MODE%"=="1" (
+        powershell -NoProfile -Command "$req = @('backend-auth-service:latest','backend-finance-core-service:latest','backend-category-service:latest','backend-analytics-service:latest','backend-attachment-service:latest','backend-notification-service:latest','backend-integration-service:latest','backend-cron-worker:latest','backend-api-gateway:latest'); foreach ($img in $req) { docker image inspect $img *>$null; if ($LASTEXITCODE -ne 0) { exit 1 } }; exit 0"
+    ) else (
+        powershell -NoProfile -Command "$req = @('backend-auth-service:latest','backend-finance-core-service:latest','backend-category-service:latest','backend-analytics-service:latest','backend-attachment-service:latest','backend-notification-service:latest','backend-integration-service:latest','backend-cron-worker:latest','backend-api-gateway:latest','backend-frontend:latest'); foreach ($img in $req) { docker image inspect $img *>$null; if ($LASTEXITCODE -ne 0) { exit 1 } }; exit 0"
+    )
     if errorlevel 1 set "BUILD_FLAG=--build"
 )
+
+set "COMPOSE_FILES=-f docker-compose.yml"
+if "%DEV_MODE%"=="1" set "COMPOSE_FILES=-f docker-compose.yml -f docker-compose.dev.yml"
 
 set "PROFILE_FLAG="
 set "NGROK_MODE=NONE"
@@ -116,12 +135,16 @@ if errorlevel 1 (
 )
 
 echo.
-if defined BUILD_FLAG (
-    echo [2/2] Dang build va khoi chay cum Docker Containers...
+if "%DEV_MODE%"=="1" (
+    echo [2/2] Dang bat che do DEV HOT-RELOAD ^(Vite HMR + Uvicorn --reload, sua code tu cap nhat ngay!^)...
 ) else (
-    echo [2/2] Khoi chay nhanh cum Docker Containers tu cache san co...
+    if defined BUILD_FLAG (
+        echo [2/2] Dang build va khoi chay cum Docker Containers...
+    ) else (
+        echo [2/2] Khoi chay nhanh cum Docker Containers tu cache san co...
+    )
 )
-docker compose %PROFILE_FLAG% up -d %BUILD_FLAG% --remove-orphans
+docker compose %COMPOSE_FILES% %PROFILE_FLAG% up -d %BUILD_FLAG% --remove-orphans
 if errorlevel 1 (
     popd
     echo [LOI] Khoi chay Docker Compose that bai. Vui long kiem tra thong bao loi phia tren.
@@ -129,6 +152,9 @@ if errorlevel 1 (
     exit /b 1
 )
 popd
+
+:: Doi Web App Frontend (:3000) mo cong xong truoc khi tu dong bat trinh duyet (tranh ERR_EMPTY_RESPONSE lan dau npm install)
+powershell -NoProfile -Command "for ($i = 0; $i -lt 45; $i++) { try { $r = Invoke-WebRequest -Uri 'http://127.0.0.1:3000' -UseBasicParsing -TimeoutSec 2 -ErrorAction Stop; if ($r.StatusCode -ge 200) { break } } catch {}; if ($i -eq 2) { Write-Host '  ... dang doi Frontend Vite khoi dong cong 3000...' }; Start-Sleep -Seconds 1 }"
 
 set "NGROK_PUBLIC_URL="
 if "%NGROK_MODE%"=="NONE" goto :show_info
@@ -165,13 +191,18 @@ if defined NGROK_PUBLIC_URL (
         echo   * Public Internet ^(ngrok^) : Tat ^(chay cuc bo^)
     )
 )
+if "%DEV_MODE%"=="1" (
+    echo   * Che do dang chay        : DEV HOT-RELOAD ^(Sua Frontend/Backend tu cap nhat ngay, khong can chay lai start.bat!^)
+)
 echo   * Web App ^(Frontend^)      : http://localhost:3000
 echo   * API Gateway             : http://localhost:8000
+echo   * Mock Providers ^(4 App^)  : http://localhost:9101 ^(EVN^) ^| :9102 ^(SAWACO^) ^| :9103 ^(FPT^) ^| :9104 ^(Bank/Vi^)
 echo   * Mailpit ^(Xem Email OTP^) : http://localhost:8025
 echo   * MinIO Console           : http://localhost:9001  ^(minioadmin / miniopassword^)
 echo   * phpMyAdmin ^(MySQL UI^)   : http://localhost:8080  ^(root / rootpassword^)
 echo   * Prometheus / Grafana    : http://localhost:9090  ^|  http://localhost:3001
-echo   * Build lai khi doi code  : start.bat build
+echo   * Chay nhanh DEV mode     : start.bat dev
+echo   * Build lai khi doi pkg   : start.bat build
 echo   * Dung ^& don he thong     : start.bat stop
 echo ======================================================================
 echo.
@@ -192,7 +223,7 @@ echo [INFO] Dang dung toan bo container va don tien trinh cua du an...
 call :kill_dev_processes
 call :cleanup_legacy_mysql_container
 pushd "Backend"
-docker compose --profile tunnel down --remove-orphans
+docker compose -f docker-compose.yml -f docker-compose.dev.yml --profile tunnel down --remove-orphans
 popd
 del /q "%TEMP%\soa_dev_ports_*.txt" "%TEMP%\soa_ngrok_url_*.txt" "%TEMP%\cron_heartbeat" >nul 2>&1
 echo [OK] Da dung toan bo he thong, don sach tien trinh rac va giai phong port.
@@ -226,5 +257,5 @@ powershell -NoProfile -Command "$healed = $false; for ($i = 0; $i -lt 180; $i++)
 exit /b %ERRORLEVEL%
 
 :kill_dev_processes
-powershell -NoProfile -Command "$root = [regex]::Escape($env:SOA_ROOT); $ports = @(3000,3001,4040,8000,8001,8002,8003,8004,8005,8007,9090); $pids = @(Get-NetTCPConnection -LocalPort $ports -State Listen -ErrorAction SilentlyContinue | Select-Object -ExpandProperty OwningProcess -Unique); foreach ($procId in $pids) { if (-not $procId -or $procId -le 4) { continue }; $p = Get-Process -Id $procId -ErrorAction SilentlyContinue; if ($p -and $p.ProcessName -notmatch 'docker|com\.docker|vpnkit|wslrelay') { & taskkill.exe /F /T /PID $procId *>$null } }; Get-CimInstance Win32_Process -ErrorAction SilentlyContinue | Where-Object { $_.Name -in @('python.exe','pythonw.exe','node.exe','ngrok.exe') -and $_.CommandLine -and $_.CommandLine -match $root } | ForEach-Object { & taskkill.exe /F /T /PID $_.ProcessId *>$null }"
+powershell -NoProfile -Command "$root = [regex]::Escape($env:SOA_ROOT); $ports = @(3000,3001,4040,8000,8001,8002,8003,8004,8005,8007,8008,9090,9101,9102,9103,9104); $pids = @(Get-NetTCPConnection -LocalPort $ports -State Listen -ErrorAction SilentlyContinue | Select-Object -ExpandProperty OwningProcess -Unique); foreach ($procId in $pids) { if (-not $procId -or $procId -le 4) { continue }; $p = Get-Process -Id $procId -ErrorAction SilentlyContinue; if ($p -and $p.ProcessName -notmatch 'docker|com\.docker|vpnkit|wslrelay') { & taskkill.exe /F /T /PID $procId *>$null } }; Get-CimInstance Win32_Process -ErrorAction SilentlyContinue | Where-Object { $_.Name -in @('python.exe','pythonw.exe','node.exe','ngrok.exe') -and $_.CommandLine -and $_.CommandLine -match $root } | ForEach-Object { & taskkill.exe /F /T /PID $_.ProcessId *>$null }"
 exit /b 0

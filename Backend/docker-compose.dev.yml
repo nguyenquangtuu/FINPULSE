@@ -1,0 +1,66 @@
+# Che do DEV Hot-Reload cho toan bo Backend FastAPI + Frontend Vite
+# Cach chay: start.bat dev  (hoac: docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d)
+# - Sua code React/JSX/CSS trong Frontend/src -> Vite HMR cap nhat tuc thi (<0.2s) khong can build lai Nginx!
+# - Sua code Python trong Backend/*/app      -> Uvicorn --reload tu khoi dong lai service do trong ~1s!
+
+services:
+
+  frontend:
+    image: node:20-alpine
+    build: !reset null
+    working_dir: /app
+    environment:
+      VITE_PROXY_TARGET: http://api-gateway:8000
+      CHOKIDAR_USEPOLLING: "true"
+      WATCHPACK_POLLING: "true"
+    volumes:
+      - ../Frontend:/app
+      - frontend_dev_node_modules:/app/node_modules
+    command: ["sh", "-c", "if [ ! -x node_modules/.bin/vite ]; then npm install; fi && npm run dev -- --host 0.0.0.0 --port 3000"]
+
+  api-gateway:
+    volumes:
+      - ./api-gateway/app:/app/app
+    command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--reload", "--reload-dir", "/app/app", "--reload-delay", "0.5"]
+
+  auth-service:
+    volumes:
+      - ./auth-service/app:/app/app
+    command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8001", "--reload", "--reload-dir", "/app/app", "--reload-delay", "0.5"]
+
+  finance-core-service:
+    volumes:
+      - ./finance-core-service/app:/app/app
+    command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8002", "--reload", "--reload-dir", "/app/app", "--reload-delay", "0.5"]
+
+  category-service:
+    volumes:
+      - ./category-service/app:/app/app
+    command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8003", "--reload", "--reload-dir", "/app/app", "--reload-delay", "0.5"]
+
+  analytics-service:
+    volumes:
+      - ./analytics-service/app:/app/app
+    command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8004", "--reload", "--reload-dir", "/app/app", "--reload-delay", "0.5"]
+
+  attachment-service:
+    volumes:
+      - ./attachment-service/app:/app/app
+    command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8005", "--reload", "--reload-dir", "/app/app", "--reload-delay", "0.5"]
+
+  notification-service:
+    volumes:
+      - ./notification-service/app:/app/app
+    command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8007", "--reload", "--reload-dir", "/app/app", "--reload-delay", "0.5"]
+
+  integration-service:
+    volumes:
+      - ./integration-service/app:/app/app
+    command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8008", "--reload", "--reload-dir", "/app/app", "--reload-delay", "0.5"]
+
+  mock-providers:
+    volumes:
+      - ../MockProviders:/app
+
+volumes:
+  frontend_dev_node_modules:

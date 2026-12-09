@@ -76,6 +76,7 @@ def main():
         ("analytics-service", 8004, "/api/analytics/overview"),
         ("attachment-service", 8005, "/api/attachments/fake-id/url"),
         ("notification-service", 8007, "/api/notifications"),
+        ("integration-service", 8008, "/api/integrations/connections"),
     ]:
         r_spoof = c.get(
             f"http://127.0.0.1:{port}{ep}",

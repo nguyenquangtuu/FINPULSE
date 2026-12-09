@@ -16,6 +16,7 @@ SERVICES = {
     "analytics-service": "http://localhost:8004/health",
     "attachment-service": "http://localhost:8005/health",
     "notification-service": "http://localhost:8007/health",
+    "integration-service": "http://localhost:8008/health",
 }
 
 async def check_health():
