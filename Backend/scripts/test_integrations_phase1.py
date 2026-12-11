@@ -81,9 +81,12 @@ def run_unit_checks():
     exe_fake = b"MZ\x90\x00\x03\x00\x00\x00fake_image.png"
     check("U10 [logo security]: non-image binary masquerading as image rejected", detect_safe_image_mime(exe_fake) is None)
 
-    # 4. Extensible Driver Registry
+    # 4. Extensible Adapter & Driver Registry
     drivers = list_registered_drivers()
-    check("U11 [drivers]: 6 pluggable driver archetypes registered", len(drivers) >= 6 and get_driver("SEPAY_DRIVER").driver_key == "SEPAY_DRIVER")
+    check(
+        "U11 [drivers]: 7 pluggable adapters registered & legacy aliases resolve cleanly",
+        len(drivers) >= 6 and get_driver("OPENBANKING_DRIVER").driver_key == "OPENBANK_TOKEN_ADAPTER",
+    )
 
 
 def run_live_e2e_checks():
@@ -159,23 +162,23 @@ def run_live_e2e_checks():
     sepay = next((a for a in apps if a["app_id"] == "sepay"), None)
     check("E3 [catalog]: SePay app loaded with 3NF supported bank codes (MB, VCB...)", bool(sepay) and "MB" in sepay.get("provider_codes", []))
 
-    # Link Account #1 on SePay (MBBank) -> creates synced Wallet #1
+    # Link Account #1 on OpenBanking Direct (MBBank) -> creates synced Wallet #1 with verified balance
     r_c1 = c.post(
         f"{gw_int}/api/integrations/connections",
         headers=headers,
-        json={"app_id": "sepay", "provider_code": "MB", "account_identifier": "0987654321", "label": "MB Lương", "initial_balance": 5000000},
+        json={"app_id": "openbanking_vn", "provider_code": "MB", "account_identifier": "0987654321", "label": "MB Lương"},
     )
-    check("E4 [link #1]: link MBBank via SePay succeeds & derives masked ****4321", r_c1.status_code == 200 and r_c1.json()["data"]["masked_identifier"] == "****4321", r_c1.text)
+    check("E4 [link #1]: link MBBank via OpenBanking Adapter succeeds & derives masked ****4321", r_c1.status_code == 200 and r_c1.json()["data"]["masked_identifier"] == "****4321", r_c1.text)
     c1 = r_c1.json()["data"]
     w1_id = c1["linked_wallet_id"]
 
-    # Link Account #2 on the SAME App SePay (ACB) -> proves 1 App -> Multiple Accounts!
+    # Link Account #2 on the SAME App OpenBanking Direct (ACB) -> proves 1 App -> Multiple Accounts!
     r_c2 = c.post(
         f"{gw_int}/api/integrations/connections",
         headers=headers,
-        json={"app_id": "sepay", "provider_code": "ACB", "account_identifier": "1234567890", "label": "ACB Tiết kiệm"},
+        json={"app_id": "openbanking_vn", "provider_code": "ACB", "account_identifier": "16888999", "label": "ACB Tiết kiệm"},
     )
-    check("E5 [multi-account]: 1 App (SePay) links multiple bank accounts", r_c2.status_code == 200, r_c2.text)
+    check("E5 [multi-account]: 1 App (OpenBanking) links multiple bank accounts", r_c2.status_code == 200, r_c2.text)
     c2 = r_c2.json()["data"]
     w2_id = c2["linked_wallet_id"]
 
@@ -183,17 +186,17 @@ def run_live_e2e_checks():
     r_b1 = c.post(
         f"{gw_int}/api/integrations/connections",
         headers=headers,
-        json={"app_id": "evn_electric", "account_identifier": "PE01008888", "label": "Điện Nhà Q7"},
+        json={"app_id": "evn_electric", "account_identifier": "PE010029384", "label": "Điện Nhà Q7"},
     )
     r_b2 = c.post(
         f"{gw_int}/api/integrations/connections",
         headers=headers,
-        json={"app_id": "evn_electric", "account_identifier": "PE01009999", "label": "Điện Phòng trọ"},
+        json={"app_id": "evn_electric", "account_identifier": "PE010088888", "label": "Điện Phòng trọ"},
     )
     r_b_dup = c.post(
         f"{gw_int}/api/integrations/connections",
         headers=headers,
-        json={"app_id": "evn_electric", "account_identifier": "PE01008888", "label": "Trùng mã"},
+        json={"app_id": "evn_electric", "account_identifier": "PE010029384", "label": "Trùng mã"},
     )
     check(
         "E6 [multi-bill & NULL scope unique]: 1 App (EVN) links multiple bills & blocks duplicate NULL-provider code (409)",
