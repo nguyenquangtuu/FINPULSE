@@ -31,6 +31,8 @@ AUTH_SERVICE_URL = os.getenv("AUTH_SERVICE_URL") or _DOTENV.get("AUTH_SERVICE_UR
 FINANCE_SERVICE_URL = os.getenv("FINANCE_SERVICE_URL") or _DOTENV.get("FINANCE_SERVICE_URL", "http://finance-core-service:8002")
 ATTACHMENT_SERVICE_URL = os.getenv("ATTACHMENT_SERVICE_URL") or _DOTENV.get("ATTACHMENT_SERVICE_URL", "http://attachment-service:8005")
 NOTIFICATION_SERVICE_URL = os.getenv("NOTIFICATION_SERVICE_URL") or _DOTENV.get("NOTIFICATION_SERVICE_URL", "http://notification-service:8007")
+INTEGRATION_SERVICE_URL = os.getenv("INTEGRATION_SERVICE_URL") or _DOTENV.get("INTEGRATION_SERVICE_URL", "http://integration-service:8008")
+INTEGRATION_CRON_POLL_MINUTES = int(os.getenv("INTEGRATION_CRON_POLL_MINUTES") or _DOTENV.get("INTEGRATION_CRON_POLL_MINUTES", "2"))
 INTERNAL_SERVICE_KEY = os.getenv("INTERNAL_SERVICE_KEY") or _DOTENV.get("INTERNAL_SERVICE_KEY", "")
 
 if not INTERNAL_SERVICE_KEY or len(INTERNAL_SERVICE_KEY) < 16:
@@ -107,6 +109,33 @@ async def run_daily_reminders_job():
         logger.warning(f"Could not connect to notification-service: {e}")
 
 
+async def run_integration_sync_job():
+    _touch_heartbeat()
+    client = get_http_client()
+    try:
+        resp = await client.post(
+            f"{INTEGRATION_SERVICE_URL}/api/integrations/internal/connections/sync-due",
+            headers={"X-Internal-Service-Key": INTERNAL_SERVICE_KEY},
+            timeout=30.0,
+        )
+        if resp.status_code == 200:
+            data = resp.json().get("data", {})
+            if data.get("checked", 0) > 0:
+                logger.info(
+                    "Integration sync job: checked=%s succeeded=%s failed=%s ledger=%s matched=%s notif=%s",
+                    data.get("checked", 0),
+                    data.get("succeeded", 0),
+                    data.get("failed", 0),
+                    data.get("ledger_synced", 0),
+                    data.get("matched", 0),
+                    data.get("notifications", 0),
+                )
+        else:
+            logger.warning("Integration sync job returned status %s", resp.status_code)
+    except Exception as e:
+        logger.warning("Could not connect to integration-service for scheduled sync: %s", e)
+
+
 async def run_housekeeping_cleanup_job():
     _touch_heartbeat()
     client = get_http_client()
@@ -136,6 +165,13 @@ async def main():
     scheduler = AsyncIOScheduler()
     scheduler.add_job(run_recurring_transactions_job, "interval", minutes=2, max_instances=1, coalesce=True)
     scheduler.add_job(run_daily_reminders_job, "interval", minutes=1, max_instances=1, coalesce=True)
+    scheduler.add_job(
+        run_integration_sync_job,
+        "interval",
+        minutes=max(1, INTEGRATION_CRON_POLL_MINUTES),
+        max_instances=1,
+        coalesce=True,
+    )
     scheduler.add_job(run_housekeeping_cleanup_job, "interval", hours=6, max_instances=1, coalesce=True)
     scheduler.start()
 

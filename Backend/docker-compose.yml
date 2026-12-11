@@ -461,7 +461,11 @@ services:
       APP_SECRET_ENCRYPTION_KEY: ${APP_SECRET_ENCRYPTION_KEY:-finpulse_app_vault_master_secret_2026}
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000,http://127.0.0.1:3000}
       FINANCE_SERVICE_URL: http://finance-core-service:8002
+      CATEGORY_SERVICE_URL: http://category-service:8003
       AUTH_SERVICE_URL: http://auth-service:8001
+      NOTIFICATION_SERVICE_URL: http://notification-service:8007
+      INTEGRATION_BANK_SYNC_MINUTES: ${INTEGRATION_BANK_SYNC_MINUTES:-30}
+      INTEGRATION_BILL_SYNC_MINUTES: ${INTEGRATION_BILL_SYNC_MINUTES:-360}
       MINIO_ENDPOINT: minio:9000
       MINIO_ACCESS_KEY: ${MINIO_ROOT_USER:?MINIO_ROOT_USER is required in .env}
       MINIO_SECRET_KEY: ${MINIO_ROOT_PASSWORD:?MINIO_ROOT_PASSWORD is required in .env}
@@ -523,6 +527,8 @@ services:
       FINANCE_SERVICE_URL: http://finance-core-service:8002
       ATTACHMENT_SERVICE_URL: http://attachment-service:8005
       NOTIFICATION_SERVICE_URL: http://notification-service:8007
+      INTEGRATION_SERVICE_URL: http://integration-service:8008
+      INTEGRATION_CRON_POLL_MINUTES: ${INTEGRATION_CRON_POLL_MINUTES:-2}
       INTERNAL_SERVICE_KEY: ${INTERNAL_SERVICE_KEY:?INTERNAL_SERVICE_KEY is required in .env}
     healthcheck:
       test: ["CMD", "python", "-c", "import os, time; assert time.time() - os.path.getmtime('/tmp/cron_heartbeat') < 180"]
