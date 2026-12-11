@@ -50,7 +50,13 @@ CREATE TABLE IF NOT EXISTS integration_connections (
     linked_wallet_id CHAR(36) NULL,
     metadata JSON NULL,
     encrypted_credentials TEXT NULL,
-    status ENUM('ACTIVE', 'PAUSED') NOT NULL DEFAULT 'ACTIVE',
+    status ENUM('ACTIVE', 'PAUSED', 'ERROR', 'NEEDS_RELINK', 'DISCONNECTING') NOT NULL DEFAULT 'ACTIVE',
+    auto_record_mode ENUM('AUTO', 'MANUAL') NOT NULL DEFAULT 'MANUAL',
+    default_expense_wallet_id CHAR(36) NULL,
+    sync_anchor_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    last_synced_at TIMESTAMP NULL,
+    last_sync_error VARCHAR(500) NULL,
+    consecutive_failures INT NOT NULL DEFAULT 0,
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     CONSTRAINT chk_conn_identifier CHECK (CHAR_LENGTH(TRIM(account_identifier)) > 0),
@@ -73,9 +79,13 @@ CREATE TABLE IF NOT EXISTS integration_synced_items (
     item_status VARCHAR(30) NOT NULL DEFAULT 'UNPAID',
     occurred_or_due_at VARCHAR(40) NULL,
     raw_payload JSON NULL,
+    ledger_transaction_id CHAR(36) NULL,
+    sync_resolution ENUM('PENDING', 'RECORDED', 'MATCHED_EXISTING', 'IGNORED') NOT NULL DEFAULT 'PENDING',
+    notified_state VARCHAR(40) NULL,
     synced_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     UNIQUE KEY uq_conn_ext_item (connection_id, external_item_id),
     INDEX idx_sync_item_conn (connection_id, item_status),
+    INDEX idx_sync_ledger_tx (ledger_transaction_id),
     CONSTRAINT fk_sync_item_conn FOREIGN KEY (connection_id) REFERENCES integration_connections (connection_id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
@@ -89,7 +99,7 @@ INSERT INTO integration_apps (
     'SePay Bank Hub',
     'SePay Vietnam',
     'BANKING',
-    'SEPAY_DRIVER',
+    'COMING_SOON_ADAPTER',
     'Cổng liên kết tự động tài khoản ngân hàng qua chuẩn OAuth Hosted Link & Webhook IPN thời gian thực của SePay.',
     'OAuth & Webhook',
     '#2563EB',
@@ -117,7 +127,7 @@ INSERT INTO integration_apps (
     'OpenBanking Direct',
     'NAPAS Open API',
     'BANKING',
-    'OPENBANKING_DRIVER',
+    'OPENBANK_TOKEN_ADAPTER',
     'Liên kết trực tiếp hơn 40 ngân hàng nội địa chuẩn VietQR thông qua ủy quyền Open Banking.',
     '40+ Ngân hàng',
     '#0EA5E9',
@@ -144,7 +154,7 @@ INSERT INTO integration_apps (
     'Casso / Webhook Bridge',
     'Casso & Custom Bot',
     'BANKING',
-    'WEBHOOK_DRIVER',
+    'COMING_SOON_ADAPTER',
     'Nhận dữ liệu đồng bộ thu chi tự động qua đường dẫn Webhook & khóa bí mật riêng cho từng tài khoản ngân hàng.',
     'Webhook / API Key',
     '#10B981',
@@ -169,7 +179,7 @@ INSERT INTO integration_apps (
     'Ví MoMo',
     'M_Service JSC',
     'E_WALLET',
-    'EWALLET_DRIVER',
+    'EWALLET_TOKEN_ADAPTER',
     'Liên kết tài khoản Ví điện tử MoMo để đồng bộ số dư ví và lịch sử thanh toán QR, chuyển tiền hàng ngày.',
     'Ví điện tử',
     '#D82D8B',
@@ -196,7 +206,7 @@ INSERT INTO integration_apps (
     'Ví ZaloPay',
     'Zion JSC (VNG)',
     'E_WALLET',
-    'EWALLET_DRIVER',
+    'EWALLET_TOKEN_ADAPTER',
     'Liên kết tài khoản ZaloPay để tự động theo dõi số dư khả dụng và các giao dịch chi tiêu qua Zalo.',
     'Ví điện tử',
     '#0068FF',
@@ -222,7 +232,7 @@ INSERT INTO integration_apps (
     'Điện lực EVN',
     'Tập đoàn Điện lực Việt Nam',
     'UTILITY_BILL',
-    'BILLER_DRIVER',
+    'EVN_HMAC_ADAPTER',
     'Liên kết một hoặc nhiều Mã khách hàng điện lực (PE/PD/PA...) để kiểm tra tiền điện hàng tháng và đồng bộ trạng thái thanh toán.',
     'Hóa đơn Điện',
     '#F59E0B',
@@ -248,7 +258,7 @@ INSERT INTO integration_apps (
     'Cấp nước Đô thị',
     'SAWACO / CleanWater',
     'UTILITY_BILL',
-    'BILLER_DRIVER',
+    'SAWACO_XML_ADAPTER',
     'Theo dõi chỉ số tiêu thụ m³, số tiền hóa đơn nước từng kỳ và trạng thái đã đóng hay chưa đóng.',
     'Hóa đơn Nước',
     '#06B6D4',
@@ -273,7 +283,7 @@ INSERT INTO integration_apps (
     'Internet & Truyền hình',
     'FPT / VNPT / Viettel Telecom',
     'UTILITY_BILL',
-    'BILLER_DRIVER',
+    'FPT_OAUTH_ADAPTER',
     'Liên kết mã hợp đồng cước Internet cáp quang & truyền hình để tự động kiểm tra cước phí hàng tháng.',
     'Viễn thông',
     '#EA580C',
@@ -298,7 +308,7 @@ INSERT INTO integration_apps (
     'Học phí Đại học TDTU',
     'Ton Duc Thang University (iBanking SOA)',
     'UTILITY_BILL',
-    'TDTU_TUITION_DRIVER',
+    'TDTU_TUITION_ADAPTER',
     'Liên kết Mã số sinh viên (MSSV) để tra cứu công nợ học phí theo học kỳ và nhận trạng thái gạch nợ qua API.',
     'Học phí ĐH',
     '#004C99',
@@ -319,9 +329,60 @@ INSERT INTO integration_apps (
     JSON_OBJECT('env', 'sandbox', 'base_url', 'http://host.docker.internal:8877', 'biller_type', 'TUITION'),
     TRUE,
     55
+),
+(
+    'shopeepay_wallet',
+    'Ví ShopeePay',
+    'AirPay / SeaMoney Vietnam',
+    'E_WALLET',
+    'COMING_SOON_ADAPTER',
+    'Liên kết Ví ShopeePay để tự động đồng bộ lịch sử thanh toán đơn hàng Shopee và chi tiêu QR.',
+    'Đang cập nhật',
+    '#EE4D2D',
+    FALSE,
+    TRUE,
+    'MIDDLE',
+    JSON_OBJECT(
+        'link_fields', JSON_ARRAY(
+            JSON_OBJECT('key', 'account_identifier', 'label', 'Số điện thoại ShopeePay', 'type', 'digits', 'placeholder', 'VD: 0938123456', 'required', TRUE)
+        ),
+        'secret_fields', JSON_ARRAY(
+            JSON_OBJECT('key', 'client_id', 'label', 'ShopeePay Client ID', 'is_secret', FALSE, 'placeholder', ''),
+            JSON_OBJECT('key', 'client_secret', 'label', 'ShopeePay Secret', 'is_secret', TRUE, 'placeholder', '')
+        )
+    ),
+    JSON_OBJECT('env', 'coming_soon'),
+    TRUE,
+    52
+),
+(
+    'viettel_money',
+    'Viettel Money',
+    'Tổng Công ty Dịch vụ Số Viettel',
+    'E_WALLET',
+    'COMING_SOON_ADAPTER',
+    'Đồng bộ tài khoản tiền di động Mobile Money và thanh toán dịch vụ viễn thông Viettel.',
+    'Đang cập nhật',
+    '#E11D48',
+    FALSE,
+    TRUE,
+    'MIDDLE',
+    JSON_OBJECT(
+        'link_fields', JSON_ARRAY(
+            JSON_OBJECT('key', 'account_identifier', 'label', 'Số điện thoại Viettel Money', 'type', 'digits', 'placeholder', 'VD: 0988123456', 'required', TRUE)
+        ),
+        'secret_fields', JSON_ARRAY(
+            JSON_OBJECT('key', 'partner_code', 'label', 'Viettel Partner Code', 'is_secret', FALSE, 'placeholder', ''),
+            JSON_OBJECT('key', 'secret_key', 'label', 'Viettel RSA/HMAC Key', 'is_secret', TRUE, 'placeholder', '')
+        )
+    ),
+    JSON_OBJECT('env', 'coming_soon'),
+    TRUE,
+    54
 )
 ON DUPLICATE KEY UPDATE
     name = VALUES(name),
+    driver_key = VALUES(driver_key),
     description = VALUES(description);
 
 -- Seed 3NF Supported Providers for specific apps
