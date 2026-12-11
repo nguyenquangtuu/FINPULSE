@@ -26,7 +26,11 @@ class Settings(_BaseConfig):
     CORS_ORIGINS: str = os.getenv("CORS_ORIGINS", "http://localhost:3000,http://127.0.0.1:3000")
 
     FINANCE_SERVICE_URL: str = os.getenv("FINANCE_SERVICE_URL", "http://finance-core-service:8002")
+    CATEGORY_SERVICE_URL: str = os.getenv("CATEGORY_SERVICE_URL", "http://category-service:8003")
     AUTH_SERVICE_URL: str = os.getenv("AUTH_SERVICE_URL", "http://auth-service:8001")
+    NOTIFICATION_SERVICE_URL: str = os.getenv("NOTIFICATION_SERVICE_URL", "http://notification-service:8007")
+    INTEGRATION_BANK_SYNC_MINUTES: int = int(os.getenv("INTEGRATION_BANK_SYNC_MINUTES", 30))
+    INTEGRATION_BILL_SYNC_MINUTES: int = int(os.getenv("INTEGRATION_BILL_SYNC_MINUTES", 360))
 
     MINIO_ENDPOINT: str = os.getenv("MINIO_ENDPOINT", "minio:9000")
     MINIO_ACCESS_KEY: str = os.getenv("MINIO_ACCESS_KEY", "minioadmin")

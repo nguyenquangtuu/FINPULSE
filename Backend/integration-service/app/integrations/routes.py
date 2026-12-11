@@ -11,9 +11,13 @@ from app.integrations.repository import IntegrationRepository
 from app.integrations.schemas import (
     AdminAppCreateRequest,
     AdminAppUpdateRequest,
+    BatchRecordBillsRequest,
     CreateConnectionRequest,
     InboundWebhookPushRequest,
+    RecordSyncedBillExpenseRequest,
+    RelinkConnectionRequest,
     UpdateConnectionRequest,
+    UpdateItemResolutionRequest,
 )
 from app.integrations.service import IntegrationService, get_http_client
 
@@ -123,7 +127,7 @@ async def delete_connection(
         user_id=claims["sub"],
         cascade_to_finance=True,
     )
-    return success(data=res, message="Đã gỡ liên kết ứng dụng")
+    return success(data=res, message="Đã ngắt kết nối")
 
 
 @router.post("/connections/{connection_id}/sync")
@@ -132,7 +136,21 @@ async def sync_connection_external_data(
     claims: dict = Depends(get_current_user_claims),
 ):
     data = await IntegrationService.sync_connection_from_provider(connection_id, claims["sub"])
-    return success(data=data, message="Đã đồng bộ dữ liệu mới nhất qua API đối tác")
+    return success(data=data, message="Đã cập nhật dữ liệu mới nhất")
+
+
+@router.post("/connections/{connection_id}/relink")
+async def relink_connection(
+    connection_id: str,
+    payload: Optional[RelinkConnectionRequest] = None,
+    claims: dict = Depends(get_current_user_claims),
+):
+    data = await IntegrationService.relink_connection(
+        connection_id=connection_id,
+        user_id=claims["sub"],
+        payload=payload.model_dump(exclude_unset=True) if payload else {},
+    )
+    return success(data=data, message="Đã kết nối lại thành công")
 
 
 @router.get("/connections/{connection_id}/items")
@@ -142,6 +160,59 @@ async def list_connection_synced_items(
 ):
     items = await IntegrationService.list_connection_synced_items(connection_id, claims["sub"])
     return success(data=items)
+
+
+@router.post("/connections/{connection_id}/items/{item_id}/record-expense")
+async def record_synced_bill_to_ledger(
+    connection_id: str,
+    item_id: str,
+    payload: RecordSyncedBillExpenseRequest,
+    claims: dict = Depends(get_current_user_claims),
+):
+    res = await IntegrationService.record_paid_bill_to_ledger(
+        connection_id=connection_id,
+        item_id=item_id,
+        user_id=claims["sub"],
+        payload=payload.model_dump(exclude_unset=True),
+    )
+    if res.get("matched_existing"):
+        msg = "Đã khớp hóa đơn với giao dịch có sẵn trong Sổ thu chi (không tạo trùng)"
+    elif res.get("already_recorded"):
+        msg = "Khoản hóa đơn này đã có trong Sổ thu chi trước đó"
+    else:
+        msg = "Đã ghi hóa đơn vào Sổ thu chi"
+    return success(data=res, message=msg)
+
+
+@router.post("/connections/{connection_id}/items/batch-record")
+async def batch_record_synced_bills(
+    connection_id: str,
+    payload: BatchRecordBillsRequest,
+    claims: dict = Depends(get_current_user_claims),
+):
+    res = await IntegrationService.batch_record_paid_bills(
+        connection_id=connection_id,
+        user_id=claims["sub"],
+        payload=payload.model_dump(exclude_unset=True),
+    )
+    return success(data=res, message="Đã xử lý ghi sổ hàng loạt")
+
+
+@router.patch("/connections/{connection_id}/items/{item_id}/resolution")
+async def update_synced_item_resolution(
+    connection_id: str,
+    item_id: str,
+    payload: UpdateItemResolutionRequest,
+    claims: dict = Depends(get_current_user_claims),
+):
+    updated = await IntegrationService.update_synced_item_resolution(
+        connection_id=connection_id,
+        item_id=item_id,
+        user_id=claims["sub"],
+        resolution=payload.resolution,
+    )
+    msg = "Đã bỏ qua khoản này" if payload.resolution == "IGNORED" else "Đã đưa lại vào danh sách chờ xử lý"
+    return success(data=updated, message=msg)
 
 
 # --- PUBLIC INBOUND WEBHOOK RECEIVER FOR EXTERNAL APPS (TDTU Tuition, EVN, FPT, SePay...) ---
@@ -225,6 +296,18 @@ async def admin_upload_app_logo(
 async def get_integration_stats_internal():
     stats = await IntegrationRepository.get_platform_stats()
     return success(data=stats)
+
+
+@router.post("/internal/connections/sync-due", dependencies=[Depends(verify_internal_key)])
+async def sync_due_connections_internal(
+    bank_interval_minutes: Optional[int] = Query(None, ge=1, le=1440),
+    bill_interval_minutes: Optional[int] = Query(None, ge=1, le=10080),
+):
+    res = await IntegrationService.sync_due_connections_batch(
+        bank_interval_minutes=bank_interval_minutes,
+        bill_interval_minutes=bill_interval_minutes,
+    )
+    return success(data=res, message="Đã hoàn tất đợt quét đồng bộ định kỳ")
 
 
 @router.delete("/internal/connections/by-wallet/{wallet_id}", dependencies=[Depends(verify_internal_key)])

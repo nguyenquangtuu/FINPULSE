@@ -32,6 +32,16 @@ class CreateConnectionRequest(BaseModel):
 class UpdateConnectionRequest(BaseModel):
     label: Optional[str] = Field(None, max_length=120)
     status: Optional[str] = Field(None, pattern="^(ACTIVE|PAUSED)$")
+    auto_record_mode: Optional[str] = Field(None, pattern="^(AUTO|MANUAL)$")
+    default_expense_wallet_id: Optional[str] = Field(None, max_length=36)
+    metadata: Optional[Dict[str, Any]] = None
+
+
+class RelinkConnectionRequest(BaseModel):
+    account_identifier: Optional[str] = Field(None, min_length=2, max_length=80)
+    label: Optional[str] = Field(None, max_length=120)
+    metadata: Optional[Dict[str, Any]] = None
+    connection_secrets: Optional[Dict[str, str]] = None
 
 
 class AdminAppCreateRequest(BaseModel):
@@ -91,3 +101,22 @@ class InboundWebhookPushRequest(BaseModel):
     account_identifier: str = Field(..., min_length=2, max_length=80)
     provider_code: Optional[str] = Field(None, max_length=30)
     items: List[InboundSyncItemPayload] = Field(..., min_length=1, max_length=100)
+
+
+class RecordSyncedBillExpenseRequest(BaseModel):
+    wallet_id: Optional[str] = Field(None, max_length=36)
+    category_id: Optional[str] = Field(None, max_length=36)
+    note: Optional[str] = Field(None, max_length=300)
+    adjust_wallet_balance: Optional[bool] = None
+    force_create: bool = False
+
+
+class BatchRecordBillsRequest(BaseModel):
+    item_ids: List[str] = Field(..., min_length=1, max_length=100)
+    wallet_id: Optional[str] = Field(None, max_length=36)
+    adjust_wallet_balance: Optional[bool] = None
+    force_create: bool = False
+
+
+class UpdateItemResolutionRequest(BaseModel):
+    resolution: str = Field(..., pattern="^(PENDING|IGNORED)$")
