@@ -101,7 +101,7 @@ export const WalletFormModal = ({
       // Ưu tiên số tài khoản đã lưu trong DB, fallback 4 số cuối trong tên ví (dữ liệu cũ)
       setAccountNumber(
         sanitizeAccountNumber(editingWallet.account_number) ||
-          (savedProvider ? extractLast4(editingWallet.name) : '')
+        (savedProvider ? extractLast4(editingWallet.name) : '')
       );
       setNameTouched(true);
       setIsDefault(Boolean(editingWallet.is_default));
@@ -270,10 +270,10 @@ export const WalletFormModal = ({
                 </div>
                 <div>
                   <span className="text-xs font-semibold text-text-primary block">
-                    Đồng bộ số dư tự động qua Ứng dụng
+                    Tự động cập nhật số dư
                   </span>
                   <span className="text-[11px] text-text-secondary">
-                    Liên kết qua SePay, OpenBanking, MoMo, ZaloPay...
+                    Kết nối ngân hàng hoặc ví MoMo, ZaloPay thay vì nhập tay
                   </span>
                 </div>
               </div>
@@ -282,20 +282,18 @@ export const WalletFormModal = ({
                 role="switch"
                 aria-checked={autoSyncMode}
                 onClick={() => setAutoSyncMode((prev) => !prev)}
-                className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors ${
-                  autoSyncMode ? 'bg-accent-primary' : 'bg-border-subtle'
-                }`}
+                className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors ${autoSyncMode ? 'bg-accent-primary' : 'bg-border-subtle'
+                  }`}
               >
                 <span
-                  className={`pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow transition ${
-                    autoSyncMode ? 'translate-x-4' : 'translate-x-0'
-                  }`}
+                  className={`pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow transition ${autoSyncMode ? 'translate-x-4' : 'translate-x-0'
+                    }`}
                 />
               </button>
             </div>
             {autoSyncMode && (
               <div className="text-[11px] text-text-secondary bg-bg-surface border border-accent-primary/25 rounded-md p-2.5 leading-relaxed">
-                Khi bật đồng bộ tự động, bạn sẽ được chuyển tới <strong>Trang Ứng dụng liên kết</strong> để chọn cổng kết nối (SePay, OpenBanking, Ví điện tử...) và tự động khởi tạo ví này.
+                Bạn sẽ được chuyển tới trang <strong>Ứng dụng liên kết</strong> để kết nối tài khoản. Ví sẽ được tạo tự động với số dư thực tế sau khi kết nối thành công.
               </div>
             )}
           </div>
@@ -418,11 +416,10 @@ export const WalletFormModal = ({
                         key={iconKey}
                         type="button"
                         onClick={() => setIcon(iconKey)}
-                        className={`p-2 rounded border transition-colors cursor-pointer ${
-                          icon === iconKey
-                            ? 'border-accent-primary bg-accent-primary/10 text-accent-primary'
-                            : 'border-border-subtle text-text-secondary hover:border-text-primary'
-                        }`}
+                        className={`p-2 rounded border transition-colors cursor-pointer ${icon === iconKey
+                          ? 'border-accent-primary bg-accent-primary/10 text-accent-primary'
+                          : 'border-border-subtle text-text-secondary hover:border-text-primary'
+                          }`}
                       >
                         <Icn className="w-4 h-4" />
                       </button>
@@ -442,9 +439,8 @@ export const WalletFormModal = ({
                     key={hex}
                     type="button"
                     onClick={() => setColor(hex)}
-                    className={`w-6 h-6 rounded-full border-2 transition-transform cursor-pointer ${
-                      color === hex ? 'scale-110 border-text-primary shadow-xs' : 'border-transparent'
-                    }`}
+                    className={`w-6 h-6 rounded-full border-2 transition-transform cursor-pointer ${color === hex ? 'scale-110 border-text-primary shadow-xs' : 'border-transparent'
+                      }`}
                     style={{ backgroundColor: hex }}
                   />
                 ))}
@@ -472,7 +468,7 @@ export const WalletFormModal = ({
           </Button>
           {!editingWallet && autoSyncMode ? (
             <Button type="button" variant="primary" icon={ArrowRight} onClick={handleContinueToApps}>
-              Tiếp tục ở Trang Ứng dụng
+              Tiếp tục kết nối
             </Button>
           ) : (
             <Button type="submit" variant="primary" loading={submitting}>

@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import {
   Plus,
   Search,
@@ -25,6 +26,7 @@ import { TransactionModal } from './TransactionModal';
 export const Transactions = () => {
   const { user } = useAuth();
   const { showToast } = useNotifications();
+  const [searchParams, setSearchParams] = useSearchParams();
   const [transactions, setTransactions] = useState([]);
   const [categories, setCategories] = useState([]);
   const [wallets, setWallets] = useState([]);
@@ -34,15 +36,16 @@ export const Transactions = () => {
 
   const [typeFilter, setTypeFilter] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('');
-  const [walletFilter, setWalletFilter] = useState('');
+  const [walletFilter, setWalletFilter] = useState(() => searchParams.get('wallet_id') || '');
   const [fromDate, setFromDate] = useState('');
   const [toDate, setToDate] = useState('');
-  const [keyword, setKeyword] = useState('');
-  const [debouncedKeyword, setDebouncedKeyword] = useState('');
+  const [keyword, setKeyword] = useState(() => searchParams.get('keyword') || '');
+  const [debouncedKeyword, setDebouncedKeyword] = useState(() => searchParams.get('keyword') || '');
   const [loading, setLoading] = useState(true);
 
   const [modalOpen, setModalOpen] = useState(false);
   const [selectedTx, setSelectedTx] = useState(null);
+  const [highlightedTxId, setHighlightedTxId] = useState('');
   const [deleteTargetId, setDeleteTargetId] = useState(null);
   const [deleting, setDeleting] = useState(false);
 
@@ -89,6 +92,49 @@ export const Transactions = () => {
   useEffect(() => {
     loadMetaData();
   }, []);
+
+  // Định vị và làm nổi bật đúng giao dịch khi điều hướng từ trang Ứng dụng liên kết (?tx=<id>)
+  useEffect(() => {
+    const txId = searchParams.get('tx');
+    if (!txId) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await api.get(`/api/finance/transactions/${txId}`);
+        if (cancelled || !res?.data) return;
+        const tx = res.data;
+        if (tx.wallet_id) setWalletFilter(tx.wallet_id);
+        const dayStr = String(tx.transaction_date || '').slice(0, 10);
+        if (/^\d{4}-\d{2}-\d{2}$/.test(dayStr)) {
+          setFromDate(dayStr);
+          setToDate(dayStr);
+        }
+        setPage(1);
+        setHighlightedTxId(txId);
+      } catch {
+        showToast('Không tìm thấy giao dịch', 'Giao dịch này có thể đã bị xóa khỏi Sổ thu chi.', 'INFO');
+      } finally {
+        if (!cancelled) {
+          const next = new URLSearchParams(searchParams);
+          next.delete('tx');
+          setSearchParams(next, { replace: true });
+        }
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [searchParams]);
+
+  useEffect(() => {
+    if (!highlightedTxId || loading) return;
+    const el = document.querySelector(`[data-tx-id="${highlightedTxId}"]`);
+    if (el) {
+      el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+    const timer = setTimeout(() => setHighlightedTxId(''), 6000);
+    return () => clearTimeout(timer);
+  }, [highlightedTxId, loading, transactions]);
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -300,8 +346,15 @@ export const Transactions = () => {
               const fromW = walletMap[tx.wallet_id];
               const toW = walletMap[tx.to_wallet_id];
 
+              const isHighlighted = highlightedTxId === tx.transaction_id;
               return (
-                <div key={tx.transaction_id} className="p-3.5 space-y-2">
+                <div
+                  key={tx.transaction_id}
+                  data-tx-id={tx.transaction_id}
+                  className={`p-3.5 space-y-2 transition-colors ${
+                    isHighlighted ? 'bg-accent-primary/10 ring-1 ring-inset ring-accent-primary/60' : ''
+                  }`}
+                >
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-1.5 flex-wrap">
@@ -432,10 +485,16 @@ export const Transactions = () => {
                   const fromW = walletMap[tx.wallet_id];
                   const toW = walletMap[tx.to_wallet_id];
 
+                  const isHighlighted = highlightedTxId === tx.transaction_id;
                   return (
                     <tr
                       key={tx.transaction_id}
-                      className="hover:bg-bg-elevated/60 transition-colors"
+                      data-tx-id={tx.transaction_id}
+                      className={`transition-colors ${
+                        isHighlighted
+                          ? 'bg-accent-primary/10 ring-1 ring-inset ring-accent-primary/60'
+                          : 'hover:bg-bg-elevated/60'
+                      }`}
                     >
                       {/* Date */}
                       <td className="py-3 px-4 text-text-secondary whitespace-nowrap">

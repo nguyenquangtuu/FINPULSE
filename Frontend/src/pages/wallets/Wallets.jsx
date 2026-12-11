@@ -339,9 +339,9 @@ export const Wallets = () => {
                           {w.account_number && <AccountNumberBadge value={w.account_number} />}
                           {w.linked_app_id && (
                             <Link
-                              to="/integrations"
+                              to={`/integrations/${w.linked_app_id}`}
                               className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-accent-primary/10 text-accent-primary text-[10px] font-medium hover:bg-accent-primary/15 transition-colors"
-                              title="Ví được đồng bộ từ Trang Ứng dụng liên kết"
+                              title="Ví đang kết nối tự động — bấm để xem ở trang Ứng dụng liên kết"
                             >
                               <AppLogo
                                 appId={w.linked_app_id}
@@ -504,7 +504,7 @@ export const Wallets = () => {
         provider={
           qrWallet
             ? getProviderByToken(qrWallet.icon) ||
-              findProviderByName(qrWallet.name, qrWallet.wallet_type)
+            findProviderByName(qrWallet.name, qrWallet.wallet_type)
             : null
         }
         onClose={() => setQrWallet(null)}
@@ -518,25 +518,25 @@ export const Wallets = () => {
       <Modal
         isOpen={Boolean(archiveTarget)}
         onClose={closeArchiveWalletModal}
-        title="Lưu trữ ví"
+        title="Lưu trữ ví này?"
         maxWidth="max-w-sm"
       >
         <div className="space-y-4">
           <p className="text-xs text-text-secondary leading-relaxed">
-            Bạn có chắc chắn muốn xóa/lưu trữ ví{' '}
+            Ví{' '}
             <span className="font-semibold text-text-primary">
               {archiveTarget ? cleanWalletName(archiveTarget) : ''}
             </span>
-            ? Ví sẽ bị ẩn khỏi danh sách ví và các ô chọn ví khi ghi nhận giao dịch; toàn bộ giao dịch
-            cũ vẫn được giữ nguyên.
+            {' '}sẽ được chuyển vào lưu trữ: ví không còn hiển thị trong danh sách và trong ô chọn ví khi ghi
+            giao dịch. Toàn bộ giao dịch cũ vẫn được giữ nguyên.
           </p>
           {archiveTarget?.linked_connection_id && (
             <div className="p-2.5 rounded-md bg-status-warning/10 border border-status-warning/30 text-[11px] text-text-primary flex items-start gap-2">
               <Link2 className="w-3.5 h-3.5 text-status-warning shrink-0 mt-0.5" />
               <span>
-                Ví này đang liên kết với ứng dụng{' '}
+                Ví này đang kết nối với{' '}
                 <strong>{appsById[archiveTarget.linked_app_id]?.name || archiveTarget.linked_app_id}</strong>.
-                Xóa ví sẽ <strong>tự động gỡ bỏ liên kết tương ứng</strong> ở Trang Ứng dụng.
+                Lưu trữ ví cũng sẽ <strong>ngắt kết nối</strong> này — số dư và giao dịch sẽ không còn được tự động cập nhật.
               </span>
             </div>
           )}
