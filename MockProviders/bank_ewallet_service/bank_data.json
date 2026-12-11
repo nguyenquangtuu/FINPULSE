@@ -3,7 +3,8 @@
     "openbank_partner_secret_2026"
   ],
   "issued_account_tokens": {
-    "ob_acct_5383edc8845da2256a46909257189d53": "MB:0987654321"
+    "ob_acct_5383edc8845da2256a46909257189d53": "MB:0987654321",
+    "ob_acct_5977968813ab5c5a76631d78959c94ea": "MOMO:0901234567"
   },
   "accounts": {
     "MB:0987654321": {

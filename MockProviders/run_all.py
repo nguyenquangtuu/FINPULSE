@@ -2,13 +2,35 @@
 from __future__ import annotations
 
 import asyncio
+import os
+import subprocess
 import sys
 from pathlib import Path
-import uvicorn
 
 ROOT_DIR = Path(__file__).resolve().parent
 if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
+
+try:
+    import uvicorn
+except ModuleNotFoundError:
+    # Auto-delegate or bootstrap local MockProviders/.venv if user ran `python run_all.py` with global Python
+    local_venv_py = (
+        ROOT_DIR / ".venv" / "Scripts" / "python.exe"
+        if os.name == "nt"
+        else ROOT_DIR / ".venv" / "bin" / "python"
+    )
+    if Path(sys.executable).resolve() != local_venv_py.resolve():
+        if not local_venv_py.exists():
+            print("[INFO] Đang tự động khởi tạo môi trường ảo MockProviders/.venv và cài đặt fastapi, uvicorn...")
+            subprocess.check_call([sys.executable, "-m", "venv", str(ROOT_DIR / ".venv")])
+            subprocess.check_call(
+                [str(local_venv_py), "-m", "pip", "install", "-q", "-r", str(ROOT_DIR / "requirements.txt")]
+            )
+        os.execv(str(local_venv_py), [str(local_venv_py), str(Path(__file__).resolve()), *sys.argv[1:]]) if os.name != "nt" else sys.exit(
+            subprocess.call([str(local_venv_py), str(Path(__file__).resolve()), *sys.argv[1:]])
+        )
+    raise
 
 
 async def _serve_app(app_import: str, port: int):
