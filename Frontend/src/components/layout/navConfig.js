@@ -142,6 +142,7 @@ export const getMobileMoreItems = (unreadCount = 0) => [
 ];
 
 export const getRouteTitle = (pathname) => {
+  if (pathname.startsWith('/integrations/')) return 'Chi tiết ứng dụng liên kết';
   const allItems = [
     ...getNavGroups().flatMap((g) => g.items),
     ...getAdminNavGroups().flatMap((g) => g.items),
@@ -185,6 +186,7 @@ export const APP_BASE_TITLE = 'FINPULSE – Nền tảng Quản lý Thu Chi & L�
  * @returns {string}
  */
 export const getDocumentTitle = (pathname = '/') => {
+  if (pathname.startsWith('/integrations/')) return 'Chi tiết ứng dụng · FINPULSE';
   const pageTitle = ROUTE_DOCUMENT_TITLES[pathname];
   return pageTitle ? `${pageTitle} · FINPULSE` : APP_BASE_TITLE;
 };

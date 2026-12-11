@@ -8,12 +8,15 @@ import {
   Receipt,
   AlertCircle,
   Link2,
+  Clock3,
+  Sparkles,
+  ShieldCheck,
 } from 'lucide-react';
 import api from '../../services/api';
+import { useNotifications } from '../../contexts/NotificationContext';
 import { Modal } from '../common/Modal';
 import { Button } from '../common/Button';
 import { Input } from '../common/Input';
-import { CurrencyInput } from '../common/CurrencyInput';
 import { Select } from '../common/Select';
 import { ProviderLogo } from '../wallets/ProviderLogo';
 import { AppLogo } from './AppLogo';
@@ -21,7 +24,7 @@ import { useAccountCatalog } from '../../hooks/useAccountCatalog';
 import { normalizeText } from '../../services/accountCatalog';
 
 const GROUP_TABS = [
-  { key: 'ALL', label: 'Tất cả ứng dụng' },
+  { key: 'ALL', label: 'Tất cả' },
   { key: 'BANKING', label: 'Ngân hàng', icon: Building2 },
   { key: 'E_WALLET', label: 'Ví điện tử', icon: Smartphone },
   { key: 'UTILITY_BILL', label: 'Hóa đơn & Tiện ích', icon: Receipt },
@@ -38,6 +41,7 @@ export const LinkAppModal = ({
   onLinkedSuccess,
 }) => {
   const catalog = useAccountCatalog();
+  const { showToast } = useNotifications();
 
   const [step, setStep] = useState('PICK_APP'); // PICK_APP -> PICK_PROVIDER -> FILL_FORM
   const [groupFilter, setGroupFilter] = useState('ALL');
@@ -51,9 +55,9 @@ export const LinkAppModal = ({
   const [customLabel, setCustomLabel] = useState('');
   const [walletMode, setWalletMode] = useState('NEW'); // NEW | EXISTING
   const [targetWalletId, setTargetWalletId] = useState('');
-  const [initialBalance, setInitialBalance] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
+  const [comingSoonBanner, setComingSoonBanner] = useState('');
 
   const allProvidersByCode = useMemo(() => {
     const map = new Map();
@@ -81,18 +85,23 @@ export const LinkAppModal = ({
   useEffect(() => {
     if (!isOpen) return;
     setError('');
+    setComingSoonBanner('');
     setAppSearch('');
     setProviderSearch('');
     setFieldValues({});
     setCustomLabel('');
     setWalletMode('NEW');
     setTargetWalletId('');
-    setInitialBalance('');
     setGroupFilter(initialGroup || 'ALL');
 
-    if (initialApp) {
+    if (initialApp && initialApp.integration_status !== 'COMING_SOON') {
       handleSelectApp(initialApp, initialProviderCode);
     } else {
+      if (initialApp && initialApp.integration_status === 'COMING_SOON') {
+        setComingSoonBanner(
+          `${initialApp.name} hiện chưa hỗ trợ kết nối. Tính năng này sẽ sớm ra mắt — bạn có thể chọn một ứng dụng khác bên dưới.`
+        );
+      }
       setSelectedApp(null);
       setSelectedProvider(null);
       setStep('PICK_APP');
@@ -100,6 +109,14 @@ export const LinkAppModal = ({
   }, [isOpen, initialApp, initialGroup, initialProviderCode]);
 
   const handleSelectApp = (app, preselectedProviderCode = '') => {
+    if (app.integration_status === 'COMING_SOON') {
+      const msg = `${app.name} hiện chưa hỗ trợ kết nối. Tính năng này sẽ sớm ra mắt.`;
+      setComingSoonBanner(msg);
+      showToast('Sắp ra mắt', msg, 'INFO');
+      return;
+    }
+
+    setComingSoonBanner('');
     setSelectedApp(app);
     setError('');
     setFieldValues({});
@@ -133,12 +150,13 @@ export const LinkAppModal = ({
   const handleSelectProvider = (provider) => {
     setSelectedProvider(provider);
     setError('');
+    setFieldValues({});
     setStep('FILL_FORM');
   };
 
   const filteredApps = useMemo(() => {
     const q = normalizeText(appSearch);
-    return apps.filter((app) => {
+    const list = apps.filter((app) => {
       if (groupFilter !== 'ALL' && app.app_group !== groupFilter) return false;
       if (initialProviderCode) {
         const codeUpper = initialProviderCode.toUpperCase();
@@ -153,7 +171,6 @@ export const LinkAppModal = ({
         normalizeText(app.vendor).includes(q) ||
         normalizeText(app.description).includes(q);
       if (inMeta) return true;
-      // Also match if user types bank name like "MBBank" or "Vietcombank"!
       const supported = getSupportedProvidersForApp(app);
       return supported.some(
         (p) =>
@@ -162,6 +179,14 @@ export const LinkAppModal = ({
           normalizeText(p.code).includes(q)
       );
     });
+
+    // Prioritize READY apps first so user finds working connectors immediately
+    return [...list].sort((a, b) => {
+      const aReady = a.integration_status === 'COMING_SOON' ? 1 : 0;
+      const bReady = b.integration_status === 'COMING_SOON' ? 1 : 0;
+      if (aReady !== bReady) return aReady - bReady;
+      return (a.display_order || 100) - (b.display_order || 100);
+    });
   }, [apps, groupFilter, appSearch, initialProviderCode, catalog]);
 
   const supportedProviders = useMemo(
@@ -169,16 +194,41 @@ export const LinkAppModal = ({
     [selectedApp, catalog]
   );
 
+  // Providers that have instant sandbox sample data on selectedApp
+  const sandboxHintProviderSet = useMemo(() => {
+    const s = new Set();
+    (selectedApp?.sample_hints || []).forEach((h) => {
+      if (h.provider_code) s.add(String(h.provider_code).toUpperCase());
+    });
+    return s;
+  }, [selectedApp]);
+
   const filteredProviders = useMemo(() => {
     const q = normalizeText(providerSearch);
-    if (!q) return supportedProviders;
-    return supportedProviders.filter(
-      (p) =>
-        normalizeText(p.shortName).includes(q) ||
-        normalizeText(p.name).includes(q) ||
-        normalizeText(p.code).includes(q)
-    );
-  }, [supportedProviders, providerSearch]);
+    const base = !q
+      ? supportedProviders
+      : supportedProviders.filter(
+          (p) =>
+            normalizeText(p.shortName).includes(q) ||
+            normalizeText(p.name).includes(q) ||
+            normalizeText(p.code).includes(q)
+        );
+    return [...base].sort((a, b) => {
+      const aHas = sandboxHintProviderSet.has(a.code.toUpperCase()) ? 0 : 1;
+      const bHas = sandboxHintProviderSet.has(b.code.toUpperCase()) ? 0 : 1;
+      return aHas - bHas;
+    });
+  }, [supportedProviders, providerSearch, sandboxHintProviderSet]);
+
+  const activeSampleHints = useMemo(() => {
+    const hints = selectedApp?.sample_hints || [];
+    if (!hints.length) return [];
+    if (selectedProvider?.code) {
+      const pcode = selectedProvider.code.toUpperCase();
+      return hints.filter((h) => !h.provider_code || String(h.provider_code).toUpperCase() === pcode);
+    }
+    return hints;
+  }, [selectedApp, selectedProvider]);
 
   const eligibleManualWallets = useMemo(() => {
     if (!selectedApp?.creates_wallet) return [];
@@ -191,6 +241,11 @@ export const LinkAppModal = ({
   const handleFieldChange = (key, type, rawValue) => {
     const val = type === 'digits' ? String(rawValue || '').replace(/\D+/g, '').slice(0, 30) : rawValue;
     setFieldValues((prev) => ({ ...prev, [key]: val }));
+  };
+
+  const handleApplySampleHint = (hint) => {
+    setError('');
+    setFieldValues((prev) => ({ ...prev, account_identifier: hint.code }));
   };
 
   const handleSubmitLink = async (e) => {
@@ -214,7 +269,7 @@ export const LinkAppModal = ({
     ).trim();
 
     if (walletMode === 'EXISTING' && !targetWalletId) {
-      setError('Vui lòng chọn ví thủ công cần gắn liên kết');
+      setError('Vui lòng chọn ví có sẵn muốn liên kết');
       return;
     }
 
@@ -234,13 +289,13 @@ export const LinkAppModal = ({
         account_identifier: accountIdentifier,
         label: customLabel.trim() || null,
         target_wallet_id: walletMode === 'EXISTING' ? targetWalletId : null,
-        initial_balance: walletMode === 'NEW' ? Number(initialBalance) || 0 : 0,
+        initial_balance: 0,
         metadata: extraMeta,
       });
       await onLinkedSuccess?.(res.data);
       onClose?.();
     } catch (err) {
-      setError(err.message || 'Không thể thiết lập liên kết ứng dụng');
+      setError(err.message || 'Không thể kết nối lúc này. Vui lòng kiểm tra lại thông tin và thử lại.');
     } finally {
       setSubmitting(false);
     }
@@ -248,10 +303,10 @@ export const LinkAppModal = ({
 
   const modalTitle =
     step === 'PICK_APP'
-      ? 'Chọn ứng dụng cần liên kết (+)'
+      ? 'Kết nối ứng dụng'
       : step === 'PICK_PROVIDER'
-      ? `Chọn ngân hàng hỗ trợ qua ${selectedApp?.name || ''}`
-      : `Thiết lập liên kết — ${selectedApp?.name || ''}`;
+      ? `Chọn ngân hàng — ${selectedApp?.name || ''}`
+      : `Kết nối ${selectedApp?.name || ''}`;
 
   return (
     <Modal isOpen={isOpen} onClose={onClose} title={modalTitle} maxWidth="max-w-2xl">
@@ -260,6 +315,13 @@ export const LinkAppModal = ({
           <div className="p-3 rounded-md bg-status-negative/10 border border-status-negative/30 text-xs text-status-negative flex items-center gap-2">
             <AlertCircle className="w-4 h-4 shrink-0" />
             <span>{error}</span>
+          </div>
+        )}
+
+        {comingSoonBanner && step === 'PICK_APP' && (
+          <div className="p-3 rounded-md bg-status-warning/10 border border-status-warning/30 text-xs text-text-primary flex items-center gap-2">
+            <Clock3 className="w-4 h-4 text-status-warning shrink-0" />
+            <span>{comingSoonBanner}</span>
           </div>
         )}
 
@@ -292,29 +354,36 @@ export const LinkAppModal = ({
                 type="text"
                 value={appSearch}
                 onChange={(e) => setAppSearch(e.target.value)}
-                placeholder="Tìm ứng dụng (SePay, MoMo, EVN...) hoặc gõ tên Ngân hàng (MBBank, Vietcombank...)"
+                placeholder="Tìm theo tên ứng dụng hoặc ngân hàng (VD: MoMo, EVN, Vietcombank...)"
                 className="w-full pl-9 pr-3 py-2 text-xs rounded-md bg-bg-elevated border border-border-subtle text-text-primary placeholder:text-text-secondary/70 focus:outline-none focus:border-accent-primary"
               />
             </div>
 
             {filteredApps.length === 0 ? (
               <div className="py-10 text-center text-xs text-text-secondary border border-dashed border-border-subtle rounded-lg">
-                Không tìm thấy ứng dụng phù hợp với từ khóa của bạn.
+                Không tìm thấy ứng dụng phù hợp. Hãy thử từ khóa khác.
               </div>
             ) : (
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 max-h-[420px] overflow-y-auto pr-1">
                 {filteredApps.map((app) => {
+                  const isComingSoon = app.integration_status === 'COMING_SOON';
                   const supCount = app.supports_all_providers
-                    ? '40+ ngân hàng'
-                    : app.provider_codes?.length
-                    ? `${app.provider_codes.length} thương hiệu hỗ trợ`
-                    : 'Liên kết trực tiếp';
+                    ? 'Hỗ trợ 40+ ngân hàng'
+                    : app.provider_codes?.length > 1
+                    ? `Hỗ trợ ${app.provider_codes.length} ngân hàng`
+                    : app.app_group === 'UTILITY_BILL'
+                    ? 'Tra cứu hóa đơn'
+                    : 'Kết nối trực tiếp';
                   return (
                     <button
                       key={app.app_id}
                       type="button"
                       onClick={() => handleSelectApp(app, initialProviderCode)}
-                      className="text-left p-3.5 rounded-lg border border-border-subtle bg-bg-surface hover:border-accent-primary hover:bg-bg-elevated/50 transition-all flex flex-col justify-between gap-2.5 cursor-pointer group"
+                      className={`text-left p-3.5 rounded-lg border transition-all flex flex-col justify-between gap-2.5 cursor-pointer group ${
+                        isComingSoon
+                          ? 'border-border-subtle/70 bg-bg-surface/75 opacity-85 hover:border-status-warning/50'
+                          : 'border-border-subtle bg-bg-surface hover:border-accent-primary hover:bg-bg-elevated/50'
+                      }`}
                     >
                       <div className="flex items-start gap-3">
                         <AppLogo
@@ -326,12 +395,23 @@ export const LinkAppModal = ({
                         />
                         <div className="min-w-0 flex-1">
                           <div className="flex items-center justify-between gap-1.5">
-                            <span className="text-xs font-bold text-text-primary group-hover:text-accent-primary truncate">
+                            <span
+                              className={`text-xs font-bold truncate ${
+                                isComingSoon
+                                  ? 'text-text-primary'
+                                  : 'text-text-primary group-hover:text-accent-primary'
+                              }`}
+                            >
                               {app.name}
                             </span>
-                            {app.badge_text && (
-                              <span className="text-[10px] px-1.5 py-0.5 rounded bg-bg-elevated border border-border-subtle text-text-secondary shrink-0">
-                                {app.badge_text}
+                            {isComingSoon ? (
+                              <span className="inline-flex items-center gap-1 text-[10px] font-semibold px-1.5 py-0.5 rounded bg-status-warning/15 text-status-warning shrink-0">
+                                <Clock3 className="w-2.5 h-2.5" />
+                                Sắp ra mắt
+                              </span>
+                            ) : (
+                              <span className="inline-flex items-center gap-1 text-[10px] font-semibold px-1.5 py-0.5 rounded bg-status-positive/15 text-status-positive shrink-0">
+                                Sẵn sàng
                               </span>
                             )}
                           </div>
@@ -345,14 +425,16 @@ export const LinkAppModal = ({
                       </div>
 
                       <div className="flex items-center justify-between pt-2 border-t border-border-subtle/60 text-[10px]">
-                        <span className="text-text-secondary font-medium">{supCount}</span>
-                        {app.user_connection_count > 0 ? (
+                        <span className="text-text-secondary font-medium truncate max-w-[55%]">{supCount}</span>
+                        {isComingSoon ? (
+                          <span className="text-text-secondary font-medium">Chưa hỗ trợ</span>
+                        ) : app.user_connection_count > 0 ? (
                           <span className="text-status-positive font-semibold flex items-center gap-1">
                             <CheckCircle2 className="w-3 h-3" />
-                            Đã liên kết {app.user_connection_count} TK
+                            Đã kết nối {app.user_connection_count}
                           </span>
                         ) : (
-                          <span className="text-accent-primary font-semibold">Chọn liên kết →</span>
+                          <span className="text-accent-primary font-semibold">Kết nối →</span>
                         )}
                       </div>
                     </button>
@@ -378,7 +460,7 @@ export const LinkAppModal = ({
                 <div className="min-w-0">
                   <div className="text-xs font-bold text-text-primary truncate">{selectedApp.name}</div>
                   <div className="text-[11px] text-text-secondary">
-                    Hỗ trợ {supportedProviders.length} ngân hàng — Chọn ngân hàng bạn muốn kết nối
+                    Chọn ngân hàng bạn muốn kết nối
                   </div>
                 </div>
               </div>
@@ -390,7 +472,7 @@ export const LinkAppModal = ({
                   icon={ChevronLeft}
                   onClick={() => setStep('PICK_APP')}
                 >
-                  Đổi App
+                  Đổi ứng dụng
                 </Button>
               )}
             </div>
@@ -401,33 +483,46 @@ export const LinkAppModal = ({
                 type="text"
                 value={providerSearch}
                 onChange={(e) => setProviderSearch(e.target.value)}
-                placeholder="Tìm ngân hàng hỗ trợ: MBBank, Vietcombank, ACB, BIDV..."
+                placeholder="Tìm ngân hàng: MBBank, Vietcombank, ACB..."
                 className="w-full pl-9 pr-3 py-2 text-xs rounded-md bg-bg-elevated border border-border-subtle text-text-primary placeholder:text-text-secondary/70 focus:outline-none focus:border-accent-primary"
               />
             </div>
 
             {filteredProviders.length === 0 ? (
               <div className="py-8 text-center text-xs text-text-secondary border border-dashed border-border-subtle rounded-lg">
-                Không tìm thấy ngân hàng khớp từ khóa trong danh sách hỗ trợ của {selectedApp.name}.
+                {selectedApp.name} chưa hỗ trợ ngân hàng bạn tìm.
               </div>
             ) : (
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 max-h-[360px] overflow-y-auto pr-1">
-                {filteredProviders.map((prov) => (
-                  <button
-                    key={prov.code}
-                    type="button"
-                    onClick={() => handleSelectProvider(prov)}
-                    className="p-2.5 rounded-lg border border-border-subtle bg-bg-surface hover:border-accent-primary hover:bg-bg-elevated/60 transition-all flex items-center gap-2.5 text-left cursor-pointer"
-                  >
-                    <div className="w-8 h-8 rounded-md bg-bg-elevated border border-border-subtle flex items-center justify-center shrink-0">
-                      <ProviderLogo provider={prov} size="sm" />
-                    </div>
-                    <div className="min-w-0">
-                      <div className="text-xs font-semibold text-text-primary truncate">{prov.shortName}</div>
-                      <div className="text-[10px] text-text-secondary truncate">{prov.code}</div>
-                    </div>
-                  </button>
-                ))}
+                {filteredProviders.map((prov) => {
+                  const hasSample = sandboxHintProviderSet.has(prov.code.toUpperCase());
+                  return (
+                    <button
+                      key={prov.code}
+                      type="button"
+                      onClick={() => handleSelectProvider(prov)}
+                      className="p-2.5 rounded-lg border border-border-subtle bg-bg-surface hover:border-accent-primary hover:bg-bg-elevated/60 transition-all flex items-center gap-2.5 text-left cursor-pointer"
+                    >
+                      <div className="w-8 h-8 rounded-md bg-bg-elevated border border-border-subtle flex items-center justify-center shrink-0">
+                        <ProviderLogo provider={prov} size="sm" />
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center justify-between gap-1">
+                          <span className="text-xs font-semibold text-text-primary truncate">{prov.shortName}</span>
+                          {hasSample && (
+                            <span
+                              className="text-[9px] font-semibold px-1 rounded bg-accent-primary/15 text-accent-primary shrink-0"
+                              title="Có tài khoản mẫu để dùng thử"
+                            >
+                              Dùng thử
+                            </span>
+                          )}
+                        </div>
+                        <div className="text-[10px] text-text-secondary truncate">{prov.code}</div>
+                      </div>
+                    </button>
+                  );
+                })}
               </div>
             )}
           </div>
@@ -459,8 +554,13 @@ export const LinkAppModal = ({
                       ? `${selectedProvider.shortName} qua ${selectedApp.name}`
                       : selectedApp.name}
                   </div>
-                  <div className="text-[11px] text-text-secondary">
-                    Bạn có thể liên kết nhiều tài khoản / mã khách hàng khác nhau trên cùng ứng dụng
+                  <div className="text-[11px] text-text-secondary flex items-center gap-1.5 flex-wrap">
+                    <ShieldCheck className="w-3 h-3 text-status-positive shrink-0" />
+                    <span>
+                      {selectedApp.app_group === 'UTILITY_BILL'
+                        ? 'Chỉ đọc thông tin hóa đơn, không thực hiện thanh toán'
+                        : 'Chỉ đọc số dư và giao dịch, không thể chuyển tiền'}
+                    </span>
                   </div>
                 </div>
               </div>
@@ -483,6 +583,29 @@ export const LinkAppModal = ({
                 </Button>
               )}
             </div>
+
+            {/* 1-Click Sandbox Sample Hints from Provider Adapter */}
+            {activeSampleHints.length > 0 && (
+              <div className="p-2.5 rounded-lg bg-accent-primary/5 border border-accent-primary/25 space-y-1.5">
+                <div className="text-[11px] font-semibold text-accent-primary flex items-center gap-1.5">
+                  <Sparkles className="w-3.5 h-3.5" />
+                  <span>Tài khoản mẫu để dùng thử — chạm để điền nhanh:</span>
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {activeSampleHints.map((hint) => (
+                    <button
+                      key={`${hint.provider_code || 'ALL'}-${hint.code}`}
+                      type="button"
+                      onClick={() => handleApplySampleHint(hint)}
+                      className="text-[11px] px-2 py-1 rounded bg-bg-surface hover:bg-accent-primary/10 border border-border-subtle hover:border-accent-primary text-text-primary transition-colors cursor-pointer"
+                    >
+                      <strong className="font-mono text-accent-primary">{hint.code}</strong>
+                      {hint.label ? ` — ${hint.label}` : ''}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
 
             {(selectedApp.link_fields?.length
               ? selectedApp.link_fields
@@ -514,7 +637,7 @@ export const LinkAppModal = ({
 
             <div>
               <label className="text-xs font-medium text-text-secondary mb-1.5 block">
-                Tên gợi nhớ <span className="text-text-secondary/70 font-normal">(tùy chọn)</span>
+                Tên gợi nhớ <span className="text-text-secondary/70 font-normal">(không bắt buộc — để trống sẽ dùng tên chủ tài khoản)</span>
               </label>
               <Input
                 type="text"
@@ -522,10 +645,10 @@ export const LinkAppModal = ({
                 onChange={(e) => setCustomLabel(e.target.value)}
                 placeholder={
                   selectedApp.app_group === 'UTILITY_BILL'
-                    ? 'VD: Điện Nhà Quận 7, Điện Phòng trọ...'
+                    ? 'VD: Điện Nhà Quận 7, Học phí HK1...'
                     : selectedProvider
                     ? `VD: ${selectedProvider.shortName} Lương chính`
-                    : 'VD: Tài khoản chi tiêu gia đình'
+                    : 'VD: Tài khoản chi tiêu hàng ngày'
                 }
               />
             </div>
@@ -533,7 +656,7 @@ export const LinkAppModal = ({
             {selectedApp.creates_wallet && (
               <div className="p-3.5 rounded-lg bg-bg-elevated/60 border border-border-subtle space-y-3">
                 <div className="text-xs font-semibold text-text-primary">
-                  Liên thông Ví tiền tại Trang Ví (/wallets)
+                  Hiển thị ở trang Ví tiền
                 </div>
 
                 {eligibleManualWallets.length > 0 && (
@@ -547,7 +670,7 @@ export const LinkAppModal = ({
                           : 'border-border-subtle bg-bg-surface text-text-secondary'
                       }`}
                     >
-                      + Tự động tạo Ví đồng bộ mới
+                      Tạo ví mới
                     </button>
                     <button
                       type="button"
@@ -563,7 +686,7 @@ export const LinkAppModal = ({
                           : 'border-border-subtle bg-bg-surface text-text-secondary'
                       }`}
                     >
-                      Gắn vào Ví thủ công có sẵn
+                      Dùng ví có sẵn
                     </button>
                   </div>
                 )}
@@ -571,7 +694,7 @@ export const LinkAppModal = ({
                 {walletMode === 'EXISTING' && eligibleManualWallets.length > 0 ? (
                   <div>
                     <label className="text-xs font-medium text-text-secondary mb-1.5 block">
-                      Chọn ví cần gắn liên kết
+                      Chọn ví
                     </label>
                     <Select
                       value={targetWalletId}
@@ -583,20 +706,13 @@ export const LinkAppModal = ({
                     />
                   </div>
                 ) : (
-                  <div>
-                    <label className="text-xs font-medium text-text-secondary mb-1.5 block">
-                      Số dư khởi tạo trên Ví đồng bộ (VNĐ)
-                    </label>
-                    <CurrencyInput
-                      placeholder="0"
-                      value={initialBalance}
-                      onChange={(e) => setInitialBalance(e.target.value)}
-                    />
+                  <div className="text-[11px] text-text-secondary bg-bg-surface border border-border-subtle rounded-md px-3 py-2 leading-relaxed">
+                    FINPULSE sẽ tạo một ví mới với <strong className="text-text-primary">số dư thực tế</strong> của tài khoản và tự động ghi các giao dịch mới vào Sổ thu chi.
                   </div>
                 )}
 
                 <p className="text-[11px] text-text-secondary leading-relaxed">
-                  * Ví và liên kết này được đồng bộ vòng đời 2 chiều: xóa ở trang nào thì bên kia cũng tự động được gỡ bỏ.
+                  Nếu sau này bạn ngắt kết nối, ví này sẽ được chuyển vào lưu trữ (và ngược lại). Các giao dịch đã ghi vẫn được giữ nguyên.
                 </p>
               </div>
             )}
@@ -606,7 +722,7 @@ export const LinkAppModal = ({
                 Hủy
               </Button>
               <Button type="submit" variant="primary" loading={submitting}>
-                Xác nhận liên kết
+                {submitting ? 'Đang xác thực...' : 'Kết nối'}
               </Button>
             </div>
           </form>

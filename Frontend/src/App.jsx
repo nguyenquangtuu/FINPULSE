@@ -14,6 +14,7 @@ const RecurringTransactions = lazy(() => import('./pages/recurring/RecurringTran
 const AnalyticsReports = lazy(() => import('./pages/analytics/AnalyticsReports').then((m) => ({ default: m.AnalyticsReports })));
 const Wallets = lazy(() => import('./pages/wallets/Wallets').then((m) => ({ default: m.Wallets })));
 const Integrations = lazy(() => import('./pages/integrations/Integrations').then((m) => ({ default: m.Integrations })));
+const ConnectedAppDetail = lazy(() => import('./pages/integrations/ConnectedAppDetail').then((m) => ({ default: m.ConnectedAppDetail })));
 const NotificationCenter = lazy(() => import('./pages/notifications/NotificationCenter').then((m) => ({ default: m.NotificationCenter })));
 const Settings = lazy(() => import('./pages/settings/Settings').then((m) => ({ default: m.Settings })));
 
@@ -46,6 +47,7 @@ export const App = () => {
             <Route path="/recurring" element={<RecurringTransactions />} />
             <Route path="/wallets" element={<Wallets />} />
             <Route path="/integrations" element={<Integrations />} />
+            <Route path="/integrations/:appId" element={<ConnectedAppDetail />} />
             <Route path="/analytics" element={<AnalyticsReports />} />
             <Route path="/notifications" element={<NotificationCenter />} />
             <Route path="/settings" element={<Settings />} />

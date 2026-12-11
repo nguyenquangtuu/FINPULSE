@@ -109,7 +109,7 @@ export const AdminIntegrations = () => {
     setName('');
     setVendor('FINPULSE Hub');
     setAppGroup('BANKING');
-    setDriverKey('SEPAY_DRIVER');
+    setDriverKey('COMING_SOON_ADAPTER');
     setDescription('');
     setBadgeText('OAuth / Webhook');
     setBrandColor('#2563EB');
@@ -164,15 +164,15 @@ export const AdminIntegrations = () => {
       setCreatesWallet(false);
       setMaskMode('NONE');
       setSupportsAllProviders(false);
-      setDriverKey('BILLER_DRIVER');
+      setDriverKey('EVN_HMAC_ADAPTER');
     } else if (nextGrp === 'E_WALLET') {
       setCreatesWallet(true);
       setMaskMode('MIDDLE');
-      setDriverKey('EWALLET_DRIVER');
+      setDriverKey('EWALLET_TOKEN_ADAPTER');
     } else {
       setCreatesWallet(true);
       setMaskMode('LAST4');
-      setDriverKey('SEPAY_DRIVER');
+      setDriverKey('OPENBANK_TOKEN_ADAPTER');
     }
   };
 
@@ -355,9 +355,18 @@ export const AdminIntegrations = () => {
                           <code className="text-[10px] px-1.5 py-0.5 rounded bg-bg-elevated border border-border-subtle text-text-secondary">
                             {app.app_id}
                           </code>
+                          <span
+                            className={`text-[10px] font-semibold px-1.5 py-0.5 rounded ${
+                              app.integration_status === 'COMING_SOON'
+                                ? 'bg-status-warning/15 text-status-warning'
+                                : 'bg-status-positive/15 text-status-positive'
+                            }`}
+                          >
+                            {app.integration_status === 'COMING_SOON' ? 'Đang cập nhật' : 'Sẵn sàng'}
+                          </span>
                         </div>
                         <div className="text-[11px] text-text-secondary mt-0.5">
-                          {app.vendor} • Driver: <span className="font-mono">{app.driver_key}</span>
+                          {app.vendor} • Adapter: <span className="font-mono">{app.driver_key}</span>
                         </div>
                       </div>
                     </div>
