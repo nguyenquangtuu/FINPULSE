@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96" width="96" height="96">
+  <defs>
+    <linearGradient id="spg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#EE4D2D"/>
+      <stop offset="100%" stop-color="#FF7337"/>
+    </linearGradient>
+  </defs>
+  <rect x="4" y="4" width="88" height="88" rx="22" fill="url(#spg)"/>
+  <path d="M34 34v-4a14 14 0 0 1 28 0v4h8a4 4 0 0 1 4 4l-3 36a6 6 0 0 1-6 6H31a6 6 0 0 1-6-6l-3-36a4 4 0 0 1 4-4h8zm6 0h16v-4a8 8 0 0 0-16 0v4z" fill="#ffffff" fill-opacity="0.22"/>
+  <text x="48" y="61" text-anchor="middle" fill="#ffffff" font-family="system-ui,-apple-system,Segoe UI,Roboto,sans-serif" font-weight="900" font-size="25" letter-spacing="0.5">SPay</text>
+</svg>
