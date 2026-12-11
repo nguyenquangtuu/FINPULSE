@@ -169,6 +169,32 @@ class InternalWalletIntegrationLinkRequest(BaseModel):
     account_number: Optional[str] = None
     initial_balance: Decimal = Field(Decimal(0), ge=0)
 
+
+class InternalExternalTransactionIngestRequest(BaseModel):
+    user_id: str
+    wallet_id: Optional[str] = None
+    category_id: Optional[str] = None
+    amount: Decimal = Field(..., gt=0)
+    type: str = Field(..., pattern="^(INCOME|EXPENSE)$")
+    transaction_date: Optional[datetime] = None
+    note: str = Field("", max_length=500)
+    idempotency_key: str = Field(..., min_length=3, max_length=64)
+    adjust_wallet_balance: bool = True
+
+
+class InternalTransactionMatchRequest(BaseModel):
+    user_id: str
+    amount: Decimal = Field(..., gt=0)
+    reference_date: Optional[datetime] = None
+    window_days: int = Field(3, ge=1, le=14)
+    hints: list[str] = Field(default_factory=list)
+
+
+class InternalWalletBalanceReconcileRequest(BaseModel):
+    user_id: str
+    actual_balance: Decimal = Field(..., ge=0)
+    note: Optional[str] = ""
+
 class TransferCreate(BaseModel):
     from_wallet_id: str
     to_wallet_id: str

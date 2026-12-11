@@ -12,10 +12,16 @@ logger = logging.getLogger("finance-core-service.service")
 class FinanceService:
     @staticmethod
     async def create_transaction(
-        user_id: str, payload: dict, idempotency_key: Optional[str] = None
+        user_id: str,
+        payload: dict,
+        idempotency_key: Optional[str] = None,
+        adjust_wallet_balance: bool = True,
     ) -> dict:
         transaction, alerts = await FinanceRepository.create_transaction_atomic(
-            user_id, payload, idempotency_key=idempotency_key
+            user_id,
+            payload,
+            idempotency_key=idempotency_key,
+            adjust_wallet_balance=adjust_wallet_balance,
         )
 
         if transaction and transaction.get("attachment_id"):

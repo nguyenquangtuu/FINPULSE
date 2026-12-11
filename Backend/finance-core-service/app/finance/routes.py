@@ -13,6 +13,9 @@ from app.finance.schemas import (
     WalletAdjustBalance,
     TransferCreate,
     InternalWalletIntegrationLinkRequest,
+    InternalExternalTransactionIngestRequest,
+    InternalTransactionMatchRequest,
+    InternalWalletBalanceReconcileRequest,
 )
 from app.finance.service import FinanceService
 from app.finance.repository import FinanceRepository
@@ -400,3 +403,68 @@ async def cascade_unlink_wallet_internal(
         cascade_to_integration=False,
     )
     return success(data={"archived": archived}, message="Đã xóa/lưu trữ ví theo liên kết ứng dụng")
+
+
+@router.post("/internal/transactions/ingest-external", dependencies=[Depends(verify_internal_key)])
+async def ingest_external_synced_transaction_internal(payload: InternalExternalTransactionIngestRequest):
+    idem_key = _normalize_idempotency_key(payload.idempotency_key)
+    # Khoản ngoài (sao kê/hóa đơn) đã từng được ghi sổ -> trả lại giao dịch cũ, KHÔNG tạo bản trùng.
+    # Xảy ra khi người dùng ngắt rồi kết nối lại cùng tài khoản (ví mới khác ví cũ nên không thể
+    # đi qua bước so khớp payload idempotency thông thường).
+    if idem_key:
+        existing = await FinanceRepository.get_transaction_by_idempotency_key(payload.user_id, idem_key)
+        if existing:
+            existing = dict(existing)
+            existing["deduplicated"] = True
+            return success(data=existing, message="Khoản này đã có trong Sổ thu chi")
+    tx_date = payload.transaction_date.replace(tzinfo=None) if (payload.transaction_date and payload.transaction_date.tzinfo) else payload.transaction_date
+    created = await FinanceService.create_transaction(
+        user_id=payload.user_id,
+        payload={
+            "wallet_id": payload.wallet_id,
+            "category_id": payload.category_id,
+            "amount": payload.amount,
+            "type": payload.type,
+            "transaction_date": tx_date,
+            "note": payload.note,
+        },
+        idempotency_key=idem_key,
+        adjust_wallet_balance=payload.adjust_wallet_balance,
+    )
+    return success(data=created, message="Đã đồng bộ giao dịch vào Sổ thu chi")
+
+
+@router.post("/internal/transactions/find-match", dependencies=[Depends(verify_internal_key)])
+async def find_matching_transaction_internal(payload: InternalTransactionMatchRequest):
+    ref_dt = (
+        payload.reference_date.replace(tzinfo=None)
+        if (payload.reference_date and payload.reference_date.tzinfo)
+        else payload.reference_date
+    )
+    matched = await FinanceRepository.find_matching_expense_transaction(
+        user_id=payload.user_id,
+        amount=payload.amount,
+        reference_date=ref_dt,
+        window_days=payload.window_days,
+        hints=payload.hints,
+    )
+    return success(data={"matched": matched})
+
+
+@router.post("/internal/wallets/{wallet_id}/reconcile-balance", dependencies=[Depends(verify_internal_key)])
+async def reconcile_wallet_balance_internal(
+    wallet_id: str,
+    payload: InternalWalletBalanceReconcileRequest,
+):
+    wallet, adj_tx = await FinanceRepository.adjust_wallet_balance_atomic(
+        wallet_id=wallet_id,
+        user_id=payload.user_id,
+        actual_balance=payload.actual_balance,
+        note=payload.note or "Đối chiếu số dư ngân hàng",
+    )
+    if not wallet:
+        raise AppError("WALLET_NOT_FOUND", "Không tìm thấy ví đang hoạt động", status_code=404)
+    return success(
+        data={"wallet": wallet, "adjusted": adj_tx is not None, "adjustment_transaction": adj_tx},
+        message="Đã đối chiếu số dư ví",
+    )

@@ -279,7 +279,10 @@ class FinanceRepository:
 
     @staticmethod
     async def create_transaction_atomic(
-        user_id: str, payload: dict, idempotency_key: Optional[str] = None
+        user_id: str,
+        payload: dict,
+        idempotency_key: Optional[str] = None,
+        adjust_wallet_balance: bool = True,
     ) -> Tuple[Dict[str, Any], List[Dict[str, Any]]]:
         transaction_id = str(uuid.uuid4())
         amount = Decimal(str(payload["amount"]))
@@ -370,7 +373,7 @@ class FinanceRepository:
                         if not dst_wallet:
                             raise AppError("WALLET_NOT_FOUND", "Ví đích không tồn tại, không thuộc quyền sở hữu hoặc đã lưu trữ", status_code=404)
 
-                    if trans_type in ("EXPENSE", "TRANSFER"):
+                    if adjust_wallet_balance and trans_type in ("EXPENSE", "TRANSFER"):
                         if Decimal(str(src_wallet["balance"])) < amount:
                             raise AppError(
                                 "INSUFFICIENT_BALANCE",
@@ -402,26 +405,27 @@ class FinanceRepository:
                         ),
                     )
 
-                    # 2. Update Wallet Balance
-                    if trans_type == "INCOME":
-                        await cur.execute(
-                            "UPDATE wallets SET balance = balance + %s WHERE wallet_id = %s AND user_id = %s",
-                            (amount, wallet_id, user_id),
-                        )
-                    elif trans_type == "EXPENSE":
-                        await cur.execute(
-                            "UPDATE wallets SET balance = balance - %s WHERE wallet_id = %s AND user_id = %s",
-                            (amount, wallet_id, user_id),
-                        )
-                    elif trans_type == "TRANSFER":
-                        await cur.execute(
-                            "UPDATE wallets SET balance = balance - %s WHERE wallet_id = %s AND user_id = %s",
-                            (amount, wallet_id, user_id),
-                        )
-                        await cur.execute(
-                            "UPDATE wallets SET balance = balance + %s WHERE wallet_id = %s AND user_id = %s",
-                            (amount, to_wallet_id, user_id),
-                        )
+                    # 2. Update Wallet Balance (skipped only for historical bank sync snapshots already reflected in live wallet balance)
+                    if adjust_wallet_balance:
+                        if trans_type == "INCOME":
+                            await cur.execute(
+                                "UPDATE wallets SET balance = balance + %s WHERE wallet_id = %s AND user_id = %s",
+                                (amount, wallet_id, user_id),
+                            )
+                        elif trans_type == "EXPENSE":
+                            await cur.execute(
+                                "UPDATE wallets SET balance = balance - %s WHERE wallet_id = %s AND user_id = %s",
+                                (amount, wallet_id, user_id),
+                            )
+                        elif trans_type == "TRANSFER":
+                            await cur.execute(
+                                "UPDATE wallets SET balance = balance - %s WHERE wallet_id = %s AND user_id = %s",
+                                (amount, wallet_id, user_id),
+                            )
+                            await cur.execute(
+                                "UPDATE wallets SET balance = balance + %s WHERE wallet_id = %s AND user_id = %s",
+                                (amount, to_wallet_id, user_id),
+                            )
 
                     # 3. In-DB Budget Recalculation if it is an EXPENSE
                     if trans_type == "EXPENSE":
@@ -2179,6 +2183,56 @@ class FinanceRepository:
         updated_wallet = await FinanceRepository.get_wallet(wallet_id, user_id)
         adj_tx = await FinanceRepository.get_transaction(trans_id, user_id)
         return updated_wallet, adj_tx
+
+    @staticmethod
+    async def find_matching_expense_transaction(
+        user_id: str,
+        amount: Decimal,
+        reference_date: Optional[datetime.datetime] = None,
+        window_days: int = 3,
+        hints: Optional[List[str]] = None,
+    ) -> Optional[Dict[str, Any]]:
+        """Finds an existing EXPENSE transaction matching exact amount within ±window_days to prevent double-counting
+        when a utility bill is paid through an already-linked bank/e-wallet or logged manually."""
+        ref = reference_date or _vn_now()
+        low = ref - datetime.timedelta(days=window_days)
+        high = ref + datetime.timedelta(days=window_days)
+        async with db_pool.acquire() as conn:
+            async with conn.cursor(aiomysql.DictCursor) as cur:
+                await cur.execute(
+                    """
+                    SELECT t.transaction_id, t.wallet_id, t.amount, t.transaction_date, t.note,
+                           w.name AS wallet_name
+                    FROM transactions t
+                    LEFT JOIN wallets w ON w.wallet_id = t.wallet_id
+                    WHERE t.user_id = %s
+                      AND t.type = 'EXPENSE'
+                      AND t.status = 'COMPLETED'
+                      AND t.amount = %s
+                      AND t.transaction_date BETWEEN %s AND %s
+                      AND NOT (t.category_id IS NULL AND t.note LIKE '[Điều chỉnh số dư]%%')
+                    ORDER BY ABS(TIMESTAMPDIFF(SECOND, t.transaction_date, %s)) ASC
+                    LIMIT 10
+                    """,
+                    (user_id, amount, low, high, ref),
+                )
+                candidates = await cur.fetchall()
+        if not candidates:
+            return None
+
+        clean_hints = [h.strip().lower() for h in (hints or []) if h and len(h.strip()) >= 2]
+        best = None
+        best_score = -1
+        for c in candidates:
+            note_l = str(c.get("note") or "").lower()
+            score = sum(2 if h in note_l else 0 for h in clean_hints)
+            # Prefer non-manual/bank synced transactions slightly when scores tie
+            if "[đồng bộ" in note_l:
+                score += 1
+            if score > best_score:
+                best_score = score
+                best = c
+        return best
 
     @staticmethod
     async def create_transfer_atomic(
