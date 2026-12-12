@@ -13,9 +13,16 @@
       "account_kind": "BANK",
       "account_number": "0987654321",
       "account_holder": "NGUYEN MINH QUAN",
-      "balance": 18540000,
+      "balance": 18420000,
       "currency": "VND",
       "transactions": [
+        {
+          "tx_id": "TX-MB-12121412-F34B",
+          "type": "EXPENSE",
+          "amount": 120000,
+          "content": "THANH TOAN QR",
+          "occurred_at": "2026-12-12T21:12:10+07:00"
+        },
         {
           "tx_id": "MB-TX-20261208-01",
           "type": "INCOME",
