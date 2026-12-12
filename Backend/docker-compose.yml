@@ -506,8 +506,9 @@ services:
       - "127.0.0.1:9102:9102"
       - "127.0.0.1:9103:9103"
       - "127.0.0.1:9104:9104"
+      - "127.0.0.1:9105:9105"
     healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request; [urllib.request.urlopen(f'http://127.0.0.1:{p}/health', timeout=2) for p in (9101,9102,9103,9104)]"]
+      test: ["CMD", "python", "-c", "import urllib.request; [urllib.request.urlopen(f'http://127.0.0.1:{p}/health', timeout=2) for p in (9101,9102,9103,9104,9105)]"]
       interval: 15s
       timeout: 5s
       retries: 5

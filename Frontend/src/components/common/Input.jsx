@@ -16,7 +16,7 @@ export const Input = forwardRef(
           ref={ref}
           className={`${hasCustomHeight ? '' : 'h-10 sm:h-9'} px-3 ${
             hasCustomTextSize ? '' : 'text-base sm:text-sm'
-          } bg-bg-surface text-text-primary placeholder:text-text-secondary/50 border border-border-subtle rounded transition-colors focus:outline-none focus:border-accent-primary focus:ring-2 focus:ring-accent-primary/20 disabled:opacity-50 disabled:cursor-not-allowed ${
+          } bg-bg-surface text-text-primary placeholder:text-text-secondary border border-border-subtle rounded transition-colors focus:outline-none focus:border-accent-primary focus:ring-2 focus:ring-accent-primary/20 disabled:opacity-50 disabled:cursor-not-allowed ${
             error ? 'border-status-negative focus:border-status-negative focus:ring-status-negative/20' : ''
           } ${className}`}
           {...props}

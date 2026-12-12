@@ -17,7 +17,7 @@ class TdtuTuitionAdapter(BaseProviderAdapter):
     """Concrete Adapter for TDTU iBanking Tuition SOA System (:8877) using X-Partner-Id & X-Partner-Secret."""
 
     driver_key = "TDTU_TUITION_ADAPTER"
-    display_name = "Học phí Đại học TDTU — iBanking Partner SOA (:8877)"
+    display_name = "Học phí Đại học TDTU — Partner API (:9105)"
     protocol_label = "X-Partner-Id + X-Partner-Secret"
     is_implemented = True
     sample_hints = [
@@ -28,7 +28,10 @@ class TdtuTuitionAdapter(BaseProviderAdapter):
 
     def _resolve_base_url(self, app_record: Dict[str, Any]) -> str:
         pub = app_record.get("public_config") or {}
-        return (pub.get("base_url") or "http://host.docker.internal:8877").rstrip("/")
+        url = (pub.get("base_url") or "").strip()
+        if not url or "host.docker.internal:8877" in url:
+            return "http://mock-providers:9105"
+        return url.rstrip("/")
 
     def _build_partner_headers(self, app_secrets: Dict[str, str]) -> Dict[str, str]:
         return {
@@ -48,7 +51,7 @@ class TdtuTuitionAdapter(BaseProviderAdapter):
             http_client,
             "GET",
             f"{base_url}/api/tuitions/partner/students/{mssv}/bills",
-            provider_label="Học phí Đại học TDTU (:8877)",
+            provider_label="Học phí Đại học TDTU (:9105)",
             headers=self._build_partner_headers(app_secrets),
         )
         if resp.status_code == 404:
@@ -106,16 +109,18 @@ class TdtuTuitionAdapter(BaseProviderAdapter):
             sem = str(b.get("semester") or "")
             tid = str(b.get("tuition_id") or sem)
             status = "PAID" if str(b.get("status") or "").upper() == "PAID" else "UNPAID"
+            credits = b.get("credits")
+            credits_suffix = f" ({credits} TC)" if credits else ""
             items.append(
                 CanonicalSyncItem(
                     external_item_id=f"TDTU-{mssv}-{tid}",
                     item_kind="BILL",
                     tx_type="EXPENSE",
-                    title=f"Học phí TDTU {sem} — {student_name} ({mssv})",
+                    title=f"Học phí TDTU {sem}{credits_suffix} — {student_name} ({mssv})",
                     period_label=sem,
                     amount=Decimal(str(b.get("amount") or 0)),
                     item_status=status,
-                    occurred_or_due_at=b.get("paid_at") or sem,
+                    occurred_or_due_at=b.get("paid_at") or b.get("due_date") or sem,
                     raw_payload=b,
                 )
             )

@@ -339,7 +339,11 @@ export const Wallets = () => {
                           {w.account_number && <AccountNumberBadge value={w.account_number} />}
                           {w.linked_app_id && (
                             <Link
-                              to={`/integrations/${w.linked_app_id}`}
+                              to={
+                                w.linked_connection_id
+                                  ? `/integrations/connections/${w.linked_connection_id}`
+                                  : `/integrations/${w.linked_app_id}`
+                              }
                               className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-accent-primary/10 text-accent-primary text-[10px] font-medium hover:bg-accent-primary/15 transition-colors"
                               title="Ví đang kết nối tự động — bấm để xem ở trang Ứng dụng liên kết"
                             >

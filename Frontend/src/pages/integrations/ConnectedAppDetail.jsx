@@ -21,6 +21,8 @@ import {
   Calendar,
   Info,
   StickyNote,
+  Settings,
+  MoreVertical,
 } from 'lucide-react';
 import api from '../../services/api';
 import { useNotifications } from '../../contexts/NotificationContext';
@@ -56,7 +58,7 @@ const formatDateTime = (raw) => {
 };
 
 export const ConnectedAppDetail = () => {
-  const { appId } = useParams();
+  const { connectionId, appId: routeAppId } = useParams();
   const navigate = useNavigate();
   const { showToast } = useNotifications();
   const catalog = useAccountCatalog();
@@ -70,7 +72,6 @@ export const ConnectedAppDetail = () => {
   // Xem nhanh giao dịch đã ghi trong Sổ thu chi ngay tại chỗ
   const [inspectTxModal, setInspectTxModal] = useState(null); // { item, loading, tx, error }
 
-  const [selectedConnId, setSelectedConnId] = useState('');
   const [syncingId, setSyncingId] = useState('');
   const [relinkingId, setRelinkingId] = useState('');
   const [savingPolicy, setSavingPolicy] = useState(false);
@@ -97,6 +98,10 @@ export const ConnectedAppDetail = () => {
   const [savingEdit, setSavingEdit] = useState(false);
   const [editError, setEditError] = useState('');
 
+  // Modal cấu hình tự động ghi sổ (dành cho hóa đơn tiện ích)
+  const [policyModalOpen, setPolicyModalOpen] = useState(false);
+  const [actionsMenuOpen, setActionsMenuOpen] = useState(false);
+
   const providersByCode = useMemo(() => {
     const map = new Map();
     (catalog.banks || []).forEach((b) => map.set(b.code.toUpperCase(), b));
@@ -121,17 +126,21 @@ export const ConnectedAppDetail = () => {
     return map;
   }, [categories]);
 
-  const appDef = useMemo(() => apps.find((a) => a.app_id === appId) || null, [apps, appId]);
-
-  const appConnections = useMemo(
-    () => connections.filter((c) => c.app_id === appId),
-    [connections, appId]
-  );
-
   const activeConn = useMemo(() => {
-    if (!appConnections.length) return null;
-    return appConnections.find((c) => c.connection_id === selectedConnId) || appConnections[0];
-  }, [appConnections, selectedConnId]);
+    if (connectionId) {
+      return connections.find((c) => c.connection_id === connectionId) || null;
+    }
+    if (routeAppId) {
+      return connections.find((c) => c.app_id === routeAppId) || null;
+    }
+    return null;
+  }, [connections, connectionId, routeAppId]);
+
+  const resolvedAppId = activeConn?.app_id || routeAppId || '';
+  const appDef = useMemo(
+    () => apps.find((a) => a.app_id === resolvedAppId) || null,
+    [apps, resolvedAppId]
+  );
 
   const loadData = async (silent = false) => {
     if (!silent) setLoading(true);
@@ -148,11 +157,12 @@ export const ConnectedAppDetail = () => {
       setWallets(walletsRes.data?.wallets || []);
       setCategories(catsRes.data || []);
 
-      const matching = allConns.filter((c) => c.app_id === appId);
-      if (matching.length > 0) {
-        setSelectedConnId((prev) =>
-          matching.some((c) => c.connection_id === prev) ? prev : matching[0].connection_id
-        );
+      // Legacy `/integrations/:appId` URL -> redirect to its first connection's dedicated URL
+      if (!connectionId && routeAppId) {
+        const firstMatch = allConns.find((c) => c.app_id === routeAppId);
+        if (firstMatch) {
+          navigate(`/integrations/connections/${firstMatch.connection_id}`, { replace: true });
+        }
       }
     } catch (err) {
       showToast(
@@ -166,8 +176,9 @@ export const ConnectedAppDetail = () => {
   };
 
   useEffect(() => {
+    setSelectedItemIds([]);
     loadData();
-  }, [appId]);
+  }, [connectionId, routeAppId]);
 
   const getHolderName = (conn) =>
     conn?.metadata?.account_holder ||
@@ -249,12 +260,13 @@ export const ConnectedAppDetail = () => {
 
   const handleLinkedSuccess = async (createdConn) => {
     showToast(
-      appConnections.length > 0 ? 'Đã thêm kết nối mới' : `Đã kết nối lại ${appDef?.name || ''}`.trim(),
+      appDef?.name ? `Đã kết nối ${appDef.name}` : 'Đã thêm kết nối mới',
       createdConn?.masked_identifier ? `${describeConn(createdConn)} đã sẵn sàng đồng bộ.` : ''
     );
-    await loadData(true);
     if (createdConn?.connection_id) {
-      setSelectedConnId(createdConn.connection_id);
+      navigate(`/integrations/connections/${createdConn.connection_id}`, { replace: true });
+    } else {
+      await loadData(true);
     }
   };
 
@@ -450,13 +462,7 @@ export const ConnectedAppDetail = () => {
         );
       }
 
-      const remaining = appConnections.filter((c) => c.connection_id !== target.connection_id);
-      if (remaining.length === 0) {
-        navigate('/integrations', { replace: true });
-      } else {
-        setSelectedConnId(remaining[0].connection_id);
-        await loadData(true);
-      }
+      navigate('/integrations', { replace: true });
     } catch (err) {
       setUnlinkError(err.message || 'Không thể ngắt kết nối lúc này. Vui lòng thử lại.');
     } finally {
@@ -483,7 +489,7 @@ export const ConnectedAppDetail = () => {
     </button>
   );
 
-  if (appConnections.length === 0) {
+  if (!activeConn) {
     const canReconnect = appDef && appDef.integration_status !== 'COMING_SOON';
     return (
       <div className="space-y-4">
@@ -501,13 +507,13 @@ export const ConnectedAppDetail = () => {
             </div>
           )}
           <div>
-            <p className="text-sm font-bold text-text-primary">
-              {appDef ? `Chưa có kết nối nào với ${appDef.name}` : 'Không tìm thấy ứng dụng'}
-            </p>
+            <h1 className="text-sm font-bold text-text-primary">
+              {appDef ? `Chưa có kết nối nào với ${appDef.name}` : 'Không tìm thấy kết nối này'}
+            </h1>
             <p className="text-xs text-text-secondary mt-1 max-w-sm mx-auto">
               {canReconnect
                 ? 'Kết nối để FINPULSE tự động cập nhật dữ liệu cho bạn.'
-                : 'Ứng dụng này hiện chưa thể kết nối.'}
+                : 'Kết nối có thể đã bị ngắt hoặc không tồn tại.'}
             </p>
           </div>
           <div className="flex items-center justify-center gap-2">
@@ -535,21 +541,19 @@ export const ConnectedAppDetail = () => {
     );
   }
 
-  const appName = appDef?.name || appConnections[0].app_name;
-  const appVendor = appDef?.vendor || '';
-  const appLogoUrl = appDef?.logo_url || appConnections[0].app_logo_url;
-  const appBrandColor = appDef?.brand_color || appConnections[0].app_brand_color;
-  const isUtility = (appDef?.app_group || appConnections[0].app_group) === 'UTILITY_BILL';
-  const unitLabel = isUtility ? 'mã' : 'tài khoản';
+  const appName = appDef?.name || activeConn.app_name;
+  const appLogoUrl = appDef?.logo_url || activeConn.app_logo_url;
+  const appBrandColor = appDef?.brand_color || activeConn.app_brand_color;
+  const isUtility = (appDef?.app_group || activeConn.app_group) === 'UTILITY_BILL';
 
-  const activeProvider = activeConn?.provider_code
+  const activeProvider = activeConn.provider_code
     ? providersByCode.get(String(activeConn.provider_code).toUpperCase())
     : null;
-  const activeWallet = activeConn?.linked_wallet_id
+  const activeWallet = activeConn.linked_wallet_id
     ? walletsById.get(activeConn.linked_wallet_id)
     : null;
   const activeHolder = getHolderName(activeConn);
-  const activeItems = activeConn?.synced_items || [];
+  const activeItems = activeConn.synced_items || [];
   const pendingPaidBills = activeItems.filter(
     (it) =>
       it.item_kind === 'BILL' &&
@@ -558,34 +562,39 @@ export const ConnectedAppDetail = () => {
       (it.sync_resolution || 'PENDING') === 'PENDING'
   );
   const selectedPendingBills = pendingPaidBills.filter((it) => selectedItemIds.includes(it.item_id));
-  const activeStatus = activeConn?.status || 'ACTIVE';
-  const activeSyncError = activeConn?.last_sync_error || '';
+  const activeStatus = activeConn.status || 'ACTIVE';
+  const activeSyncError = activeConn.last_sync_error || '';
   const lastSyncedAt =
-    activeConn?.last_synced_at ||
+    activeConn.last_synced_at ||
     activeItems.reduce(
       (max, it) => (it.synced_at && (!max || it.synced_at > max) ? it.synced_at : max),
       ''
     );
 
-  const appHasNeedsRelink = appConnections.some((c) => c.status === 'NEEDS_RELINK');
-  const appHasError = appConnections.some((c) => c.status === 'ERROR');
-  const appStatusBadge = appHasNeedsRelink
-    ? {
-        bg: 'bg-status-warning/15 text-status-warning',
-        dot: 'bg-status-warning',
-        label: `Cần kết nối lại · ${appConnections.length} ${unitLabel}`,
-      }
-    : appHasError
-    ? {
-        bg: 'bg-status-negative/10 text-status-negative',
-        dot: 'bg-status-negative',
-        label: `Mất kết nối · ${appConnections.length} ${unitLabel}`,
-      }
-    : {
-        bg: 'bg-status-positive/10 text-status-positive',
-        dot: 'bg-status-positive',
-        label: `Đang kết nối · ${appConnections.length} ${unitLabel}`,
-      };
+  const connStatusBadge =
+    activeStatus === 'NEEDS_RELINK'
+      ? {
+          bg: 'bg-amber-100 text-amber-900 dark:bg-amber-900/40 dark:text-amber-200',
+          dot: 'bg-amber-600 dark:bg-amber-400',
+          label: 'Cần kết nối lại',
+        }
+      : activeStatus === 'ERROR'
+      ? {
+          bg: 'bg-red-100 text-red-800 dark:bg-red-900/40 dark:text-red-200',
+          dot: 'bg-red-600 dark:bg-red-400',
+          label: 'Mất kết nối',
+        }
+      : {
+          bg: 'bg-status-positive/10 text-accent-hover dark:text-status-positive',
+          dot: 'bg-status-positive',
+          label: 'Đang kết nối',
+        };
+
+  const displayTitle =
+    activeConn.label ||
+    (activeProvider ? `${activeProvider.shortName}` : null) ||
+    activeHolder ||
+    appName;
 
   // Dữ liệu cho modal ngắt kết nối
   const unlinkWallet = unlinkTarget?.linked_wallet_id
@@ -599,180 +608,189 @@ export const ConnectedAppDetail = () => {
     <div className="space-y-5">
       {backButton}
 
-      {/* App header */}
-      <div className="bg-bg-surface border border-border-subtle rounded-xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-xs">
-        <div className="flex items-center gap-4 min-w-0">
-          <AppLogo appId={appId} name={appName} logoUrl={appLogoUrl} brandColor={appBrandColor} size="lg" />
-          <div className="min-w-0">
-            <div className="flex items-center gap-2.5 flex-wrap">
-              <h1 className="text-lg font-bold text-text-primary truncate">{appName}</h1>
-              <span className={`inline-flex items-center gap-1.5 text-[11px] font-semibold px-2 py-0.5 rounded-full ${appStatusBadge.bg}`}>
-                <span className={`w-1.5 h-1.5 rounded-full ${appStatusBadge.dot}`} />
-                {appStatusBadge.label}
-              </span>
+      {/* Unified Single Connection Header Card */}
+      <div className="bg-bg-surface border border-border-subtle rounded-xl p-4 sm:p-5 space-y-3 shadow-xs">
+        <div className="flex items-start justify-between gap-3">
+          <div className="flex items-start gap-3 sm:gap-3.5 min-w-0 flex-1">
+            {activeProvider ? (
+              <div className="w-11 h-11 rounded-xl bg-bg-elevated border border-border-subtle flex items-center justify-center shrink-0">
+                <ProviderLogo provider={activeProvider} size="md" />
+              </div>
+            ) : (
+              <AppLogo
+                appId={resolvedAppId}
+                name={appName}
+                logoUrl={appLogoUrl}
+                brandColor={appBrandColor}
+                size="lg"
+              />
+            )}
+
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-2 flex-wrap">
+                <h1 className="text-base sm:text-lg font-bold text-text-primary truncate">
+                  {displayTitle}
+                </h1>
+                <span
+                  className={`inline-flex items-center gap-1.5 text-xs font-semibold px-2 py-0.5 rounded-full shrink-0 ${connStatusBadge.bg}`}
+                >
+                  <span className={`w-1.5 h-1.5 rounded-full ${connStatusBadge.dot}`} />
+                  {connStatusBadge.label}
+                </span>
+              </div>
+
+              <div className="text-xs text-text-secondary mt-0.5 truncate">
+                <span>{appName}</span>
+                {activeConn.masked_identifier && (
+                  <>
+                    {' · '}
+                    <span className="font-mono text-text-primary/80">{activeConn.masked_identifier}</span>
+                  </>
+                )}
+              </div>
+
+              {(activeHolder && activeHolder !== displayTitle) ||
+              activeConn.metadata?.address_note ||
+              activeConn.metadata?.personal_note ||
+              activeConn.metadata?.isp_name ? (
+                <div className="text-xs text-text-secondary mt-1.5 flex items-center gap-x-2 gap-y-0.5 flex-wrap">
+                  {activeHolder && activeHolder !== displayTitle && <span>{activeHolder}</span>}
+                  {activeConn.metadata?.address_note && (
+                    <span>
+                      {activeHolder && activeHolder !== displayTitle ? '· ' : ''}
+                      {activeConn.metadata.address_note}
+                    </span>
+                  )}
+                  {activeConn.metadata?.isp_name && (
+                    <span>
+                      · {activeConn.metadata.isp_name}
+                      {activeConn.metadata?.plan_name ? ` (${activeConn.metadata.plan_name})` : ''}
+                    </span>
+                  )}
+                  {activeConn.metadata?.personal_note && (
+                    <span className="text-text-primary/85">· {activeConn.metadata.personal_note}</span>
+                  )}
+                </div>
+              ) : null}
             </div>
-            {appVendor && <p className="text-xs text-text-secondary mt-0.5">{appVendor}</p>}
+          </div>
+
+          {/* Overflow Menu (Edit / Unlink) */}
+          <div className="relative shrink-0">
+            <button
+              type="button"
+              onClick={() => setActionsMenuOpen((v) => !v)}
+              aria-label="Tùy chọn kết nối"
+              className="w-8 h-8 rounded-lg border border-border-subtle bg-bg-surface hover:bg-bg-elevated text-text-secondary hover:text-text-primary flex items-center justify-center transition-colors cursor-pointer"
+            >
+              <MoreVertical className="w-4 h-4" />
+            </button>
+
+            {actionsMenuOpen && (
+              <>
+                <div
+                  className="fixed inset-0 z-20"
+                  onClick={() => setActionsMenuOpen(false)}
+                />
+                <div className="absolute right-0 mt-1.5 w-48 bg-bg-surface border border-border-subtle rounded-lg shadow-lg py-1 z-30 text-xs">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActionsMenuOpen(false);
+                      openEditConnModal(activeConn);
+                    }}
+                    className="w-full flex items-center gap-2 px-3 py-2 text-text-primary hover:bg-bg-elevated transition-colors cursor-pointer text-left"
+                  >
+                    <Edit2 className="w-3.5 h-3.5 text-text-secondary" />
+                    <span>Chỉnh sửa tên & ghi chú</span>
+                  </button>
+                  {isUtility && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setActionsMenuOpen(false);
+                        setPolicyModalOpen(true);
+                      }}
+                      className="w-full flex items-center gap-2 px-3 py-2 text-text-primary hover:bg-bg-elevated transition-colors cursor-pointer text-left"
+                    >
+                      <Settings className="w-3.5 h-3.5 text-text-secondary" />
+                      <span>Cấu hình tự động</span>
+                    </button>
+                  )}
+                  <div className="my-1 border-t border-border-subtle" />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActionsMenuOpen(false);
+                      setUnlinkError('');
+                      setUnlinkTarget(activeConn);
+                    }}
+                    className="w-full flex items-center gap-2 px-3 py-2 text-[#B93833] dark:text-status-negative hover:bg-status-negative/10 transition-colors cursor-pointer text-left"
+                  >
+                    <Unlink className="w-3.5 h-3.5" />
+                    <span>Ngắt kết nối</span>
+                  </button>
+                </div>
+              </>
+            )}
           </div>
         </div>
 
-        {appDef && appDef.integration_status !== 'COMING_SOON' && (
-          <Button type="button" variant="secondary" size="sm" icon={Plus} onClick={() => setLinkModalOpen(true)}>
-            {isUtility ? 'Thêm mã khác' : 'Thêm tài khoản khác'}
-          </Button>
-        )}
-      </div>
-
-      {/* Chuyển giữa các tài khoản/mã của cùng ứng dụng */}
-      {appConnections.length > 1 && (
-        <div className="flex items-center gap-2 overflow-x-auto pb-1">
-          {appConnections.map((c) => {
-            const isSelected = activeConn?.connection_id === c.connection_id;
-            const prov = c.provider_code ? providersByCode.get(String(c.provider_code).toUpperCase()) : null;
-            const holder = getHolderName(c);
-            const tabTitle = prov
-              ? `${prov.shortName} ${c.masked_identifier}`
-              : holder
-              ? `${holder} · ${c.masked_identifier}`
-              : c.masked_identifier;
-            const needsRelink = c.status === 'NEEDS_RELINK';
-            const hasError = c.status === 'ERROR';
-
-            return (
-              <button
-                key={c.connection_id}
-                type="button"
-                onClick={() => setSelectedConnId(c.connection_id)}
-                className={`px-3.5 py-2 rounded-lg border text-xs font-semibold flex items-center gap-2 shrink-0 transition-all cursor-pointer ${
-                  isSelected
-                    ? 'bg-accent-primary/10 border-accent-primary text-accent-primary shadow-2xs'
-                    : 'bg-bg-surface border-border-subtle text-text-secondary hover:text-text-primary'
-                }`}
+        {/* Clean Single-Row Footer Bar */}
+        <div className="pt-3 border-t border-border-subtle/60 flex items-center justify-between gap-2 flex-wrap">
+          <div className="flex items-center gap-2 min-w-0">
+            {activeWallet ? (
+              <Link
+                to="/wallets"
+                title="Mở trang Ví tiền"
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-accent-primary/10 text-accent-hover dark:text-accent-primary text-xs font-semibold hover:bg-accent-primary/15 transition-colors"
               >
-                {prov && <ProviderLogo provider={prov} size="xs" />}
-                <span>{tabTitle}</span>
-                {needsRelink && <AlertCircle className="w-3.5 h-3.5 text-status-warning" title="Cần kết nối lại" />}
-                {!needsRelink && hasError && <WifiOff className="w-3.5 h-3.5 text-status-negative" title="Mất kết nối" />}
-                {!needsRelink && !hasError && c.unpaid_bill_count > 0 && (
-                  <span
-                    className="px-1.5 rounded-full text-[10px] bg-status-warning/20 text-status-warning"
-                    title={`${c.unpaid_bill_count} hóa đơn chưa thanh toán`}
-                  >
-                    {c.unpaid_bill_count}
-                  </span>
-                )}
-              </button>
-            );
-          })}
-        </div>
-      )}
-
-      {activeConn && (
-        <div className="space-y-4">
-          {/* Thông tin tài khoản + thao tác */}
-          <div className="bg-bg-surface border border-border-subtle rounded-xl p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-            <div className="space-y-1.5 min-w-0">
-              <div className="flex items-center gap-2.5 flex-wrap">
-                {activeProvider && (
-                  <div className="w-7 h-7 rounded-md bg-bg-elevated border border-border-subtle flex items-center justify-center">
-                    <ProviderLogo provider={activeProvider} size="xs" />
-                  </div>
-                )}
-                <span className="text-sm font-bold text-text-primary">
-                  {activeConn.label || activeHolder || appName}
+                <Wallet className="w-3.5 h-3.5 shrink-0" />
+                <span className="truncate">
+                  {activeWallet.name}: {formatCurrency(activeWallet.balance, 'VND')}
                 </span>
-                <span className="font-mono text-xs px-2 py-0.5 rounded bg-bg-elevated border border-border-subtle text-text-primary">
-                  {activeConn.masked_identifier}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => openEditConnModal(activeConn)}
-                  title="Chỉnh sửa tên gợi nhớ và ghi chú riêng"
-                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-medium text-text-secondary hover:text-accent-primary hover:bg-bg-elevated transition-colors cursor-pointer"
-                >
-                  <Edit2 className="w-3 h-3" />
-                  <span>Sửa</span>
-                </button>
-              </div>
+                <ExternalLink className="w-3 h-3 shrink-0" />
+              </Link>
+            ) : lastSyncedAt ? (
+              <span className="text-xs text-text-secondary inline-flex items-center gap-1.5">
+                <Clock3 className="w-3.5 h-3.5 shrink-0" />
+                Cập nhật {formatDateTime(lastSyncedAt)}
+              </span>
+            ) : (
+              <span className="text-xs text-text-secondary">
+                Kết nối từ {formatDate(activeConn.created_at)}
+              </span>
+            )}
+          </div>
 
-              <div className="flex items-center gap-x-4 gap-y-1 text-xs text-text-secondary flex-wrap">
-                {activeHolder && activeHolder !== activeConn.label && (
-                  <span className="inline-flex items-center gap-1">
-                    <User className="w-3.5 h-3.5" />
-                    {activeHolder}
-                  </span>
-                )}
-                {activeConn.metadata?.address_note && (
-                  <span className="inline-flex items-center gap-1">
-                    <MapPin className="w-3.5 h-3.5" />
-                    {activeConn.metadata.address_note}
-                  </span>
-                )}
-                {activeConn.metadata?.personal_note && (
-                  <span className="inline-flex items-center gap-1 text-text-primary/85">
-                    <StickyNote className="w-3.5 h-3.5 text-accent-primary" />
-                    {activeConn.metadata.personal_note}
-                  </span>
-                )}
-                {activeConn.metadata?.isp_name && (
-                  <span>
-                    Nhà mạng: {activeConn.metadata.isp_name}
-                    {activeConn.metadata?.plan_name ? ` · ${activeConn.metadata.plan_name}` : ''}
-                  </span>
-                )}
-                <span className="inline-flex items-center gap-1">
-                  <Calendar className="w-3.5 h-3.5" />
-                  Kết nối từ {formatDate(activeConn.created_at)}
-                </span>
-                {lastSyncedAt && (
-                  <span className="inline-flex items-center gap-1">
-                    <Clock3 className="w-3.5 h-3.5" />
-                    Cập nhật lúc {formatDateTime(lastSyncedAt)}
-                  </span>
-                )}
-              </div>
-            </div>
-
-            <div className="flex items-center gap-2 flex-wrap shrink-0">
-              {activeWallet && (
-                <Link
-                  to="/wallets"
-                  title="Mở trang Ví tiền"
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-accent-primary/10 text-accent-primary text-xs font-semibold hover:bg-accent-primary/15 transition-colors"
-                >
-                  <Wallet className="w-3.5 h-3.5" />
-                  <span>
-                    {activeWallet.name}: {formatCurrency(activeWallet.balance, 'VND')}
-                  </span>
-                  <ExternalLink className="w-3 h-3" />
-                </Link>
-              )}
-
+          <div className="flex items-center gap-2 shrink-0">
+            {isUtility && (
               <Button
                 type="button"
                 variant="secondary"
                 size="sm"
-                icon={RefreshCw}
-                loading={syncingId === activeConn.connection_id}
-                onClick={() => handleSyncConnection(activeConn)}
+                icon={Settings}
+                onClick={() => setPolicyModalOpen(true)}
+                title="Cấu hình tự động ghi Sổ thu chi"
               >
-                {syncingId === activeConn.connection_id ? 'Đang đồng bộ...' : 'Đồng bộ ngay'}
+                Cấu hình
               </Button>
-
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                icon={Unlink}
-                className="!text-status-negative hover:!bg-status-negative/10"
-                onClick={() => {
-                  setUnlinkError('');
-                  setUnlinkTarget(activeConn);
-                }}
-              >
-                Ngắt kết nối
-              </Button>
-            </div>
+            )}
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              icon={RefreshCw}
+              loading={syncingId === activeConn.connection_id}
+              onClick={() => handleSyncConnection(activeConn)}
+            >
+              {syncingId === activeConn.connection_id ? 'Đang đồng bộ...' : 'Đồng bộ'}
+            </Button>
           </div>
+        </div>
+      </div>
+
+      <div className="space-y-4">
 
           {/* Trạng thái cần kết nối lại (lưu trên server, giữ nguyên khi tải lại trang) */}
           {activeStatus === 'NEEDS_RELINK' && (
@@ -783,7 +801,7 @@ export const ConnectedAppDetail = () => {
                   <div className="text-xs font-bold text-text-primary">
                     Cần kết nối lại với {appName}
                   </div>
-                  <div className="text-[11px] text-text-secondary mt-0.5 leading-relaxed">
+                  <div className="text-xs text-text-secondary mt-0.5 leading-relaxed">
                     {activeSyncError || 'Phiên xác thực đã hết hạn hoặc cần xác minh lại thông tin.'} Kết nối lại sẽ
                     giữ nguyên ví và lịch sử giao dịch hiện có.
                   </div>
@@ -811,7 +829,7 @@ export const ConnectedAppDetail = () => {
                   <div className="text-xs font-bold text-text-primary">
                     Không kết nối được với {appName}
                   </div>
-                  <div className="text-[11px] text-text-secondary mt-0.5 leading-relaxed">
+                  <div className="text-xs text-text-secondary mt-0.5 leading-relaxed">
                     {activeSyncError || `Dịch vụ của ${appName} đang tạm gián đoạn.`} Dữ liệu bên dưới là bản cập nhật
                     gần nhất{lastSyncedAt ? ` (${formatDateTime(lastSyncedAt)})` : ''}.
                   </div>
@@ -830,68 +848,12 @@ export const ConnectedAppDetail = () => {
             </div>
           )}
 
-          {/* Cấu hình tự động ghi sổ cho hóa đơn */}
-          {isUtility && (
-            <div className="bg-bg-surface border border-border-subtle rounded-xl px-5 py-3.5 flex flex-col md:flex-row md:items-center justify-between gap-3">
-              <div className="min-w-0">
-                <div className="text-xs font-bold text-text-primary">
-                  Tự động ghi Sổ thu chi khi hóa đơn được thanh toán
-                </div>
-                <div className="text-[11px] text-text-secondary mt-0.5">
-                  Hệ thống sẽ tự kiểm tra trùng với giao dịch ngân hàng trước khi tạo khoản chi mới. Hóa đơn lịch sử cũ không bị trừ tiền tự động.
-                </div>
-              </div>
-              <div className="flex items-center gap-2.5 flex-wrap shrink-0">
-                {activeConn.auto_record_mode === 'AUTO' && activeWallets.length > 0 && (
-                  <div className="w-52">
-                    <Select
-                      value={activeConn.default_expense_wallet_id || ''}
-                      onChange={(e) => handleUpdateAutoRecordPolicy(activeConn, 'AUTO', e.target.value)}
-                      options={[
-                        { value: '', label: 'Ví mặc định' },
-                        ...activeWallets.map((w) => ({ value: w.wallet_id, label: w.name })),
-                      ]}
-                    />
-                  </div>
-                )}
-                <button
-                  type="button"
-                  role="switch"
-                  disabled={savingPolicy}
-                  aria-checked={activeConn.auto_record_mode === 'AUTO'}
-                  onClick={() =>
-                    handleUpdateAutoRecordPolicy(
-                      activeConn,
-                      activeConn.auto_record_mode === 'AUTO' ? 'MANUAL' : 'AUTO'
-                    )
-                  }
-                  className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors ${
-                    activeConn.auto_record_mode === 'AUTO' ? 'bg-accent-primary' : 'bg-border-subtle'
-                  }`}
-                >
-                  <span
-                    className={`pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow transition ${
-                      activeConn.auto_record_mode === 'AUTO' ? 'translate-x-4' : 'translate-x-0'
-                    }`}
-                  />
-                </button>
-              </div>
-            </div>
-          )}
-
           {/* Danh sách hóa đơn / giao dịch */}
           <div className="bg-bg-surface border border-border-subtle rounded-xl overflow-hidden shadow-xs">
-            <div className="px-5 py-4 border-b border-border-subtle flex items-center justify-between gap-2 flex-wrap">
-              <div>
-                <h2 className="text-sm font-bold text-text-primary">
-                  {isUtility ? `Hóa đơn (${activeItems.length})` : `Giao dịch gần đây (${activeItems.length})`}
-                </h2>
-                <p className="text-[11px] text-text-secondary mt-0.5">
-                  {isUtility
-                    ? `Trạng thái thanh toán được kiểm tra định kỳ từ ${appName}. Hóa đơn đã thanh toán có thể ghi đơn lẻ hoặc ghi hàng loạt vào Sổ thu chi.`
-                    : 'Giao dịch mới được tự động ghi vào Sổ thu chi theo đúng thứ tự thời gian và đối chiếu số dư.'}
-                </p>
-              </div>
+            <div className="px-5 py-3.5 border-b border-border-subtle flex items-center justify-between gap-2 flex-wrap">
+              <h2 className="text-sm font-bold text-text-primary">
+                {isUtility ? `Hóa đơn (${activeItems.length})` : `Giao dịch gần đây (${activeItems.length})`}
+              </h2>
 
               {activeItems.some((i) => i.ledger_transaction_id) && (
                 <Link
@@ -964,16 +926,29 @@ export const ConnectedAppDetail = () => {
                   const isMatched = resolution === 'MATCHED_EXISTING';
                   const canSelectForBatch = isBill && isPaid && !hasLedgerTx && !isIgnored;
                   const dateText = formatShortDate(it.occurred_or_due_at);
-                  const dateLabel = isBill ? (isPaid ? 'Đã thanh toán ngày' : 'Hạn thanh toán') : '';
+                  const dateLabel = isBill ? (isPaid ? 'Đã thanh toán' : 'Hạn thanh toán') : '';
+
+                  // Format clean contextual title (avoid repeating app name & holder already shown in header)
+                  const billHeading = (() => {
+                    if (!isBill) return it.title;
+                    if (it.period_label) {
+                      const periodStr = /^(kỳ|hk)/i.test(String(it.period_label).trim())
+                        ? String(it.period_label).trim()
+                        : `Kỳ ${it.period_label}`;
+                      const parenMatch = String(it.title || '').match(/\(([^)]+)\)/);
+                      return parenMatch ? `${periodStr} · ${parenMatch[1]}` : periodStr;
+                    }
+                    return String(it.title || '').replace(/\s*[—–-]\s*[^—–-]+$/, '').trim() || it.title;
+                  })();
 
                   return (
                     <div
                       key={it.item_id || it.external_item_id}
-                      className={`px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-bg-elevated/35 transition-colors ${
+                      className={`px-4 sm:px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-bg-elevated/35 transition-colors ${
                         isIgnored ? 'opacity-60' : ''
                       }`}
                     >
-                      <div className="flex items-start gap-3 min-w-0">
+                      <div className="flex items-center gap-3 min-w-0">
                         {canSelectForBatch && (
                           <input
                             type="checkbox"
@@ -985,20 +960,22 @@ export const ConnectedAppDetail = () => {
                                   : prev.filter((id) => id !== it.item_id)
                               );
                             }}
-                            className="mt-2 rounded border-border-subtle text-accent-primary cursor-pointer shrink-0"
+                            className="rounded border-border-subtle text-accent-primary cursor-pointer shrink-0"
                           />
                         )}
                         {isBill ? (
                           <div
-                            className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 mt-0.5 ${
-                              isPaid ? 'bg-status-positive/10 text-status-positive' : 'bg-status-warning/15 text-status-warning'
+                            className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 ${
+                              isPaid
+                                ? 'bg-status-positive/10 text-accent-hover dark:text-status-positive'
+                                : 'bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300'
                             }`}
                           >
                             {isPaid ? <CheckCircle2 className="w-4 h-4" /> : <Clock3 className="w-4 h-4" />}
                           </div>
                         ) : (
                           <div
-                            className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 mt-0.5 ${
+                            className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 ${
                               isIncome ? 'bg-status-positive/15 text-status-positive' : 'bg-status-negative/15 text-status-negative'
                             }`}
                           >
@@ -1007,99 +984,88 @@ export const ConnectedAppDetail = () => {
                         )}
 
                         <div className="min-w-0">
-                          <div className="text-xs sm:text-[13px] font-semibold text-text-primary flex items-center gap-1.5 flex-wrap">
-                            <span>{it.title}</span>
+                          <div className="text-sm font-semibold text-text-primary flex items-center gap-2 flex-wrap">
+                            <span className="truncate">{billHeading}</span>
                             {isBill && it.is_historical && !hasLedgerTx && !isIgnored && (
-                              <span className="text-[10px] font-medium px-1.5 py-0.2 rounded bg-bg-elevated border border-border-subtle text-text-secondary">
+                              <span className="text-[11px] font-medium px-1.5 py-0.2 rounded bg-bg-elevated border border-border-subtle text-text-secondary shrink-0">
                                 Lịch sử cũ
                               </span>
                             )}
                           </div>
-                          <div className="text-[11px] text-text-secondary mt-0.5 flex items-center gap-x-2 gap-y-0.5 flex-wrap">
-                            {isBill && it.period_label && <span>Kỳ {it.period_label}</span>}
-                            {dateText && (
-                              <span>
-                                {isBill && it.period_label ? '· ' : ''}
-                                {dateLabel ? `${dateLabel} ` : ''}
-                                {dateText}
-                              </span>
-                            )}
-                            {isBill && (
-                              <span className="font-mono text-[10px] text-text-secondary/80">
-                                · Mã HĐ {it.external_item_id}
-                              </span>
-                            )}
-                          </div>
+                          {dateText && (
+                            <div className="text-xs text-text-secondary mt-0.5">
+                              {dateLabel ? `${dateLabel} ` : ''}
+                              {dateText}
+                            </div>
+                          )}
                         </div>
                       </div>
 
-                      <div className="flex items-center gap-2.5 shrink-0 flex-wrap justify-end">
+                      <div className="flex items-center justify-between sm:justify-end gap-3 shrink-0 pt-2 sm:pt-0 border-t sm:border-t-0 border-border-subtle/50 flex-wrap">
+                        <div className="flex items-center gap-1.5 flex-wrap sm:order-1 order-2 justify-end">
+                          {isBill && !isPaid && (
+                            <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-900 dark:bg-amber-900/40 dark:text-amber-200">
+                              Chưa thanh toán
+                            </span>
+                          )}
+
+                          {hasLedgerTx ? (
+                            <button
+                              type="button"
+                              onClick={() => handleInspectLedgerTx(it)}
+                              title="Bấm để xem nhanh giao dịch đã ghi trong Sổ thu chi"
+                              className="inline-flex items-center gap-1 text-xs font-semibold px-2.5 py-0.5 rounded-full bg-accent-primary/10 text-accent-hover dark:text-accent-primary hover:bg-accent-primary/15 transition-colors cursor-pointer"
+                            >
+                              <BookOpenCheck className="w-3.5 h-3.5" />
+                              {isMatched ? 'Đã khớp giao dịch' : 'Đã ghi Sổ thu chi'}
+                            </button>
+                          ) : isIgnored ? (
+                            <div className="inline-flex items-center gap-2">
+                              <span className="text-xs font-medium px-2 py-0.5 rounded-full bg-bg-elevated text-text-secondary">
+                                Đã bỏ qua
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => handleSetItemResolution(activeConn, it, 'PENDING')}
+                                className="text-xs font-semibold text-accent-primary hover:underline cursor-pointer"
+                              >
+                                Khôi phục
+                              </button>
+                            </div>
+                          ) : (
+                            isBill &&
+                            isPaid && (
+                              <div className="inline-flex items-center gap-1.5">
+                                <Button
+                                  type="button"
+                                  variant="primary"
+                                  size="sm"
+                                  icon={Plus}
+                                  onClick={() => openRecordPaidBillModal(activeConn, it)}
+                                >
+                                  Ghi sổ
+                                </Button>
+                                <Button
+                                  type="button"
+                                  variant="ghost"
+                                  size="sm"
+                                  onClick={() => handleSetItemResolution(activeConn, it, 'IGNORED')}
+                                >
+                                  Bỏ qua
+                                </Button>
+                              </div>
+                            )
+                          )}
+                        </div>
+
                         <span
-                          className={`text-sm font-bold tabular-nums ${
+                          className={`text-sm font-bold tabular-nums sm:order-2 order-1 sm:min-w-[104px] sm:text-right ${
                             !isBill && isIncome ? 'text-status-positive' : 'text-text-primary'
                           }`}
                         >
                           {!isBill ? (isIncome ? '+' : '-') : ''}
                           {formatCurrency(it.amount, 'VND')}
                         </span>
-
-                        {isBill && (
-                          <span
-                            className={`text-[11px] font-semibold px-2.5 py-0.5 rounded-full ${
-                              isPaid ? 'bg-status-positive/15 text-status-positive' : 'bg-status-warning/15 text-status-warning'
-                            }`}
-                          >
-                            {isPaid ? 'Đã thanh toán' : 'Chưa thanh toán'}
-                          </span>
-                        )}
-
-                        {hasLedgerTx ? (
-                          <button
-                            type="button"
-                            onClick={() => handleInspectLedgerTx(it)}
-                            title="Bấm để xem nhanh giao dịch đã ghi trong Sổ thu chi"
-                            className="inline-flex items-center gap-1 text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-accent-primary/10 text-accent-primary hover:bg-accent-primary/15 transition-colors cursor-pointer"
-                          >
-                            <BookOpenCheck className="w-3.5 h-3.5" />
-                            {isMatched ? 'Đã khớp giao dịch có sẵn' : 'Đã ghi Sổ thu chi'}
-                          </button>
-                        ) : isIgnored ? (
-                          <div className="inline-flex items-center gap-2">
-                            <span className="text-[11px] font-medium px-2 py-0.5 rounded-full bg-bg-elevated text-text-secondary">
-                              Đã bỏ qua
-                            </span>
-                            <button
-                              type="button"
-                              onClick={() => handleSetItemResolution(activeConn, it, 'PENDING')}
-                              className="text-[11px] font-semibold text-accent-primary hover:underline cursor-pointer"
-                            >
-                              Khôi phục
-                            </button>
-                          </div>
-                        ) : (
-                          isBill &&
-                          isPaid && (
-                            <div className="inline-flex items-center gap-1.5">
-                              <Button
-                                type="button"
-                                variant="primary"
-                                size="sm"
-                                icon={Plus}
-                                onClick={() => openRecordPaidBillModal(activeConn, it)}
-                              >
-                                Ghi sổ
-                              </Button>
-                              <Button
-                                type="button"
-                                variant="ghost"
-                                size="sm"
-                                onClick={() => handleSetItemResolution(activeConn, it, 'IGNORED')}
-                              >
-                                Bỏ qua
-                              </Button>
-                            </div>
-                          )
-                        )}
                       </div>
                     </div>
                   );
@@ -1108,7 +1074,6 @@ export const ConnectedAppDetail = () => {
             )}
           </div>
         </div>
-      )}
 
       <LinkAppModal
         isOpen={linkModalOpen}
@@ -1176,10 +1141,10 @@ export const ConnectedAppDetail = () => {
               onChange={(e) => setBillDeductBalance(e.target.checked)}
               className="mt-0.5 rounded border-border-subtle text-accent-primary"
             />
-            <div className="text-[11px] leading-relaxed">
+            <div className="text-xs leading-relaxed">
               <div className="font-semibold text-text-primary">Trừ vào số dư ví hiện tại</div>
               <div className="text-text-secondary mt-0.5">
-                Bỏ chọn nếu đây là hóa đơn cũ đã trả từ trước — hệ thống vẫn ghi nhận vào báo cáo chi tiêu nhưng không làm hụt tiền hiện có trong ví.
+                Bỏ chọn nếu đây là hóa đơn cũ đã trả từ trước, hệ thống vẫn ghi nhận vào báo cáo chi tiêu nhưng không làm hụt tiền hiện có trong ví.
               </div>
             </div>
           </label>
@@ -1303,6 +1268,73 @@ export const ConnectedAppDetail = () => {
         </div>
       </Modal>
 
+      {/* Cấu hình tự động ghi sổ cho hóa đơn */}
+      <Modal
+        isOpen={policyModalOpen && Boolean(activeConn) && isUtility}
+        onClose={() => !savingPolicy && setPolicyModalOpen(false)}
+        title="Cấu hình tự động ghi sổ"
+        maxWidth="max-w-md"
+      >
+        {activeConn && (
+          <div className="space-y-4">
+            <div className="flex items-start justify-between gap-4">
+              <div className="min-w-0">
+                <div className="text-sm font-semibold text-text-primary">
+                  Tự động ghi Sổ thu chi
+                </div>
+                <p className="text-xs text-text-secondary mt-1">
+                  Tự tạo khoản chi khi hóa đơn mới được thanh toán.
+                </p>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                disabled={savingPolicy}
+                aria-label="Bật tự động ghi Sổ thu chi"
+                aria-checked={activeConn.auto_record_mode === 'AUTO'}
+                onClick={() =>
+                  handleUpdateAutoRecordPolicy(
+                    activeConn,
+                    activeConn.auto_record_mode === 'AUTO' ? 'MANUAL' : 'AUTO'
+                  )
+                }
+                className={`relative inline-flex h-5 w-9 shrink-0 mt-0.5 cursor-pointer rounded-full border-2 border-transparent transition-colors ${
+                  activeConn.auto_record_mode === 'AUTO' ? 'bg-accent-primary' : 'bg-border-subtle'
+                }`}
+              >
+                <span
+                  className={`pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow transition ${
+                    activeConn.auto_record_mode === 'AUTO' ? 'translate-x-4' : 'translate-x-0'
+                  }`}
+                />
+              </button>
+            </div>
+
+            {activeConn.auto_record_mode === 'AUTO' && activeWallets.length > 0 && (
+              <div className="pt-3 border-t border-border-subtle">
+                <label className="text-xs font-medium text-text-secondary mb-1.5 block">
+                  Ví trừ tiền mặc định
+                </label>
+                <Select
+                  value={activeConn.default_expense_wallet_id || ''}
+                  onChange={(e) => handleUpdateAutoRecordPolicy(activeConn, 'AUTO', e.target.value)}
+                  options={[
+                    { value: '', label: 'Ví mặc định' },
+                    ...activeWallets.map((w) => ({ value: w.wallet_id, label: w.name })),
+                  ]}
+                />
+              </div>
+            )}
+
+            <div className="flex items-center justify-end pt-3 border-t border-border-subtle">
+              <Button type="button" variant="primary" size="sm" onClick={() => setPolicyModalOpen(false)}>
+                Xong
+              </Button>
+            </div>
+          </div>
+        )}
+      </Modal>
+
       {/* Chỉnh sửa tên gợi nhớ & ghi chú riêng */}
       <Modal
         isOpen={Boolean(editTarget)}
@@ -1388,7 +1420,7 @@ export const ConnectedAppDetail = () => {
         <div className="space-y-4">
           {/* Đối tượng sẽ bị ngắt */}
           <div className="flex items-center gap-3 p-3 rounded-lg bg-bg-elevated border border-border-subtle">
-            <AppLogo appId={appId} name={appName} logoUrl={appLogoUrl} brandColor={appBrandColor} size="sm" />
+            <AppLogo appId={resolvedAppId} name={appName} logoUrl={appLogoUrl} brandColor={appBrandColor} size="sm" />
             <div className="min-w-0">
               <div className="text-xs font-bold text-text-primary truncate">
                 {unlinkTarget?.label || getHolderName(unlinkTarget) || appName}

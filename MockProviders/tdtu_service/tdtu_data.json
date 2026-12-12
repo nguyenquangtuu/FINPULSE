@@ -1,0 +1,76 @@
+{
+  "valid_partners": {
+    "FINPULSE_PARTNER": "tdtu_tuition_partner_secret_2026"
+  },
+  "students": {
+    "521H0001": {
+      "mssv": "521H0001",
+      "student_name": "Nguyễn Minh Quân",
+      "major": "Khoa học Máy tính",
+      "faculty": "Khoa Công nghệ Thông tin",
+      "bills": [
+        {
+          "tuition_id": "HK1-2026-2027",
+          "semester": "HK1 2026-2027",
+          "credits": 18,
+          "amount": 14850000,
+          "due_date": "2027-01-15",
+          "status": "UNPAID",
+          "paid_at": ""
+        },
+        {
+          "tuition_id": "HK2-2025-2026",
+          "semester": "HK2 2025-2026",
+          "credits": 16,
+          "amount": 13200000,
+          "due_date": "2026-05-20",
+          "status": "PAID",
+          "paid_at": "2026-05-12"
+        }
+      ]
+    },
+    "521H0003": {
+      "mssv": "521H0003",
+      "student_name": "Trần Quốc Huy",
+      "major": "Kỹ thuật Phần mềm",
+      "faculty": "Khoa Công nghệ Thông tin",
+      "bills": [
+        {
+          "tuition_id": "HK1-2026-2027",
+          "semester": "HK1 2026-2027",
+          "credits": 15,
+          "amount": 12400000,
+          "due_date": "2027-01-15",
+          "status": "UNPAID",
+          "paid_at": ""
+        },
+        {
+          "tuition_id": "HK2-2025-2026",
+          "semester": "HK2 2025-2026",
+          "credits": 15,
+          "amount": 12400000,
+          "due_date": "2026-05-20",
+          "status": "PAID",
+          "paid_at": "2026-05-10"
+        }
+      ]
+    },
+    "522H0017": {
+      "mssv": "522H0017",
+      "student_name": "Lê Hoàng Nam",
+      "major": "Quản trị Kinh doanh",
+      "faculty": "Khoa Quản trị Kinh doanh",
+      "bills": [
+        {
+          "tuition_id": "HK1-2026-2027",
+          "semester": "HK1 2026-2027",
+          "credits": 17,
+          "amount": 13900000,
+          "due_date": "2027-01-15",
+          "status": "PAID",
+          "paid_at": "2026-12-08"
+        }
+      ]
+    }
+  }
+}

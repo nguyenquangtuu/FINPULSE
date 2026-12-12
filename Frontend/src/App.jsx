@@ -47,6 +47,7 @@ export const App = () => {
             <Route path="/recurring" element={<RecurringTransactions />} />
             <Route path="/wallets" element={<Wallets />} />
             <Route path="/integrations" element={<Integrations />} />
+            <Route path="/integrations/connections/:connectionId" element={<ConnectedAppDetail />} />
             <Route path="/integrations/:appId" element={<ConnectedAppDetail />} />
             <Route path="/analytics" element={<AnalyticsReports />} />
             <Route path="/notifications" element={<NotificationCenter />} />

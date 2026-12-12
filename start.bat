@@ -62,7 +62,7 @@ echo.
 :clean_host_ports
 set "DEV_CONFLICT="
 set "FP_PORTS_TMP=%TEMP%\soa_dev_ports_%RANDOM%.txt"
-powershell -NoProfile -Command "$ports = @(3000,3001,4040,8000,8001,8002,8003,8004,8005,8007,8008,8025,8080,8552,9000,9001,9090,9101,9102,9103,9104,1025); $conns = Get-NetTCPConnection -LocalPort $ports -State Listen -ErrorAction SilentlyContinue; $items = foreach ($c in $conns) { $pr = Get-Process -Id $c.OwningProcess -ErrorAction SilentlyContinue; if ($pr -and $pr.ProcessName -notmatch 'docker|com\.docker|vpnkit|wslrelay') { $pr.ProcessName + ':' + $c.LocalPort } }; $uniq = $items | Select-Object -Unique; if ($uniq) { [IO.File]::WriteAllText($env:FP_PORTS_TMP, ($uniq -join ', ')) }"
+powershell -NoProfile -Command "$ports = @(3000,3001,4040,8000,8001,8002,8003,8004,8005,8007,8008,8025,8080,8552,9000,9001,9090,9101,9102,9103,9104,9105,1025); $conns = Get-NetTCPConnection -LocalPort $ports -State Listen -ErrorAction SilentlyContinue; $items = foreach ($c in $conns) { $pr = Get-Process -Id $c.OwningProcess -ErrorAction SilentlyContinue; if ($pr -and $pr.ProcessName -notmatch 'docker|com\.docker|vpnkit|wslrelay') { $pr.ProcessName + ':' + $c.LocalPort } }; $uniq = $items | Select-Object -Unique; if ($uniq) { [IO.File]::WriteAllText($env:FP_PORTS_TMP, ($uniq -join ', ')) }"
 if exist "%FP_PORTS_TMP%" (
     set /p DEV_CONFLICT=<"%FP_PORTS_TMP%"
     del /q "%FP_PORTS_TMP%" >nul 2>&1
@@ -196,7 +196,7 @@ if "%DEV_MODE%"=="1" (
 )
 echo   * Web App ^(Frontend^)      : http://localhost:3000
 echo   * API Gateway             : http://localhost:8000
-echo   * Mock Providers ^(4 App^)  : http://localhost:9101 ^(EVN^) ^| :9102 ^(SAWACO^) ^| :9103 ^(FPT^) ^| :9104 ^(Bank/Vi^)
+echo   * Mock Providers ^(5 App^)  : http://localhost:9101 ^(EVN^) ^| :9102 ^(SAWACO^) ^| :9103 ^(FPT^) ^| :9104 ^(Bank/Vi^) ^| :9105 ^(TDTU^)
 echo   * Mailpit ^(Xem Email OTP^) : http://localhost:8025
 echo   * MinIO Console           : http://localhost:9001  ^(minioadmin / miniopassword^)
 echo   * phpMyAdmin ^(MySQL UI^)   : http://localhost:8080  ^(root / rootpassword^)
@@ -257,5 +257,5 @@ powershell -NoProfile -Command "$healed = $false; for ($i = 0; $i -lt 180; $i++)
 exit /b %ERRORLEVEL%
 
 :kill_dev_processes
-powershell -NoProfile -Command "$root = [regex]::Escape($env:SOA_ROOT); $ports = @(3000,3001,4040,8000,8001,8002,8003,8004,8005,8007,8008,9090,9101,9102,9103,9104); $pids = @(Get-NetTCPConnection -LocalPort $ports -State Listen -ErrorAction SilentlyContinue | Select-Object -ExpandProperty OwningProcess -Unique); foreach ($procId in $pids) { if (-not $procId -or $procId -le 4) { continue }; $p = Get-Process -Id $procId -ErrorAction SilentlyContinue; if ($p -and $p.ProcessName -notmatch 'docker|com\.docker|vpnkit|wslrelay') { & taskkill.exe /F /T /PID $procId *>$null } }; Get-CimInstance Win32_Process -ErrorAction SilentlyContinue | Where-Object { $_.Name -in @('python.exe','pythonw.exe','node.exe','ngrok.exe') -and $_.CommandLine -and $_.CommandLine -match $root } | ForEach-Object { & taskkill.exe /F /T /PID $_.ProcessId *>$null }"
+powershell -NoProfile -Command "$root = [regex]::Escape($env:SOA_ROOT); $ports = @(3000,3001,4040,8000,8001,8002,8003,8004,8005,8007,8008,9090,9101,9102,9103,9104,9105); $pids = @(Get-NetTCPConnection -LocalPort $ports -State Listen -ErrorAction SilentlyContinue | Select-Object -ExpandProperty OwningProcess -Unique); foreach ($procId in $pids) { if (-not $procId -or $procId -le 4) { continue }; $p = Get-Process -Id $procId -ErrorAction SilentlyContinue; if ($p -and $p.ProcessName -notmatch 'docker|com\.docker|vpnkit|wslrelay') { & taskkill.exe /F /T /PID $procId *>$null } }; Get-CimInstance Win32_Process -ErrorAction SilentlyContinue | Where-Object { $_.Name -in @('python.exe','pythonw.exe','node.exe','ngrok.exe') -and $_.CommandLine -and $_.CommandLine -match $root } | ForEach-Object { & taskkill.exe /F /T /PID $_.ProcessId *>$null }"
 exit /b 0

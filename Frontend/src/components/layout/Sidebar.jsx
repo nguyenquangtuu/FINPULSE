@@ -37,7 +37,7 @@ export const Sidebar = ({ onClose }) => {
           <span>{item.label}</span>
         </div>
         {item.badge > 0 && (
-          <span className="px-1.5 py-0.5 leading-none rounded-full text-[10px] bg-status-negative text-white font-bold">
+          <span className="px-1.5 py-0.5 leading-none rounded-full text-[11px] bg-[#B93833] text-white font-bold">
             {item.badge > 99 ? '99+' : item.badge}
           </span>
         )}
@@ -63,7 +63,7 @@ export const Sidebar = ({ onClose }) => {
       <nav className="flex-1 overflow-y-auto px-3 pb-2 space-y-4">
         {navGroups.map((group) => (
           <div key={group.title} className="space-y-1">
-            <div className="px-3 text-[11px] font-semibold uppercase tracking-wider text-text-secondary/70">
+            <div className="px-3 text-[11px] font-semibold uppercase tracking-wider text-text-secondary">
               {group.title}
             </div>
             {group.items.map(renderItem)}
@@ -115,7 +115,7 @@ export const Sidebar = ({ onClose }) => {
           className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg hover:bg-bg-elevated transition-colors cursor-pointer text-left"
           title={user?.full_name || 'Tài khoản'}
         >
-          <div className="w-7 h-7 rounded-full bg-accent-primary/15 text-accent-primary flex items-center justify-center text-xs font-semibold shrink-0">
+          <div className="w-7 h-7 rounded-full bg-accent-primary/10 text-accent-hover dark:text-accent-primary flex items-center justify-center text-xs font-semibold shrink-0">
             {user?.full_name?.charAt(0)?.toUpperCase() || 'U'}
           </div>
           <div className="min-w-0 flex-1">

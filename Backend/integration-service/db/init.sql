@@ -326,7 +326,7 @@ INSERT INTO integration_apps (
             JSON_OBJECT('key', 'webhook_secret', 'label', 'Inbound Push Secret', 'is_secret', TRUE, 'placeholder', 'finpulse_tdtu_push_secret_2026')
         )
     ),
-    JSON_OBJECT('env', 'sandbox', 'base_url', 'http://host.docker.internal:8877', 'biller_type', 'TUITION'),
+    JSON_OBJECT('env', 'sandbox', 'base_url', 'http://mock-providers:9105', 'biller_type', 'TUITION'),
     TRUE,
     55
 ),

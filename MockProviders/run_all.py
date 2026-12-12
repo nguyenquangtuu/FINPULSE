@@ -47,17 +47,19 @@ async def _serve_app(app_import: str, port: int):
 
 async def main():
     print("==================================================================")
-    print("  MOCK EXTERNAL PROVIDERS SUITE (4 Independent Protocols)")
+    print("  MOCK EXTERNAL PROVIDERS SUITE (5 Independent Protocols)")
     print("  - [9101] EVN Electric      (HMAC-SHA256)      -> http://localhost:9101")
     print("  - [9102] SAWACO Water      (API-Key + XML)    -> http://localhost:9102")
     print("  - [9103] FPT Telecom ISP   (OAuth2 Bearer)    -> http://localhost:9103")
     print("  - [9104] OpenBank/E-Wallet (Account Token)    -> http://localhost:9104")
+    print("  - [9105] TDTU Tuition      (Partner Secret)   -> http://localhost:9105")
     print("==================================================================", flush=True)
     await asyncio.gather(
         _serve_app("evn_service.app:app", 9101),
         _serve_app("sawaco_service.app:app", 9102),
         _serve_app("fpt_service.app:app", 9103),
         _serve_app("bank_ewallet_service.app:app", 9104),
+        _serve_app("tdtu_service.app:app", 9105),
     )
 
 

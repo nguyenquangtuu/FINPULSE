@@ -7,7 +7,15 @@ import { X } from 'lucide-react';
 const openModalStack = [];
 let savedBodyOverflow = null;
 
-export const Modal = ({ isOpen, onClose, title, children, maxWidth = 'max-w-md' }) => {
+export const Modal = ({
+  isOpen,
+  onClose,
+  title,
+  children,
+  maxWidth = 'max-w-md',
+  dialogClassName = '',
+  scrollableBody = true,
+}) => {
   const modalId = useId();
   const [stackIndex, setStackIndex] = useState(0);
 
@@ -74,14 +82,14 @@ export const Modal = ({ isOpen, onClose, title, children, maxWidth = 'max-w-md' 
 
       {/* Modal Dialog (Bottom sheet on mobile, 10px rounded dialog on desktop) */}
       <div
-        className={`relative w-full ${maxWidth} bg-bg-surface border border-border-subtle rounded-t-2xl sm:rounded-lg shadow-xl overflow-hidden z-10 animate-in flex flex-col max-h-[92dvh] sm:max-h-[88vh]`}
+        className={`relative w-full ${maxWidth} ${dialogClassName} bg-bg-surface border border-border-subtle rounded-t-2xl sm:rounded-xl shadow-xl overflow-hidden z-10 animate-in flex flex-col max-h-[92dvh] sm:max-h-[88vh] transition-[max-width] duration-200`}
       >
         {/* Mobile Bottom-Sheet Handle */}
         <div className="sm:hidden w-10 h-1 rounded-full bg-border-subtle mx-auto mt-2.5 shrink-0" />
 
         {/* Header */}
-        <div className="flex items-center justify-between gap-3 px-4 sm:px-5 pt-3 sm:pt-5 pb-2 shrink-0">
-          <h3 className="text-base font-semibold text-text-primary leading-snug line-clamp-2">
+        <div className="flex items-center justify-between gap-3 px-4 sm:px-6 pt-3.5 sm:pt-5 pb-3 shrink-0 border-b border-border-subtle/60">
+          <h3 className="text-base sm:text-lg font-semibold text-text-primary leading-snug line-clamp-2">
             {title}
           </h3>
           <button
@@ -94,8 +102,14 @@ export const Modal = ({ isOpen, onClose, title, children, maxWidth = 'max-w-md' 
           </button>
         </div>
 
-        {/* Scrollable Content */}
-        <div className="px-4 sm:px-5 pt-2 pb-[calc(1.25rem+env(safe-area-inset-bottom))] sm:pb-5 overflow-y-auto overscroll-contain flex-1">
+        {/* Content */}
+        <div
+          className={
+            scrollableBody
+              ? 'px-4 sm:px-6 pt-4 pb-[calc(1.25rem+env(safe-area-inset-bottom))] sm:pb-6 overflow-y-auto overscroll-contain flex-1'
+              : 'flex flex-col flex-1 min-h-0 overflow-hidden'
+          }
+        >
           {children}
         </div>
       </div>
